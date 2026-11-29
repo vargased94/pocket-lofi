@@ -1,0 +1,50 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "desktop-debug",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "desktop-release",
+      "inherits": "desktop-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "desktop-sanitizers",
+      "inherits": "desktop-debug",
+      "cacheVariables": {
+        "POCKET_LOFI_SANITIZERS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "desktop-debug", "configurePreset": "desktop-debug" },
+    { "name": "desktop-release", "configurePreset": "desktop-release" },
+    { "name": "desktop-sanitizers", "configurePreset": "desktop-sanitizers" }
+  ],
+  "testPresets": [
+    {
+      "name": "desktop-debug",
+      "configurePreset": "desktop-debug",
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    {
+      "name": "desktop-release",
+      "inherits": "desktop-debug",
+      "configurePreset": "desktop-release"
+    },
+    {
+      "name": "desktop-sanitizers",
+      "inherits": "desktop-debug",
+      "configurePreset": "desktop-sanitizers"
+    }
+  ]
+}

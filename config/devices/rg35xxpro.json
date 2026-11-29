@@ -1,0 +1,20 @@
+{
+  "id": "anbernic-rg35xx-pro",
+  "status": "unverified",
+  "architecture": "aarch64-target",
+  "display": {
+    "width": 640,
+    "height": 480,
+    "logicalWidth": 320,
+    "logicalHeight": 240
+  },
+  "audio": {
+    "preferredSampleRate": 48000,
+    "preferredBufferFrames": 512,
+    "maxVoices": 32
+  },
+  "input": {
+    "analogSticks": 2,
+    "mapping": "pending-hardware-test"
+  }
+}

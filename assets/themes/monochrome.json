@@ -1,0 +1,11 @@
+{
+  "name": "Monochrome",
+  "version": 1,
+  "colors": {
+    "background": "#111111",
+    "surface": "#292929",
+    "accent": "#EEEEEE",
+    "foreground": "#CCCCCC",
+    "muted": "#777777"
+  }
+}

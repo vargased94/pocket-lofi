@@ -1,0 +1,11 @@
+{
+  "name": "Midnight",
+  "version": 1,
+  "colors": {
+    "background": "#12131E",
+    "surface": "#252638",
+    "accent": "#B4A1ED",
+    "foreground": "#E1DDEC",
+    "muted": "#77748E"
+  }
+}

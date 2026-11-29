@@ -1,0 +1,11 @@
+{
+  "name": "Akai Classic",
+  "version": 1,
+  "colors": {
+    "background": "#D8D0BC",
+    "surface": "#BDB5A2",
+    "accent": "#9F3438",
+    "foreground": "#302D29",
+    "muted": "#777063"
+  }
+}

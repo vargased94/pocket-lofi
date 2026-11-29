@@ -1,0 +1,6 @@
+# Teoría musical aplicada
+Boom bap: backbeat típico en 2 y 4, kick sincopado, hats subdivididos, variaciones de velocity y silencios. No imponer un patrón universal. Lo-fi: textura, ancho de banda, saturación, ruido, wow/flutter; no confundir ruido con calidad musical. Swing es desplazamiento sistemático de subdivisiones alternas; microtiming puede adelantar o retrasar eventos individualmente. Humanización aleatoria no equivale a groove interpretado. J Dilla es referencia estética, no preset exacto.
+
+A 85 BPM: negra 705.882 ms, semicorchea 176.471 ms, compás 2.824 s; swing 60% retrasa paso impar 35.294 ms. Cuantización parcial conserva parte de interpretación. Pitch varispeed: +12 duplica frecuencia y reduce duración a mitad; -12 inverso. Chops pueden reorganizar armonía y ritmo; acordes de séptima/novena y progresiones jazz son recursos opcionales, no requisitos. Resampling permite consolidar capas y transformar textura. Usar material propio, dominio público o licencias adecuadas.
+
+Referencias: Frane, https://doi.org/10.1525/mp.2017.34.3.291 ; Peterson, https://www.academia.edu/24528600/21st_Century_Funk_A_Microtiming_Analysis_of_the_Beats_of_Hip_Hop_Producer_J_Dilla . Consultar textos antes de atribuir conclusiones específicas.

@@ -1,0 +1,11 @@
+{
+  "name": "Vaporwave",
+  "version": 1,
+  "colors": {
+    "background": "#191326",
+    "surface": "#30213F",
+    "accent": "#F19AC5",
+    "foreground": "#9FE5DF",
+    "muted": "#806994"
+  }
+}

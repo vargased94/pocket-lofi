@@ -1,0 +1,10 @@
+# Hybrid Controls y Theme Engine
+Perform: Y X B A disparan cuatro pads en ese orden; L1/L2/R1/R2 seleccionan grupos 1–4. Híbrido aprobado: propuesta de implementación, al presionar hombro activar grupo inmediatamente; tap sin interpretación fija grupo, hold o chord usado restaura grupo previo al soltar. Umbral inicial 200ms pendiente de ergonomía; resolver hombros simultáneos con pila de gestos y pruebas. Release usa identidad original del trigger. Cruceta selecciona sin disparar. Sticks pitch/volumen y FX XY, deadzone 12% configurable. No auto-repeat de pads; navegación 300/70ms propuesta.
+
+Global: Start transporte; Select sostenido shift (sticky opcional); Select+Start REC; +Y Perform, +X Chop, +B Seq, +A FX, +L1 Mixer, +L2 Browser, +R1 Projects, +R2 Settings; +Up Undo, +Down Redo, +Left/Right banco. Estos globales prevalecen: búsqueda y menú contextual FILE deben tener otros gestos (conflicto detectado en propuesta anterior, pendiente resolver). Menu si firmware permite. No interrumpir audio al navegar.
+
+Chop: cruceta cursor, A preview, B cancelar, X corte, Y asignar, hombros marcadores. Seq: cruceta cursor, A insertar, B quitar, X parámetros, Y preview, hombros compases/patrones. FX: cruceta parámetro/valor, A enable, B disable, X momentáneo, Y presets. Mixer: cruceta canal/volumen, A mute, X solo, Y bus. FILE: cruceta navegación, A cargar, B volver, X preview, Y favorito, hombros categorías/páginas. Settings y Projects subpantallas. Atajos avanzados pendientes.
+
+Desktop: Y/X/B/A = J/I/K/L, hombros 1–4, flechas cruceta, Shift Select, Space Start, Esc Menu, WASD/TFGH sticks. Verificar conflictos de teclado. SDL2 mapping calibrado por dispositivo, remapeable JSON.
+
+UI nativa 320×240 lógica, 2× nearest neighbor objetivo, bitmap font con licencia, grid 4px, sin gradientes. Pantallas PERFORM CHOP SEQ FX MIX FILE; header transporte, footer navegación. Waveform, PadGrid, StepGrid, VUMeter, FileList, teclado virtual. Ocho temas JSON en assets/themes; cambio en vivo y persistencia, validar contraste y colores. No usar color como único indicador. Prototipos previos eran visuales y silenciosos.

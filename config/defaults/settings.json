@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "theme": "Amber",
+  "performanceProfile": "Balanced",
+  "storageMode": "portable",
+  "autosaveSeconds": 30,
+  "retainedGenerations": 5
+}
