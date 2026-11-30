@@ -19,3 +19,9 @@ Filosofías híbridas aprobadas por usuario; detalles técnicos candidatos, no t
 - [ADR-016: PortMaster](ADR-016.md)
 - [ADR-017: Pruebas deterministas](ADR-017.md)
 - [ADR-018: Licencia MIT](ADR-018.md)
+- [ADR-019: Regiones de Chop en kits](ADR-019.md) · aprobada, opción A
+- [ADR-020: Pitch por pad en kits](ADR-020.md) · aprobada
+- [ADR-021: Reverse y loop por pad](ADR-021.md) · aprobada
+- [ADR-022: Gate, choke y pánico](ADR-022.md) · aprobada
+- [ADR-023: Patrón de pasos en el kit](ADR-023.md) · aprobada
+- [ADR-024: Microtiming y 16 patrones](ADR-024.md) · aprobada

@@ -144,7 +144,12 @@ bool WavClip::loadPcm16(std::span<const Uint8> wavBytes, int outputRate) noexcep
                 return false;
             }
         }
+        if (converted.size() / 2 > maxRegionFrames) {
+            return false;
+        }
         samples_.swap(converted);
+        sourceFrames_ = sourceFrames;
+        sourceRate_ = static_cast<std::uint32_t>(input.freq);
         return !samples_.empty();
     } catch (...) {
         return false;
@@ -201,14 +206,19 @@ void WavClip::render(float* interleaved, std::size_t frameCount,
 }
 
 void WavClip::summarize(std::span<WaveformColumn> columns) const noexcept {
+    summarize(columns, fullRegion(static_cast<std::uint32_t>(frames())));
+}
+
+void WavClip::summarize(std::span<WaveformColumn> columns, SampleRegion region) const noexcept {
     std::fill(columns.begin(), columns.end(), WaveformColumn{});
-    const auto frameCount = frames();
-    if (frameCount == 0) {
+    if (!validRegion(region, frames())) {
         return;
     }
+    const std::size_t first = region.start;
+    const std::size_t frameCount = region.end - region.start;
     for (std::size_t i = 0; i < columns.size(); ++i) {
-        const auto start = i * frameCount / columns.size();
-        const auto end = std::max(start + 1, (i + 1) * frameCount / columns.size());
+        const auto start = first + i * frameCount / columns.size();
+        const auto end = std::max(start + 1, first + (i + 1) * frameCount / columns.size());
         for (auto frame = start; frame < end; ++frame) {
             auto& column = columns[i];
             column.minimum = std::min({column.minimum, samples_[frame * 2], samples_[frame * 2 + 1]});
@@ -231,43 +241,295 @@ std::shared_ptr<const PerformAsset> preparePerformAsset(const char* path, int ou
     return asset;
 }
 
+bool KitPad::wholeClip() const noexcept {
+    return asset && !regionWaveform && isFullRegion(region, asset->clip.sourceFrames());
+}
+
 std::size_t kitBytes(const KitAssets& kit) noexcept {
     std::size_t bytes = 0;
-    for (const auto& asset : kit) {
-        if (asset) {
+    for (std::size_t pad = 0; pad < kit.size(); ++pad) {
+        const auto* asset = kit[pad].asset.get();
+        if (asset == nullptr) {
+            continue;
+        }
+        bool counted = false;
+        for (std::size_t previous = 0; previous < pad && !counted; ++previous) {
+            counted = kit[previous].asset.get() == asset;
+        }
+        if (!counted) {
             bytes += asset->wav.size() + asset->clip.bytes();
         }
     }
     return bytes;
 }
 
-void PadVoices::retireChanged(const Clips& oldClips, const Clips& newClips) noexcept {
+KitPad wholePad(std::shared_ptr<const PerformAsset> asset) noexcept {
+    KitPad pad;
+    if (asset) {
+        pad.region = fullRegion(asset->clip.sourceFrames());
+        pad.asset = std::move(asset);
+    }
+    return pad;
+}
+
+std::optional<KitPad> regionPad(std::shared_ptr<const PerformAsset> asset, SampleRegion region) {
+    if (!asset || !validRegion(region, asset->clip.sourceFrames())) {
+        return std::nullopt;
+    }
+    if (isFullRegion(region, asset->clip.sourceFrames())) {
+        return wholePad(std::move(asset));
+    }
+    const auto output = mapRegion(region, asset->clip.sourceFrames(), asset->clip.frames());
+    if (!output) {
+        return std::nullopt;
+    }
+    auto waveform = std::make_shared<PerformWaveform>();
+    asset->clip.summarize(*waveform, *output);
+    KitPad pad;
+    pad.asset = std::move(asset);
+    pad.region = region;
+    pad.regionWaveform = std::move(waveform);
+    return pad;
+}
+
+bool buildViews(const KitAssets& kit, PadVoices::Views& views) noexcept {
+    PadVoices::Views built{};
+    for (std::size_t pad = 0; pad < kit.size(); ++pad) {
+        if (!kit[pad]) {
+            continue;
+        }
+        const auto& clip = kit[pad].asset->clip;
+        const auto output = mapRegion(kit[pad].region, clip.sourceFrames(), clip.frames());
+        if (!output) {
+            return false;
+        }
+        if (!validPadPitch(kit[pad].pitch) || kit[pad].choke > maxChokeGroup) {
+            return false;
+        }
+        built[pad] = {&clip, output->start, output->end, pitchStep(kit[pad].pitch), kit[pad].reverse,
+                      kit[pad].loop, kit[pad].gate, kit[pad].choke};
+    }
+    views = built;
+    return true;
+}
+
+void PadVoices::retireChanged(const Views& oldViews, const Views& newViews) noexcept {
     for (std::size_t pad = 0; pad < count; ++pad) {
-        if (oldClips[pad] != newClips[pad]) {
+        if (oldViews[pad] != newViews[pad]) {
             voices_[pad] = {};
         }
     }
+    if (preview_.active && oldViews[preview_.pad].clip != newViews[preview_.pad].clip) {
+        preview_ = {};
+    }
+}
+
+void PadVoices::startPreview(std::size_t pad, std::size_t start, std::size_t end,
+                             const Views& views, std::uint64_t step, bool reverse, bool loop) noexcept {
+    preview_ = {};
+    if (pad < count && views[pad].clip != nullptr && start < end && end <= views[pad].clip->frames() &&
+        step >= pitchStep(minPadPitch) && step <= pitchStep(maxPadPitch)) {
+        preview_ = {pad, 0, start, end, step, reverse, loop, 0, true};
+    }
+}
+
+void PadVoices::trigger(std::size_t pad, std::uint32_t id, const Views& views, bool toggleLoop,
+                        std::uint8_t velocity) noexcept {
+    if (pad >= count) {
+        return;
+    }
+    const auto& view = views[pad];
+    // Choke first: the other voices of the group fade before the new one starts.
+    if (view.clip != nullptr && view.choke != 0) {
+        for (std::size_t other = 0; other < count; ++other) {
+            auto& voice = voices_[other];
+            if (other != pad && voice.active && voice.fade == 0 && views[other].clip != nullptr &&
+                views[other].choke == view.choke) {
+                voice.fade = releaseFadeFrames;
+            }
+        }
+    }
+    auto& voice = voices_[pad];
+    if (toggleLoop && view.clip != nullptr && view.loop && !view.gate && voice.active && voice.fade == 0) {
+        voice = {};
+        return;
+    }
+    const auto end = view.clip != nullptr ? view.end : 0;
+    const auto start = view.clip != nullptr ? view.start : 0;
+    voice = {0, id, 0, view.clip == nullptr || start < end, static_cast<float>(velocity) / 100.0F};
+}
+
+void PadVoices::release(std::size_t pad, std::uint32_t id, const Views& views) noexcept {
+    if (pad >= count || views[pad].clip == nullptr || !views[pad].gate) {
+        return;
+    }
+    auto& voice = voices_[pad];
+    if (voice.active && voice.trigger == id && voice.fade == 0) {
+        voice.fade = releaseFadeFrames;
+    }
+}
+
+bool renderSequenced(PadVoices& voices, SequencerClock& clock, const Pattern& pattern, float* output,
+                     std::size_t frames, const PadVoices::Views& views, const WavClip& fallback,
+                     const std::array<std::uint64_t, performPadCount>* liveUntil, const Pattern* next) noexcept {
+    std::size_t done = 0;
+    const auto blockStart = clock.frame();
+    const auto emit = [&](std::uint32_t offset, const SequenceEvent& event, std::uint64_t first) {
+        const auto at = static_cast<std::size_t>(first - blockStart) + offset;
+        if (liveUntil != nullptr && blockStart + at < (*liveUntil)[event.pad]) {
+            return;
+        }
+        if (at > done) {
+            voices.render(output + done * 2, at - done, 0, views, fallback);
+            done = at;
+        }
+        voices.trigger(event.pad, 0, views, false, event.velocity);
+    };
+    bool switched = false;
+    std::size_t split = frames;
+    if (next != nullptr && clock.playing()) {
+        const auto boundary = clock.nextBarFrame();
+        // <=: a bar line on the end of this block switches after it, since the next
+        // block would already see the following bar line.
+        if (boundary <= blockStart + frames) {
+            split = static_cast<std::size_t>(boundary - blockStart);
+            switched = true;
+        }
+    }
+    clock.advance(static_cast<std::uint32_t>(split), pattern, [&](std::uint32_t offset, const SequenceEvent& event) {
+        emit(offset, event, blockStart);
+    });
+    if (switched) {
+        clock.switchTo(*next);
+        const auto restart = clock.frame();
+        clock.advance(static_cast<std::uint32_t>(frames - split), *next,
+                      [&](std::uint32_t offset, const SequenceEvent& event) { emit(offset, event, restart); });
+    }
+    if (done < frames) {
+        voices.render(output + done * 2, frames - done, 0, views, fallback);
+    }
+    return switched;
+}
+
+void PadVoices::panic() noexcept {
+    for (auto& voice : voices_) {
+        if (voice.active && voice.fade == 0) {
+            voice.fade = releaseFadeFrames;
+        }
+    }
+    if (preview_.active && preview_.fade == 0) {
+        preview_.fade = releaseFadeFrames;
+    }
+}
+
+namespace {
+// Four-point Catmull-Rom (cubic Hermite) interpolation at t in [0, 1).
+float hermite(float p0, float p1, float p2, float p3, float t) noexcept {
+    const float c1 = 0.5F * (p2 - p0);
+    const float c2 = p0 - 2.5F * p1 + 2.0F * p2 - 0.5F * p3;
+    const float c3 = 0.5F * (p3 - p0) + 1.5F * (p1 - p2);
+    return ((c3 * t + c2) * t + c1) * t + p1;
+}
 }
 
 void PadVoices::render(float* output, std::size_t frames, std::uint64_t triggers,
-                       const Clips& clips, const WavClip& fallback) noexcept {
+                       const Views& views, const WavClip& fallback) noexcept {
+    for (std::size_t pad = 0; pad < count; ++pad) {
+        if ((triggers & (std::uint64_t{1} << pad)) != 0) {
+            trigger(pad, 0, views);
+        }
+    }
     std::fill_n(output, frames * 2, 0.0F);
+    // Varispeed over a region in playback order k = 0..length-1. Reverse reads
+    // end - 1 - k. Neighbours wrap around a loop and are clamped otherwise, so
+    // interpolation never reads outside the region. Whole frames are copied exactly.
+    // A non-zero fade scales each frame by fade / releaseFadeFrames, counts down
+    // and ends the voice after its last faded frame.
+    const auto mix = [output, frames](const WavClip& clip, std::uint64_t& position, std::uint32_t& fade,
+                                      std::size_t start, std::size_t end, std::uint64_t step, bool reverse,
+                                      bool loop, float level) {
+        const auto stop = std::min(end, clip.frames());
+        if (start >= stop) {
+            return false;
+        }
+        const auto length = stop - start;
+        const auto span = static_cast<std::uint64_t>(length) << pitchFractionBits;
+        const float* samples = clip.samples_.data();
+        const auto at = [samples, start, stop, reverse](std::size_t k, std::size_t channel) {
+            return samples[(reverse ? stop - 1 - k : start + k) * 2 + channel];
+        };
+        const auto neighbour = [length, loop](std::size_t k, int offset) -> std::size_t {
+            if (loop) {
+                return (k + length + static_cast<std::size_t>(offset + 1) - 1) % length;
+            }
+            if (offset < 0) {
+                return k > 0 ? k - 1 : 0;
+            }
+            const auto shifted = k + static_cast<std::size_t>(offset);
+            return shifted < length ? shifted : length - 1;
+        };
+        constexpr float fractionScale = 1.0F / static_cast<float>(unityPitchStep);
+        constexpr float fadeScale = 1.0F / static_cast<float>(releaseFadeFrames);
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            if (position >= span) {
+                if (!loop) {
+                    return false;
+                }
+                position %= span;
+            }
+            const bool fading = fade != 0;
+            float gain = 0.5F * level;
+            if (fading) {
+                gain *= static_cast<float>(fade) * fadeScale;
+                --fade;
+            }
+            const auto k = static_cast<std::size_t>(position >> pitchFractionBits);
+            const auto fraction = static_cast<std::uint32_t>(position);
+            for (std::size_t channel = 0; channel < 2; ++channel) {
+                float value = at(k, channel);
+                if (fraction != 0) {
+                    value = hermite(at(neighbour(k, -1), channel), value, at(neighbour(k, 1), channel),
+                                    at(neighbour(k, 2), channel), static_cast<float>(fraction) * fractionScale);
+                }
+                output[frame * 2 + channel] += value * gain;
+            }
+            position += step;
+            if (fading && fade == 0) {
+                return false;
+            }
+        }
+        if (position >= span) {
+            if (!loop) {
+                return false;
+            }
+            position %= span;
+        }
+        return true;
+    };
     for (std::size_t pad = 0; pad < count; ++pad) {
         auto& voice = voices_[pad];
-        if ((triggers & (std::uint64_t{1} << pad)) != 0) {
-            voice = {0, true};
-        }
         if (!voice.active) {
             continue;
         }
-        const auto& clip = clips[pad] != nullptr ? *clips[pad] : fallback;
-        const auto available = std::min(frames, clip.frames() - voice.cursor);
-        for (std::size_t frame = 0; frame < available; ++frame) {
-            output[frame * 2] += clip.samples_[voice.cursor * 2] * 0.5F;
-            output[frame * 2 + 1] += clip.samples_[voice.cursor * 2 + 1] * 0.5F;
-            ++voice.cursor;
+        const auto& view = views[pad];
+        const auto& clip = view.clip != nullptr ? *view.clip : fallback;
+        const auto start = view.clip != nullptr ? view.start : 0;
+        const auto end = view.clip != nullptr ? view.end : fallback.frames();
+        const auto step = view.clip != nullptr ? view.step : unityPitchStep;
+        const bool reverse = view.clip != nullptr && view.reverse;
+        const bool loop = view.clip != nullptr && view.loop;
+        voice.active = mix(clip, voice.position, voice.fade, start, end, step, reverse, loop, voice.level);
+        if (!voice.active) {
+            voice = {};
         }
-        voice.active = voice.cursor < clip.frames();
+    }
+    if (preview_.active) {
+        const auto* clip = views[preview_.pad].clip;
+        preview_.active = clip != nullptr && mix(*clip, preview_.position, preview_.fade, preview_.start,
+                                                 preview_.end, preview_.step, preview_.reverse, preview_.loop, 1.0F);
+        if (!preview_.active) {
+            preview_ = {};
+        }
     }
     for (std::size_t sample = 0; sample < frames * 2; ++sample) {
         output[sample] = std::clamp(output[sample], -1.0F, 1.0F);

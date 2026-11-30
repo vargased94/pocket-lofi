@@ -5,9 +5,12 @@
 #include "input/diagnostics.hpp"
 #include "ui/perform_pad_input.hpp"
 #include "ui/workspace_navigation.hpp"
+#include "ui/chop_input.hpp"
+#include "ui/seq_input.hpp"
 #include "ui/workspace_controller.hpp"
 #include "ui/virtual_keyboard.hpp"
 #include "ui/desktop_library.hpp"
+#include "storage/perform_kit.hpp"
 #include "theme_palettes.hpp"
 
 #include <SDL.h>
@@ -225,6 +228,7 @@ struct BrowserState {
     LibraryPanel kits;
     std::string status;
     bool pendingAudio = false;
+    bool stayAfterAudio = false;
     bool controller = false;
     std::size_t importPad = 0;
 };
@@ -304,35 +308,205 @@ bool drawPerform(SDL_Renderer* renderer, const Palette& palette, const PerformPa
     return true;
 }
 
+// What the SEQ page shows: the main thread's editing copy and the playhead
+// that audio publishes after each block.
+struct SeqView {
+    const Pattern& pattern; // the pattern being edited
+    const SeqCursor& cursor;
+    std::size_t bank;
+    std::uint32_t playStep;
+    bool playing;
+    bool recording;
+    std::size_t playingPattern; // differs from cursor.pattern while a switch waits for the bar
+    int playingBpm;             // transport tempo: the playing pattern's, not the edited one's
+};
+
+bool drawSeq(SDL_Renderer* renderer, const Palette& palette, const PerformFont& font,
+             const PerformWavPaths& paths, const SeqView& seq) {
+    for (std::size_t line = 0; line < seqVisibleRows; ++line) {
+        const auto row = seq.cursor.firstRow + line;
+        const auto pad = seq.bank * performBankSize + row;
+        const int y = seqTop + static_cast<int>(line) * seqRowPitch;
+        const auto sample = sampleName(paths[pad]).substr(0, 7);
+        if (!font.draw(renderer, sample, 7, y + 10, row == seq.cursor.row ? palette.accent : palette.foreground, 7)) {
+            return false;
+        }
+        for (std::uint32_t step = 0; step < patternSteps; ++step) {
+            const int x = seqCellX(step);
+            const auto absolute = seq.cursor.bar * patternSteps + step;
+            const int velocity = seq.pattern.velocityInStep(pad, absolute);
+            const bool active = velocity != 0;
+            const auto border = active ? palette.accent : step % 4 == 0 ? palette.muted : palette.surface;
+            // Active cells fill from the bottom by velocity: 100 and above fill the
+            // cell as in the mockup; the footer also shows the value.
+            const int inner = seqCell - 2;
+            const int level = active ? std::min(inner, std::max(1, velocity * inner / 100)) : 0;
+            if (!fill(renderer, border, {x, y, seqCell, seqCell}) ||
+                (level < inner && !fill(renderer, palette.surface, {x + 1, y + 1, inner, inner - level}))) {
+                return false;
+            }
+            // Cursor: a frame around the cell, so it is visible on empty and active steps.
+            if (row == seq.cursor.row && step == seq.cursor.step &&
+                (seq.cursor.field == SeqField::None || seq.cursor.field == SeqField::Nudge) &&
+                (!fill(renderer, palette.foreground, {x - 1, y - 1, seqCell + 2, 1}) ||
+                 !fill(renderer, palette.foreground, {x - 1, y + seqCell, seqCell + 2, 1}) ||
+                 !fill(renderer, palette.foreground, {x - 1, y, 1, seqCell}) ||
+                 !fill(renderer, palette.foreground, {x + seqCell, y, 1, seqCell}))) {
+                return false;
+            }
+        }
+    }
+    // Playhead: a bar above the playing column when its bar is the visible one.
+    if (seq.playing && seq.playStep / patternSteps == seq.cursor.bar &&
+        !fill(renderer, palette.accent, {seqCellX(seq.playStep % patternSteps), seqTop - 4, seqCell, 2})) {
+        return false;
+    }
+    const auto mark = [&](SeqField field) { return seq.cursor.field == field ? '>' : ' '; };
+    std::array<char, 40> settings{};
+    std::snprintf(settings.data(), settings.size(), "%cBPM %d %cSW %d%% %cQ %d%% %cBARS %u", mark(SeqField::Bpm),
+                  seq.pattern.bpm, mark(SeqField::Swing), seq.pattern.swing, mark(SeqField::Quantize),
+                  seq.cursor.quantize, mark(SeqField::Bars), static_cast<unsigned>(seq.pattern.bars));
+    // Title row: velocity under the cursor, visible bar and bank.
+    const auto pad = seq.bank * performBankSize + seq.cursor.row;
+    const int velocity = seq.pattern.velocityInStep(pad, seq.cursor.absoluteStep());
+    std::array<char, 8> velocityText{'-', '-', '\0'};
+    if (velocity != 0) {
+        std::snprintf(velocityText.data(), velocityText.size(), "%d", velocity);
+    }
+    // Microtiming of the cursor cell in ticks; '>' while NUDGE edits it.
+    std::array<char, 8> microText{'-', '-', '\0'};
+    if (velocity != 0) {
+        std::snprintf(microText.data(), microText.size(), "%+d",
+                      seq.pattern.microInStep(pad, seq.cursor.absoluteStep()));
+    }
+    std::array<char, 48> position{};
+    std::snprintf(position.data(), position.size(), "VEL %s %cMT %s  BAR %u/%u  BANK %c", velocityText.data(),
+                  mark(SeqField::Nudge), microText.data(), static_cast<unsigned>(seq.cursor.bar + 1),
+                  static_cast<unsigned>(seq.pattern.bars), static_cast<char>('A' + seq.bank));
+    const std::string_view title{position.data()};
+    return font.draw(renderer, settings.data(), 176, 205, palette.accent, 7) &&
+           font.draw(renderer, title, 312 - PerformFont::inkWidth(title, 8), 37, palette.foreground, 8);
+}
+
+// The Chop mockup uses the same cursor red in every palette.
+constexpr std::uint32_t chopCursorColor = 0xD26A55;
+
+bool drawChop(SDL_Renderer* renderer, const Palette& palette, const PerformFont& font,
+              const Waveform& waveform, const ChopEditor& chop, std::size_t selectedPad,
+              const PerformWavPaths& paths) {
+    const auto line = [&](std::string_view text, int baseline, std::uint32_t color) {
+        return font.draw(renderer, text.substr(0, 63), 8, baseline, color, 8);
+    };
+    if (!drawWaveform(renderer, palette, waveform, chopWaveformTop, chopWaveformHeight)) {
+        return false;
+    }
+    std::array<char, 72> first{};
+    std::array<char, 72> second{};
+    if (!chop.ready()) {
+        std::snprintf(first.data(), first.size(), "NO WAV ON PAD %s", padId(selectedPad).data());
+        return line(first.data(), 177, palette.foreground) &&
+               line("LOAD ONE IN PERFORM WITH SHIFT + 2 OR SEL + L2", 193, palette.accent);
+    }
+    const auto region = chop.region();
+    const auto viewStart = chop.viewStart();
+    const auto viewLength = chop.viewLength();
+    constexpr int markerTop = chopWaveformTop + 1;
+    constexpr int markerBottom = chopWaveformTop + chopWaveformHeight;
+    // Dashed lines at the region start, every slice boundary and the region end,
+    // as in the mockup; boundaries outside the zoomed view are skipped.
+    const auto count = chop.sliceCount();
+    for (std::uint32_t boundary = 0; boundary <= count; ++boundary) {
+        const auto frame = boundary < count ? chop.slice(boundary).start : region.end;
+        const int x = chopMarkerX(frame, viewStart, viewLength);
+        for (int y = markerTop; x >= 0 && y < markerBottom; y += 5) {
+            if (!fill(renderer, palette.foreground, {x, y, 1, std::min(3, markerBottom - y)})) {
+                return false;
+            }
+        }
+    }
+    const int cursorX = chopMarkerX(chop.cursor(), viewStart, viewLength);
+    if (cursorX >= 0 && !fill(renderer, chopCursorColor, {cursorX, markerTop, 1, markerBottom - markerTop})) {
+        return false;
+    }
+    // Frame steps and regions shorter than 1 ms are shown in frames so they never read as 0.000S.
+    const bool frameStep = chop.step() >= ChopEditor::frameStep;
+    const auto position = [&](std::uint32_t frame, bool frames) {
+        std::array<char, 20> value{};
+        if (frames) {
+            std::snprintf(value.data(), value.size(), "%uFR", static_cast<unsigned>(frame));
+        } else {
+            std::snprintf(value.data(), value.size(), "%.3fS", static_cast<double>(frame) / chop.rate());
+        }
+        return value;
+    };
+    const auto length = region.end - region.start;
+    std::array<char, 16> step{};
+    if (!frameStep) {
+        std::snprintf(step.data(), step.size(), "%u MS",
+                      static_cast<unsigned>(ChopEditor::stepMilliseconds[chop.step()]));
+    } else {
+        std::snprintf(step.data(), step.size(), "1 FRAME");
+    }
+    // '>' marks the parameter that L2/R2 change; up/down move it. Lines stay under
+    // 59 characters, the width of the 8 px font in the 306 px panel.
+    const auto mark = [&](ChopParam parameter) { return chop.parameter() == parameter ? '>' : ' '; };
+    std::snprintf(first.data(), first.size(), "CURSOR %s / LEN %s /%cSTEP %s /%cZOOM %uX",
+                  position(chop.cursor(), frameStep).data(),
+                  position(length, frameStep || length < chop.rate() / 1000).data(), mark(ChopParam::Step),
+                  step.data(), mark(ChopParam::Zoom), static_cast<unsigned>(chop.zoom()));
+    const auto source = padId(chop.sourcePad());
+    std::array<char, 16> mode{};
+    std::snprintf(mode.data(), mode.size(), "%s%s%s%s%s", chop.reverse() || chop.loop() || chop.gate() ? " " : "",
+                  chop.reverse() ? "R" : "", chop.loop() ? "L" : "", chop.gate() ? "G" : "",
+                  chop.choke() != 0 ? (std::string{" C"} + std::to_string(chop.choke())).c_str() : "");
+    if (chop.assigning()) {
+        const auto target = padId(chop.target());
+        const auto current = paths[chop.target()] == nullptr ? std::string_view{"EMPTY PAD"}
+                                                             : sampleName(paths[chop.target()]).substr(0, 18);
+        const auto last = padId(std::min<std::size_t>(chop.target() + count - 1, performPadCount - 1));
+        if (count > 1 && !chop.targetsFit()) {
+            std::snprintf(second.data(), second.size(), "%u SLICES DO NOT FIT FROM %s", static_cast<unsigned>(count),
+                          target.data());
+        } else if (count > 1) {
+            std::snprintf(second.data(), second.size(), "ASSIGN %u SLICES %+d%s TO %s-%s", static_cast<unsigned>(count),
+                          chop.pitch(), mode.data(), target.data(), last.data());
+        } else if (chop.target() == chop.sourcePad()) {
+            std::snprintf(second.data(), second.size(), "UPDATE %s PITCH %+d%s", source.data(), chop.pitch(),
+                          mode.data());
+        } else {
+            std::snprintf(second.data(), second.size(), "ASSIGN %s %+d%s TO %s / %s%.*s", source.data(),
+                          chop.pitch(), mode.data(), target.data(), paths[chop.target()] == nullptr ? "" : "REPLACES ",
+                          static_cast<int>(current.size()), current.data());
+        }
+    } else {
+        std::array<char, 8> choke{};
+        if (chop.choke() == 0) {
+            std::snprintf(choke.data(), choke.size(), "OFF");
+        } else {
+            std::snprintf(choke.data(), choke.size(), "%d", chop.choke());
+        }
+        std::snprintf(second.data(), second.size(), "%s%cPITCH %+d%cREV %s%cLOOP %s%cGATE %s%cCHOKE %s%cSLICES %02d",
+                      source.data(), mark(ChopParam::Pitch), chop.pitch(),
+                      mark(ChopParam::Reverse), chop.reverse() ? "ON" : "OFF",
+                      mark(ChopParam::Loop), chop.loop() ? "ON" : "OFF",
+                      mark(ChopParam::Gate), chop.gate() ? "ON" : "OFF", mark(ChopParam::Choke), choke.data(),
+                      mark(ChopParam::Slices), chop.slices());
+    }
+    return line(first.data(), 177, palette.foreground) && line(second.data(), 193, palette.accent);
+}
+
 bool drawWorkspacePreview(SDL_Renderer* renderer, const Palette& palette, WorkspacePage page,
                           const PerformFont& font, const PerformWavPaths& paths,
                           std::size_t selectedPad, const Waveform& waveform, const VirtualKeyboard& keyboard,
-                          const BrowserState& browser) {
+                          const BrowserState& browser, const ChopEditor& chop, const SeqView& seq) {
     const auto text = [&](std::string_view label, int x, int baseline, int size = 8) {
         return font.draw(renderer, label, x, baseline, palette.foreground, size);
     };
     if (page == WorkspacePage::Chop) {
-        return drawWaveform(renderer, palette, waveform, 44, 116) &&
-               text(sampleName(paths[selectedPad]).substr(0, 38), 8, 177, 10) &&
-               text("SLICE EDITOR PREVIEW", 8, 193);
+        return drawChop(renderer, palette, font, waveform, chop, selectedPad, paths);
     }
     if (page == WorkspacePage::Seq) {
-        for (int row = 0; row < 8; ++row) {
-            const int y = 50 + row * 18;
-            const auto sample = sampleName(paths[static_cast<std::size_t>(row)]).substr(0, 7);
-            if (!text(sample, 7, y + 10, 7)) {
-                return false;
-            }
-            for (int step = 0; step < 16; ++step) {
-                const int x = 47 + step * 33 / 2;
-                const auto color = step % 4 == 0 ? palette.muted : palette.surface;
-                if (!fill(renderer, color, {x, y, 13, 13}) ||
-                    !fill(renderer, palette.surface, {x + 1, y + 1, 11, 11})) {
-                    return false;
-                }
-            }
-        }
-        return true;
+        return drawSeq(renderer, palette, font, paths, seq);
     }
     if (page == WorkspacePage::Fx || page == WorkspacePage::Mix) {
         constexpr std::array<std::string_view, 7> effects{
@@ -448,7 +622,8 @@ bool drawWorkspacePreview(SDL_Renderer* renderer, const Palette& palette, Worksp
 bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage page,
                    const PerformPadInput& padInput, const audio::AudioOutput& audioOutput,
                    const Waveform& fallback, const PerformFont& font,
-                   const VirtualKeyboard& keyboard, const BrowserState& browser) {
+                   const VirtualKeyboard& keyboard, const BrowserState& browser, const ChopEditor& chop,
+                   const SeqView& seq) {
     const auto label = [&](std::string_view text, float x, int baseline, std::uint32_t color, int size) {
         return font.draw(renderer, text, x, baseline, color, size);
     };
@@ -456,7 +631,7 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
     const auto& kit = audioOutput.kit();
     PerformWavPaths paths{};
     for (std::size_t i = 0; i < paths.size(); ++i) {
-        paths[i] = kit[i] ? kit[i]->name.c_str() : nullptr;
+        paths[i] = kit[i] ? kit[i].asset->name.c_str() : nullptr;
     }
     const char bankLabel[]{'B', 'A', 'N', 'K', ' ', static_cast<char>('A' + padInput.bank()), '\0'};
     const char groupLabel[]{'G', static_cast<char>('1' + padInput.group()), '\0'};
@@ -466,12 +641,29 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
         std::snprintf(rate.data(), rate.size(), "%d HZ", audioOutput.sampleRate());
         std::snprintf(block.data(), block.size(), "%u FR", static_cast<unsigned>(audioOutput.blockFrames()));
     }
+    // SEQ shows the transport as in the mockup: tempo, pattern and play state.
+    const bool seqPage = page == WorkspacePage::Seq;
+    if (seqPage) {
+        std::snprintf(rate.data(), rate.size(), "%d BPM", seq.playingBpm);
+        std::snprintf(block.data(), block.size(), "%s%s", seq.recording ? "REC " : "", seq.playing ? "PLAY" : "STOP");
+    }
+    // PTN of the edited pattern; "PTN01>02" while a switch waits for the next bar.
+    std::array<char, 16> patternLabel{};
+    if (seq.playingPattern != seq.cursor.pattern) {
+        std::snprintf(patternLabel.data(), patternLabel.size(), "%sPTN%02u>%02u",
+                      seq.cursor.field == SeqField::Pattern ? ">" : "", static_cast<unsigned>(seq.playingPattern + 1),
+                      static_cast<unsigned>(seq.cursor.pattern + 1));
+    } else {
+        std::snprintf(patternLabel.data(), patternLabel.size(), "%sPTN%02u",
+                      seq.cursor.field == SeqField::Pattern ? ">" : "", static_cast<unsigned>(seq.cursor.pattern + 1));
+    }
     const std::string_view blockLabel{block.data()};
     if (!fill(renderer, palette.background, {0, 0, width, height}) ||
         !fill(renderer, palette.surface, {0, 0, width, 24}) ||
         !label("POCKET LO-FI", 7, 15, palette.accent, 10) ||
-        !label(audioOutput.available() ? rate.data() : "AUDIO OFF", 135, 15, palette.foreground, 9) ||
-        !label(groupLabel, 220, 15, palette.foreground, 8) ||
+        !label(audioOutput.available() || seqPage ? rate.data() : "AUDIO OFF", 135, 15, palette.foreground, 9) ||
+        !label(seqPage ? std::string_view{patternLabel.data()} : std::string_view{groupLabel}, 212, 15,
+               palette.foreground, 8) ||
         !label(blockLabel, 312 - PerformFont::inkWidth(blockLabel, 8), 15, palette.foreground, 8) ||
         !label(workspaceTitles[index], 7, 37, palette.accent, 10)) {
         return false;
@@ -493,16 +685,31 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
         if (!label(target, 312 - PerformFont::inkWidth(target, 8), 37, palette.accent, 8)) {
             return false;
         }
-    } else if (!label(bankLabel, 312 - PerformFont::inkWidth(bankLabel, 8), 37,
+    } else if (page != WorkspacePage::Seq && !label(bankLabel, 312 - PerformFont::inkWidth(bankLabel, 8), 37,
                        palette.foreground, 8)) {
         return false;
     }
 
     const auto selected = padInput.selectedPad();
-    const auto& waveform = kit[selected] ? kit[selected]->waveform : fallback;
     const bool perform = page == WorkspacePage::Perform;
+    // Perform shows what the pad plays; Chop shows the whole source with its markers
+    // and stays empty without a WAV, since the test clip cannot be chopped.
+    static constexpr Waveform emptyWaveform{};
+    // Zoomed Chop views summarize only the visible frames, on main.
+    Waveform zoomed{};
+    if (page == WorkspacePage::Chop && kit[selected] && chop.ready() && chop.zoom() > 1) {
+        const auto& clip = kit[selected].asset->clip;
+        if (const auto view = mapRegion({chop.viewStart(), chop.viewStart() + chop.viewLength()},
+                                        clip.sourceFrames(), clip.frames())) {
+            clip.summarize(zoomed, *view);
+        }
+    }
+    const auto& waveform = page == WorkspacePage::Chop && kit[selected] && chop.ready() && chop.zoom() > 1 ? zoomed
+        : !kit[selected] ? (page == WorkspacePage::Chop ? emptyWaveform : fallback)
+        : page == WorkspacePage::Chop ? kit[selected].asset->waveform : kit[selected].waveform();
     if (perform ? !drawPerform(renderer, palette, padInput, paths, waveform, font)
-                : !drawWorkspacePreview(renderer, palette, page, font, paths, selected, waveform, keyboard, browser)) {
+                : !drawWorkspacePreview(renderer, palette, page, font, paths, selected, waveform, keyboard,
+                                        browser, chop, seq)) {
         return false;
     }
 
@@ -532,6 +739,20 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
         : isWavBrowser(page) ? (browser.controller ? "DPAD BROWSE   A OPEN / ASSIGN   B BACK"
                                                           : "ARROWS BROWSE   ENTER ASSIGN   K BACK")
         : page == WorkspacePage::Projects ? "ARROWS BROWSE   ENTER OPEN   F1 NAME   F2 SAVE"
+        : page == WorkspacePage::Seq && seq.cursor.field != SeqField::None
+            ? (browser.controller ? "DPAD CHANGE   X NEXT   B DONE" : "ARROWS CHANGE   I NEXT   K DONE")
+        : page == WorkspacePage::Seq
+            ? (browser.controller ? "A STEP  B DEL  X EDIT  Y PREVIEW  START PLAY  SEL+START REC"
+                                  : "L STEP  K DEL  I EDIT  J PREVIEW  SPACE PLAY  SHIFT+SPACE REC")
+        : page == WorkspacePage::Chop && !chop.ready() ? (browser.controller ? "SEL + Y PERFORM" : "ESC PERFORM")
+        : page == WorkspacePage::Chop && chop.assigning()
+            ? (browser.controller ? "DPAD TARGET   A CONFIRM   B CANCEL" : "ARROWS TARGET   L CONFIRM   K CANCEL")
+        : page == WorkspacePage::Chop
+            ? (chop.nextMarker() == ChopMarker::Start
+                   ? (browser.controller ? "A PREVIEW  B STOP  X MARK START  Y ASSIGN  UP/DOWN + L2/R2 EDIT"
+                                         : "L PREVIEW  K STOP  I MARK START  J ASSIGN  UP/DOWN + 2/4 EDIT")
+                   : (browser.controller ? "A PREVIEW  B STOP  X MARK END  Y ASSIGN  UP/DOWN + L2/R2 EDIT"
+                                         : "L PREVIEW  K STOP  I MARK END  J ASSIGN  UP/DOWN + 2/4 EDIT"))
         : workspaceParent(page) == page ? "PREVIEW   TAB NEXT   SHIFT TAB BACK   ESC PERFORM"
         : "PREVIEW   TAB NEXT   ESC BACK";
     if (!fill(renderer, palette.surface, {0, 210, width, 14}) ||
@@ -604,7 +825,8 @@ bool verifyFrame(SDL_Renderer* renderer, const Palette& palette, bool perform) {
 }
 
 int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
-              bool performDevelopment, const PerformWavPaths& padWavPaths, const PerformWavPaths& padLabels, const char* dataRoot) {
+              bool performDevelopment, const PerformWavPaths& padWavPaths, const PerformWavPaths& padLabels, const char* dataRoot,
+              const char* startupKit) {
     SDL_SetMainReady();
     // The diagnostic should show controller activity even before the window has focus.
     SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1", SDL_HINT_DEFAULT);
@@ -616,10 +838,11 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                                                                           : input::developmentProfile,
                               !performDevelopment};
     audio::AudioOutput audioOutput;
-    const bool localWav = std::any_of(padWavPaths.begin(), padWavPaths.end(),
-                                      [](const char* path) { return path != nullptr; });
+    const bool localWav = startupKit != nullptr ||
+        std::any_of(padWavPaths.begin(), padWavPaths.end(), [](const char* path) { return path != nullptr; });
     const auto audioMode = performDevelopment ? audio::AudioOutput::Mode::Perform
                                               : audio::AudioOutput::Mode::Diagnostic;
+    std::vector<Pattern> startupPatterns(maxPatterns); // From --kit (ADR-023, ADR-024).
     if (!smokeTest || localWav) {
         if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
             std::fprintf(stderr, "SDL audio unavailable: %s\n", SDL_GetError());
@@ -636,6 +859,36 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         }
         if (localWav && !audioOutput.available()) {
             return 1;
+        }
+        if (startupKit != nullptr) {
+            // Prepared at the negotiated rate; pads given with --pad keep priority.
+            storage::KitLayout layout;
+            audio::KitAssets kit;
+            std::string error;
+            if (!storage::loadKitLayout(startupKit, layout, error) ||
+                !storage::prepareKitLayout(layout, audioOutput.sampleRate(), kit, error) ||
+                !storage::loadKitPatterns(startupKit, startupPatterns, error)) {
+                std::fprintf(stderr, "%s\n", error.c_str());
+                return 1;
+            }
+            auto merged = audioOutput.kit();
+            for (std::size_t pad = 0; pad < merged.size(); ++pad) {
+                if (padWavPaths[pad] == nullptr) {
+                    merged[pad] = std::move(kit[pad]);
+                }
+            }
+            if (!audioOutput.submitKit(std::move(merged))) {
+                std::fputs("Startup kit exceeds the audio memory limit\n", stderr);
+                return 1;
+            }
+            for (int wait = 0; audioOutput.kitPending() && wait < 2000; ++wait) {
+                SDL_Delay(1);
+            }
+            if (audioOutput.kitPending()) {
+                std::fputs("Audio did not accept the startup kit\n", stderr);
+                return 1;
+            }
+            audioOutput.retireKit();
         }
     }
     const auto& palette = paletteFor(theme);
@@ -704,11 +957,31 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     VirtualKeyboard keyboard;
     DesktopLibrary library{dataFolders};
     BrowserState browser;
+    ChopEditor chop;
+    // Trigger identifier of each held pad, so its release stops only that press.
+    std::array<std::uint32_t, performPadCount> heldTriggers{};
+    HoldGesture startHold;
+    // Main's editing copies of PTN01..PTN16; audio gets snapshots of the playing
+    // one (ADR-023, ADR-024). seqCursor.pattern is the edited pattern.
+    std::vector<Pattern> patterns = startupPatterns;
+    SeqCursor seqCursor;
+    bool patternDirty = patterns.front().count != 0;
+    std::size_t playingPattern = 0;
+    bool switchQueued = false;   // the next submit is a switch at the next bar
+    bool awaitingSwitch = false; // submitted; audio switches on the bar line
+    std::size_t awaitedPattern = 0;
+    // Play waits until the latest edit is published, so it never starts on a stale tempo.
+    bool playRequested = false;
+    std::uint32_t drawnStep = patternSteps;
+    const audio::PerformAsset* chopAsset = nullptr;
     browser.files.folder = sampleRoot;
     browser.controller = inputs.mapped();
     browser.kits.folder = kitFolder;
     const auto drawFrame = [&] {
-        return performDevelopment ? drawWorkspace(renderer.get(), palette, page, padInput, audioOutput, fallback, *performFont, keyboard, browser) :
+        return performDevelopment ? drawWorkspace(renderer.get(), palette, page, padInput, audioOutput, fallback, *performFont, keyboard, browser, chop,
+                                                  SeqView{patterns[seqCursor.pattern], seqCursor, padInput.bank(), audioOutput.playStep(),
+                                                          audioOutput.playing(), audioOutput.recording(), playingPattern,
+                                                          patterns[playingPattern].bpm}) :
                                     drawDiagnostics(renderer.get(), palette, inputs, audioOutput);
     };
     if (!renderer || SDL_RenderSetLogicalSize(renderer.get(), width, height) != 0 ||
@@ -766,10 +1039,27 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             library.list(kitFolder, true);
         }
     };
+    // Chop edits the selected pad and starts from the region that pad plays.
+    const auto beginChop = [&] {
+        chop.clear();
+        chopAsset = nullptr;
+        const auto pad = padInput.selectedPad();
+        const auto& kitPad = audioOutput.kit()[pad];
+        if (kitPad) {
+            const auto& clip = kitPad.asset->clip;
+            if (chop.begin(pad, clip.sourceFrames(), clip.sourceRate(), kitPad.region, kitPad.pitch,
+                           kitPad.reverse, kitPad.loop, kitPad.gate, kitPad.choke)) {
+                chopAsset = kitPad.asset.get();
+            }
+        }
+    };
     const auto navigate = [&](WorkspacePage destination) {
         if (page != destination) {
             padInput.cancelHeld();
             page = destination;
+            if (page == WorkspacePage::Chop) {
+                beginChop();
+            }
             if (isWavBrowser(page)) {
                 browser.importPad = padInput.selectedPad();
                 browser.files.listed = false;
@@ -836,7 +1126,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             } else if (keyboard.confirmed().empty()) {
                 browser.status = "SET KIT NAME WITH F1";
             } else {
-                library.save(std::string{keyboard.confirmed()}, audioOutput.kit());
+                library.save(std::string{keyboard.confirmed()}, audioOutput.kit(), patterns);
                 browser.status = "SAVING KIT";
             }
             return true;
@@ -887,6 +1177,13 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 browser.pendingAudio = audioOutput.submitKit(std::move(result->assets));
                 if (!browser.pendingAudio) {
                     browser.status = "AUDIO BUSY / KIT UNCHANGED";
+                } else if (result->action == LibraryAction::Open) {
+                    patterns = result->patterns;
+                    seqCursor.pattern = 0;
+                    seqCursor.bar = 0;
+                    playingPattern = 0;
+                    switchQueued = awaitingSwitch = false;
+                    patternDirty = true;
                 }
             }
             listCurrentPage();
@@ -894,15 +1191,112 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         if (browser.pendingAudio && !audioOutput.kitPending()) {
             browser.pendingAudio = false;
             audioOutput.retireKit();
-            navigate(WorkspacePage::Perform);
+            if (browser.stayAfterAudio) {
+                browser.stayAfterAudio = false;
+            } else {
+                navigate(WorkspacePage::Perform);
+            }
             redraw = true;
         }
         return redraw;
     };
+    // The target pad shares the source asset and stores only the region.
+    const auto assignChop = [&] {
+        if (library.busy() || browser.pendingAudio || !audioOutput.available()) {
+            browser.status = audioOutput.available() ? "AUDIO BUSY / PAD UNCHANGED" : "AUDIO UNAVAILABLE";
+            return;
+        }
+        auto updated = audioOutput.kit();
+        const auto source = chop.sourcePad();
+        const auto target = chop.target();
+        if (updated[source].asset.get() != chopAsset) {
+            beginChop();
+            browser.status = "PAD CHANGED / CHOP RESET";
+            return;
+        }
+        // One slice per pad from the target on, all published in one kit change.
+        const auto count = chop.sliceCount();
+        if (!chop.targetsFit()) {
+            browser.status = "SLICES DO NOT FIT / PADS UNCHANGED";
+            return;
+        }
+        try {
+            const auto asset = updated[source].asset;
+            for (std::uint32_t index = 0; index < count; ++index) {
+                auto pad = audio::regionPad(asset, count > 1 ? chop.slice(index) : chop.region());
+                if (!pad) {
+                    browser.status = "INVALID REGION / PADS UNCHANGED";
+                    return;
+                }
+                pad->pitch = static_cast<std::int8_t>(chop.pitch());
+                pad->reverse = chop.reverse();
+                pad->loop = chop.loop();
+                pad->gate = chop.gate();
+                pad->choke = static_cast<std::uint8_t>(chop.choke());
+                updated[target + index] = std::move(*pad);
+            }
+        } catch (...) {
+            browser.status = "NO MEMORY / PADS UNCHANGED";
+            return;
+        }
+        if (!audioOutput.submitKit(std::move(updated))) {
+            browser.status = "AUDIO BUSY / PAD UNCHANGED";
+            return;
+        }
+        browser.pendingAudio = true;
+        browser.stayAfterAudio = true;
+        chop.cancelAssign();
+        if (count > 1) {
+            browser.status = std::to_string(count) + " SLICES ASSIGNED TO " + padId(target).data() + "-" +
+                             padId(target + count - 1).data();
+        } else {
+            browser.status = std::string{target == source ? "UPDATED " : "REGION ASSIGNED TO "} + padId(target).data();
+        }
+    };
+    const auto handleChop = [&](const SDL_Event& event) {
+        const auto outcome = handleChopEvent(chop, event);
+        if (outcome.command == ChopCommand::None) {
+            return false;
+        }
+        browser.status = outcome.status;
+        const bool sourceChanged = chop.ready() && audioOutput.kit()[chop.sourcePad()].asset.get() != chopAsset;
+        if (outcome.command == ChopCommand::Exit) {
+            navigate(WorkspacePage::Perform);
+        } else if (outcome.command == ChopCommand::StopPreview) {
+            audioOutput.stopPreview();
+            browser.status = "PREVIEW STOPPED";
+        } else if (outcome.command == ChopCommand::Preview && sourceChanged) {
+            beginChop();
+            browser.status = "PAD CHANGED / CHOP RESET";
+        } else if (outcome.command == ChopCommand::Preview) {
+            // With slices, A plays the slice under the cursor.
+            const bool sliced = chop.sliceCount() > 1;
+            const auto region = sliced ? chop.slice(chop.sliceAt(chop.cursor())) : chop.region();
+            browser.status = audioOutput.previewRegion(chop.sourcePad(), region, chop.pitch(), chop.reverse(),
+                                                       chop.loop())
+                ? (chop.loop() ? "PREVIEW LOOP / B STOPS" : sliced ? "PREVIEW SLICE" : "PREVIEW REGION")
+                : audioOutput.available() ? "AUDIO BUSY" : "AUDIO UNAVAILABLE";
+        } else if (outcome.command == ChopCommand::Assign) {
+            assignChop();
+        }
+        return true;
+    };
+
+    const auto flushReleases = [&] {
+        padInput.takeReleases([&](std::size_t pad) {
+            if (heldTriggers[pad] != 0) {
+                audioOutput.releasePad(pad, heldTriggers[pad]);
+                heldTriggers[pad] = 0;
+            }
+        });
+    };
 
     SDL_Event event{};
     while (true) {
-        const bool waitingForWork = library.busy() || browser.pendingAudio;
+        // A held Start needs a wake-up to fire the panic before it is released; a
+        // pending pattern needs retries, and playback redraws the playhead.
+        const bool waitingForWork = library.busy() || browser.pendingAudio || startHold.down() || patternDirty ||
+                                    playRequested || awaitingSwitch || audioOutput.playing();
         const int received = waitingForWork ? SDL_WaitEventTimeout(&event, 16) : SDL_WaitEvent(&event);
         if (received != 1 && !waitingForWork) {
             break;
@@ -968,7 +1362,50 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 ((key && event.key.keysym.scancode == SDL_SCANCODE_K &&
                   (event.key.keysym.mod & KMOD_SHIFT) == 0) ||
                  (keyboardButton && event.button.x >= 100 && event.button.x < 188));
-            if (confirmName || cancelName) {
+            const bool space = page != WorkspacePage::Keyboard &&
+                (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) && event.key.keysym.scancode == SDL_SCANCODE_SPACE;
+            const bool startKey = space && (event.key.keysym.mod & KMOD_SHIFT) == 0;
+            if (space && !startKey) {
+                // Select+Start arms or disarms overdub recording.
+                if (event.type == SDL_KEYDOWN && event.key.repeat == 0 && audioOutput.available()) {
+                    audioOutput.setRecording(!audioOutput.recording());
+                    browser.status = audioOutput.recording() ? "REC ARMED / START TO PLAY" : "REC OFF";
+                    redraw = true;
+                }
+            } else if (startKey) {
+                if (event.type == SDL_KEYUP) {
+                    // A hold that reached the threshold is the panic, never a short press.
+                    if (startHold.poll(SDL_GetTicks())) {
+                        audioOutput.panic();
+                        browser.status = "PANIC / ALL VOICES STOPPED";
+                    } else if (startHold.release() && audioOutput.available()) {
+                        if (audioOutput.playing()) {
+                            audioOutput.stopTransport();
+                            browser.status = "STOP";
+                        } else {
+                            // Stopped: the edited pattern is the one that plays.
+                            if (playingPattern != seqCursor.pattern && !awaitingSwitch) {
+                                playingPattern = seqCursor.pattern;
+                                switchQueued = false;
+                                patternDirty = true;
+                            }
+                            if (patternDirty && audioOutput.submitPattern(patterns[seqCursor.pattern])) {
+                                patternDirty = false;
+                            }
+                            playRequested = true;
+                            browser.status = "PLAY";
+                        }
+                    }
+                    startHold.release();
+                    redraw = true;
+                } else if (event.key.repeat == 0) {
+                    startHold.press(SDL_GetTicks());
+                }
+            } else if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                startHold.cancel();
+                padInput.cancelHeld();
+                redraw = true;
+            } else if (confirmName || cancelName) {
                 if (confirmName) {
                     keyboard.confirm();
                 }
@@ -988,6 +1425,28 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 redraw = keyboard.handle(event) || redraw;
             } else if (isWavBrowser(page) || page == WorkspacePage::Projects) {
                 redraw = handleBrowser(event) || redraw;
+            } else if (page == WorkspacePage::Chop) {
+                redraw = handleChop(event) || redraw;
+            } else if (page == WorkspacePage::Seq) {
+                const auto outcome = handleSeqEvent(seqCursor, patterns[seqCursor.pattern], padInput.bank(), event);
+                if (outcome.command != SeqCommand::None) {
+                    browser.status = outcome.status;
+                    redraw = true;
+                }
+                if (outcome.command == SeqCommand::PatternSelected) {
+                    // Playing: switch on the next bar of the current pattern. Stopped: at once.
+                    seqCursor.bar = std::min(seqCursor.bar, patterns[seqCursor.pattern].bars - 1);
+                    if (audioOutput.playing()) {
+                        switchQueued = seqCursor.pattern != playingPattern;
+                    } else {
+                        playingPattern = seqCursor.pattern;
+                    }
+                    patternDirty = true;
+                } else if (outcome.command == SeqCommand::PatternChanged) {
+                    patternDirty = true;
+                } else if (outcome.command == SeqCommand::Preview && audioOutput.triggerPad(outcome.pad) == 0) {
+                    browser.status = audioOutput.available() ? "AUDIO QUEUE FULL / PAD SKIPPED" : "AUDIO UNAVAILABLE";
+                }
             } else if (page == WorkspacePage::Perform && selectPerformTarget(event, padInput)) {
                 browser.status.clear();
                 redraw = true;
@@ -995,11 +1454,71 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 std::optional<std::size_t> trigger;
                 redraw = padInput.handle(event, trigger, controllerEvent) || redraw;
                 if (trigger) {
-                    static_cast<void>(audioOutput.playPad(*trigger));
+                    heldTriggers[*trigger] = audioOutput.triggerPad(*trigger);
+                    if (heldTriggers[*trigger] == 0 && audioOutput.available()) {
+                        browser.status = "AUDIO QUEUE FULL / PAD SKIPPED";
+                    }
                 }
             }
         } else if (received == 1) {
             redraw = audioOutput.handle(event) || inputs.handle(event);
+        }
+        if (performDevelopment) {
+            flushReleases();
+            // Recorded hits come back from audio; quantize them into main's pattern.
+            audio::AudioOutput::RecordedHit hit;
+            while (audioOutput.popRecorded(hit)) {
+                // Hits belong to the pattern that is sounding.
+                auto& target = patterns[playingPattern];
+                const auto placed = quantizeHit(hit.time, seqCursor.quantize, target.lengthTicks(), target.swing);
+                if (target.insert({placed.tick, hit.pad, defaultVelocity, placed.micro})) {
+                    patternDirty = patternDirty || playingPattern == seqCursor.pattern;
+                    redraw = redraw || page == WorkspacePage::Seq;
+                } else if (target.count == maxPatternEvents) {
+                    browser.status = "PATTERN FULL / HIT NOT RECORDED";
+                }
+            }
+            // Without an audio device main's copy is all there is to save.
+            // Publish the edited pattern: a queued switch goes at the next bar; other
+            // edits wait while a switch is pending, then apply at once.
+            if (awaitingSwitch && !audioOutput.patternPending()) {
+                // Audio now plays the submitted pattern; a later selection queues again.
+                awaitingSwitch = false;
+                playingPattern = awaitedPattern;
+                if (seqCursor.pattern != playingPattern) {
+                    switchQueued = audioOutput.playing();
+                    playingPattern = switchQueued ? playingPattern : seqCursor.pattern;
+                    patternDirty = true;
+                }
+                redraw = redraw || page == WorkspacePage::Seq;
+            }
+            if (patternDirty && !awaitingSwitch && (playingPattern == seqCursor.pattern || switchQueued) &&
+                (!audioOutput.available() || audioOutput.submitPattern(patterns[seqCursor.pattern], switchQueued))) {
+                patternDirty = false;
+                awaitingSwitch = switchQueued && audioOutput.available();
+                awaitedPattern = seqCursor.pattern;
+                if (switchQueued && !audioOutput.available()) {
+                    playingPattern = seqCursor.pattern;
+                }
+                switchQueued = false;
+            } else if (patternDirty && playingPattern != seqCursor.pattern && !switchQueued && !awaitingSwitch) {
+                patternDirty = false; // edits to a pattern that is not sounding stay in main
+            }
+            if (playRequested && !patternDirty) {
+                audioOutput.play();
+                playRequested = false;
+            }
+            // The playhead is redrawn only when its step changes.
+            const auto step = audioOutput.playing() ? audioOutput.playStep() : patternSteps;
+            if (page == WorkspacePage::Seq && step != drawnStep) {
+                drawnStep = step;
+                redraw = true;
+            }
+            if (startHold.poll(SDL_GetTicks())) {
+                audioOutput.panic();
+                browser.status = "PANIC / ALL VOICES STOPPED";
+                redraw = true;
+            }
         }
         redraw = redraw || (received == 1 && event.type == SDL_WINDOWEVENT &&
                             event.window.event == SDL_WINDOWEVENT_EXPOSED);

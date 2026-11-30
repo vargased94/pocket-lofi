@@ -146,7 +146,7 @@ void DesktopLibrary::import(fs::path path, std::size_t pad, int rate, audio::Kit
                 result.message = "WAV REJECTED / PAD UNCHANGED";
                 return result;
             }
-            assets[pad] = std::move(asset);
+            assets[pad] = audio::wholePad(std::move(asset));
             if (audio::kitBytes(assets) > audio::maxPerformKitBytes) {
                 result.message = "KIT MEMORY LIMIT / PAD UNCHANGED";
                 return result;
@@ -167,16 +167,13 @@ void DesktopLibrary::open(fs::path directory, int rate) {
             result.message = "KIT OUTSIDE DATA LIBRARY OR UNAVAILABLE";
             return result;
         }
-        storage::KitPaths files;
-        storage::KitNames names;
-        if (!storage::loadPerformKit(resolved->string().c_str(), files, result.message, &names)) {
+        storage::KitLayout layout;
+        if (!storage::loadKitLayout(resolved->string().c_str(), layout, result.message) ||
+            (result.patterns.resize(maxPatterns),
+             !storage::loadKitPatterns(resolved->string().c_str(), result.patterns, result.message))) {
             return result;
         }
-        PerformWavPaths paths{};
-        for (std::size_t i = 0; i < files.size(); ++i) {
-            paths[i] = files[i].empty() ? nullptr : files[i].c_str();
-        }
-        if (storage::preparePerformKit(paths, rate, result.assets, result.message, &names)) {
+        if (storage::prepareKitLayout(layout, rate, result.assets, result.message)) {
             result.success = true;
             result.message = "KIT OPENED";
         }
@@ -184,9 +181,9 @@ void DesktopLibrary::open(fs::path directory, int rate) {
     });
 }
 
-void DesktopLibrary::save(std::string name, audio::KitAssets assets) {
+void DesktopLibrary::save(std::string name, audio::KitAssets assets, std::vector<Pattern> patterns) {
     work_ = std::async(std::launch::async,
-        [root = folders_.kits, name = std::move(name), assets = std::move(assets)] {
+        [root = folders_.kits, name = std::move(name), assets = std::move(assets), patterns = std::move(patterns)] {
             LibraryResult result;
             result.action = LibraryAction::Save;
             if (!validKitName(name)) {
@@ -197,7 +194,7 @@ void DesktopLibrary::save(std::string name, audio::KitAssets assets) {
                 result.message = "KIT FOLDER UNAVAILABLE";
                 return result;
             }
-            if (storage::savePerformAssets((root / name).string().c_str(), assets, result.message)) {
+            if (storage::savePerformAssets((root / name).string().c_str(), assets, result.message, patterns)) {
                 result.success = true;
                 result.directory = root;
                 collectEntries(result, true);

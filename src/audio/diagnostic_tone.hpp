@@ -2,6 +2,7 @@
 
 #include <SDL.h>
 
+#include "core/audio_command.hpp"
 #include "wav_clip.hpp"
 
 #include <array>
@@ -54,7 +55,46 @@ public:
     void close() noexcept;
     [[nodiscard]] bool handle(const SDL_Event& event) noexcept;
     [[nodiscard]] bool playTestClip() noexcept;
-    [[nodiscard]] bool playPad(std::size_t pad) noexcept;
+    // Main thread only (single producer). Returns false if the queue refused it.
+    [[nodiscard]] bool playPad(std::size_t pad) noexcept { return triggerPad(pad) != 0; }
+    // Queues a trigger and returns its identifier, or 0 when it is rejected because
+    // only the capacity reserved for releases is left.
+    [[nodiscard]] std::uint32_t triggerPad(std::size_t pad) noexcept;
+    // Queues the release of one trigger. If the queue is full the release goes to
+    // a per-pad atomic fallback, so it is never lost (ADR-022).
+    void releasePad(std::size_t pad, std::uint32_t trigger) noexcept;
+    // Fades out every voice and the preview at the next block.
+    void panic() noexcept;
+
+    // Sequencer (ADR-023). Main publishes pattern snapshots through two slots, as
+    // with kits; it fails while the previous snapshot is still pending.
+    // atNextBar queues a different pattern: while playing it starts on the next
+    // bar line of the current one (ADR-024); stopped, it applies at once.
+    [[nodiscard]] bool submitPattern(const Pattern& pattern, bool atNextBar = false) noexcept;
+    [[nodiscard]] bool patternPending() const noexcept { return pendingPattern_.load(std::memory_order_acquire) >= 0; }
+    void play() noexcept;
+    void stopTransport() noexcept;
+    // Overdub (DESK-28): while armed and playing, each pad trigger the callback
+    // applies returns its pad and straight musical position through a second SPSC
+    // queue (audio produces, main consumes). A full queue drops and counts the hit.
+    struct RecordedHit {
+        std::uint8_t pad = 0;
+        std::uint64_t time = 0; // hundredths of a tick inside the pattern
+    };
+    void setRecording(bool armed) noexcept;
+    [[nodiscard]] bool recording() const noexcept { return recordArmed_.load(std::memory_order_relaxed); }
+    [[nodiscard]] bool popRecorded(RecordedHit& hit) noexcept;
+    [[nodiscard]] std::uint32_t droppedRecords() const noexcept { return droppedRecords_.load(std::memory_order_relaxed); }
+    // Published by the callback after each block.
+    [[nodiscard]] bool playing() const noexcept { return playing_.load(std::memory_order_relaxed); }
+    [[nodiscard]] std::uint32_t playStep() const noexcept { return playStep_.load(std::memory_order_relaxed); }
+    [[nodiscard]] std::uint32_t rejectedTriggers() const noexcept { return rejectedTriggers_; }
+    [[nodiscard]] std::uint32_t fallbackReleases() const noexcept { return fallbackReleases_; }
+    // Previews a source-frame region of an assigned pad at a pitch, reversed and/or
+    // looped, without changing the kit. A looped preview runs until stopPreview.
+    [[nodiscard]] bool previewRegion(std::size_t pad, SampleRegion region, int pitch = 0,
+                                     bool reverse = false, bool loop = false) noexcept;
+    void stopPreview() noexcept;
     [[nodiscard]] bool submitKit(KitAssets kit) noexcept;
     void retireKit() noexcept;
     [[nodiscard]] bool kitPending() const noexcept { return pendingKit_.load(std::memory_order_acquire) >= 0; }
@@ -64,6 +104,8 @@ public:
     void summarizeFallback(std::span<WaveformColumn> columns) const noexcept { clip_.summarize(columns); }
     [[nodiscard]] const char* status() const noexcept { return status_.data(); }
     [[nodiscard]] bool available() const noexcept { return device_ != 0; }
+    // For tests that pause the device to observe queue limits.
+    [[nodiscard]] SDL_AudioDeviceID device() const noexcept { return device_; }
     [[nodiscard]] int sampleRate() const noexcept { return obtained_.freq; }
     [[nodiscard]] Uint16 blockFrames() const noexcept { return obtained_.samples; }
 
@@ -82,14 +124,42 @@ private:
     // Owners are written and retired by main only. Audio reads raw pointers from
     // the active slot and acknowledges the switch before main may reuse the old slot.
     std::array<KitAssets, 2> kits_{};
-    std::array<PadVoices::Clips, 2> kitViews_{};
+    std::array<PadVoices::Views, 2> kitViews_{};
     std::atomic<int> activeKit_{0};
     std::atomic<int> pendingKit_{-1};
     PadVoices padVoices_{};
     // Single producer; pending requests coalesce to the latest command per audio block.
     std::atomic<Request> pending_{Request::None};
-    // One bit per pad preserves simultaneous pads and coalesces repeated hits on one pad.
-    std::atomic<std::uint64_t> pendingPads_{0};
+    static constexpr std::size_t commandCapacity = 256;
+    static constexpr std::size_t releaseReserve = 64;
+    // Single producer (main), single consumer (callback), drained at each block start.
+    SpscQueue<AudioCommand, commandCapacity> commands_{};
+    // Releases that did not fit: trigger identifier per pad plus a mask of pending pads.
+    std::array<std::atomic<std::uint32_t>, performPadCount> fallbackRelease_{};
+    std::atomic<std::uint64_t> fallbackMask_{0};
+    std::atomic<bool> panic_{false};
+    // Pattern slots: main writes the inactive one; audio reads only the active one.
+    std::array<Pattern, 2> patterns_{};
+    std::atomic<int> activePattern_{0};
+    std::atomic<int> pendingPattern_{-1};
+    std::atomic<bool> pendingAtBar_{false}; // written before pendingPattern_
+    enum class Transport : int { None, Play, Stop };
+    std::atomic<Transport> transport_{Transport::None};
+    SequencerClock clock_{};
+    std::atomic<bool> playing_{false};
+    SpscQueue<RecordedHit, 256> recorded_{};
+    std::atomic<bool> recordArmed_{false};
+    std::atomic<std::uint32_t> droppedRecords_{0};
+    // Audio only: frame until which sequencer hits of a pad just recorded live are skipped.
+    std::array<std::uint64_t, performPadCount> liveUntil_{};
+    std::atomic<std::uint32_t> playStep_{0};
+    // Main-thread bookkeeping and telemetry.
+    std::uint32_t nextTrigger_ = 0;
+    std::uint32_t rejectedTriggers_ = 0;
+    std::uint32_t fallbackReleases_ = 0;
+    // Latest preview request packed in one word: present, stop, loop, reverse,
+    // pitch, pad, start and length of the output frames. Newer requests replace older ones before the next block.
+    std::atomic<std::uint64_t> pendingPreview_{0};
     Request playback_ = Request::None;
     std::size_t clipCursor_ = 0;
     std::array<char, 64> status_{'A', 'U', 'D', 'I', 'O', ' ', 'O', 'F', 'F', '\0'};

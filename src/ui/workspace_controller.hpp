@@ -22,12 +22,16 @@ namespace pocket_lofi::ui {
         if (action == Action::North) code = SDL_SCANCODE_F1;
         if (action == Action::West) code = SDL_SCANCODE_F2;
     }
+    // Chop and Seq keep B for stop/cancel/delete; Select chords leave the page.
     if (!select && page != WorkspacePage::Perform && page != WorkspacePage::Keyboard &&
-        !isWavBrowser(page) && action == Action::South) {
+        page != WorkspacePage::Chop && page != WorkspacePage::Seq && !isWavBrowser(page) &&
+        action == Action::South) {
         code = SDL_SCANCODE_ESCAPE;
     }
     if (!select && page == WorkspacePage::Keyboard && action == Action::Start) {
         code = SDL_SCANCODE_RETURN;
+    } else if (action == Action::Start) {
+        code = SDL_SCANCODE_SPACE; // short: play/stop, held: panic; with Select: REC
     }
     if (code == SDL_SCANCODE_UNKNOWN) {
         return std::nullopt;

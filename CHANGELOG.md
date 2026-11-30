@@ -68,3 +68,15 @@
 
 - DESK-20 vuelve a leer la carpeta de WAV al entrar en SELECT WAV o FILE.
 - Verificado en macOS el flujo de guardado y reapertura desde Projects después de reiniciar, con WAV en tres bancos.
+- DESK-21 conecta Chop: inicio y fin sobre la onda real, preescucha de la región y asignación a otro pad, que comparte el WAV sin copiarlo ni modificarlo. Controles de cruceta y botones con equivalentes de teclado. El guardado de kits con regiones se rechaza hasta aprobar ADR-019, que queda propuesto.
+- DESK-22 guarda y reabre los pads de Chop con el kit v2 aprobado en ADR-019. Cada WAV se escribe una vez y los kits sin Chop conservan el formato anterior.
+- DESK-23 añade pitch ±24 semitonos por pad con varispeed Hermite acotado a la región. Se edita en Chop con L2/R2, se oye en la preescucha y se guarda en el kit v3 de ADR-020.
+- DESK-24 añade reverse y loop por pad con costura continua, loop que se detiene con la segunda pulsación, lista de parámetros en Chop (STEP, PITCH, REV, LOOP) y kit v4 de ADR-021.
+- DESK-25 sustituye la máscara de disparos por una cola SPSC de comandos con releases que nunca se pierden. Añade gate, choke groups 1–16, fundido de 96 frames y pánico al mantener Start/Espacio, con GATE y CHOKE en Chop y kit v5 de ADR-022.
+- DESK-26 completa el flujo de Chop con cortes equidistantes asignados a pads consecutivos, preescucha del corte, zoom 1×–16× y undo/redo con Select+Arriba/Abajo.
+- DESK-27 añade el primer secuenciador: patrón de 16 pasos con BPM y swing, reloj sin deriva dentro del callback, disparo exacto al frame, vista SEQ conectada, Start corto como play/stop y patrón guardado con el kit (ADR-023).
+- DESK-28 añade grabación en vivo con overdub (REC con Select+Start) y cuantización parcial 0–100 %. Corrige el arranque del transporte con un patrón anterior y el golpe doble en la pasada de grabación.
+- DESK-29 añade patrones de 1–4 compases y velocity por paso con ganancia lineal, y corrige el lector de ticks para cuatro compases.
+- DESK-30 añade microtiming de ±119 ticks con NUDGE, y grabación que lo conserva según Q y cuantiza hacia el paso con swing (ADR-024, `pocket-lofi-pattern 2`).
+- DESK-31 añade 16 patrones con cambio en el compás siguiente y archivos `pattern-02`…`pattern-16`. Corrige el cambio que se saltaba los compases alineados al bloque y la cabecera, que mostraba el tempo del patrón editado.
+- Chop muestra la onda vacía en un pad sin WAV. Con el paso de un frame o en regiones menores de 1 ms, las posiciones se indican en frames.

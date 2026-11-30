@@ -137,3 +137,89 @@ DESK-19 añade `--data-root`, inicia SELECT WAV y FILE en `samples/` y guarda en
 DESK-20 refresca la lista al volver a abrir SELECT WAV. Para la prueba manual de bancos, `userdata/desktop-test/samples/BANK SWITCH 6S.wav` dura seis segundos. La ventana ya abierta se conserva para proteger sus asignaciones.
 
 Prueba manual en la Mac mini confirmada por el usuario el 30 de noviembre. El WAV sintético de seis segundos en A01 siguió sonando al cambiar al banco B y disparar otro pad. La persistencia quedó verificada el mismo día con eventos SDL automatizados en dos procesos y una carpeta descartable. El primero importó B02 y D16, nombró el kit en el teclado virtual y lo guardó desde Projects junto con A01. El segundo arrancó sin WAV asignados, abrió el kit desde Projects, confirmó los tres nombres y solicitó reproducir A01 y B02. Los tres WAV guardados conservaron los bytes originales. Pasó con SDL dummy y con el backend nativo macOS a 48 kHz, estéreo, float32 y 128 frames. Queda pendiente el gate físico de la RG35XX Pro.
+
+### DESK-21 · Chop conectado (2026-11-30)
+
+- Núcleo sin SDL: `src/core/sample_region.hpp` define `[start, end)` en frames de fuente y su conversión a frames de salida. `src/core/chop_editor.hpp` contiene cursor, pasos, marcadores y destino.
+- Entrada: `src/ui/chop_input.hpp` traduce teclado, clic y roles del mando. Con mando, B se queda en Chop para detener o cancelar (`workspace_controller.hpp`). Los controles están en README e INPUT_UI.
+- Audio: `KitPad` reúne asset compartido, región y onda de la región. `PadView` da al callback clip, inicio y fin. La preescucha usa una voz propia y una petición atómica de 64 bits. `kitBytes` cuenta cada asset una vez.
+- Guardado: DESK-22 implementa el kit v2 de [ADR-019](docs/decisions/ADR-019.md), aprobado en la opción A. `wholeClipKit` decide el formato: los kits sin Chop siguen en el original. `loadKitLayout` y `prepareKitLayout` leen ambos formatos para Projects, `--kit` y `--save-kit`.
+- Verificación: Debug, Release y ASan/UBSan pasaron 10/10. Los flujos SDL guionizados se ejecutaron en una copia descartable, fuera del repositorio, también con sanitizers. La salida capturada con `SDL_AUDIODRIVER=disk` coincidió muestra a muestra con la región, la preescucha detenida y el pad completo. Los casos límite se detallan en PROJECT_STATUS. Se corrigieron la onda de Chop sin WAV y la visualización en frames para pasos de un frame y regiones menores de 1 ms. No se probó la escucha humana ni la consola.
+
+Prueba manual agrupada en la Mac (Dusty Jazz, `userdata/desktop-test`):
+
+1. En Perform, toca A01 (J) y abre Chop con Shift+I.
+2. Mueve el cursor con las flechas y marca con I el inicio y el fin. Preescucha con L: debe sonar solo la región. K detiene.
+3. Pulsa J, elige A02 con las flechas y confirma con L. Vuelve con Shift+J y toca A02 (I): debe sonar la región. A01 sigue completo.
+4. En Projects, F1 para nombrar y F2 para guardar. Cierra la app, vuelve a abrirla y abre el kit desde Projects: A02 debe sonar como la región.
+
+### DESK-23 · Pitch por pad (2026-11-30)
+
+- `src/core/pitch.hpp`: rango ±24 y tabla en punto fijo 32.32. `PadView.step` lleva el paso al callback. Las voces y la preescucha avanzan en punto fijo con Hermite acotado a `[start, end)`. Pitch 0 copia muestras exactas.
+- `KitPad.pitch` se guarda en el kit v3 de [ADR-020](docs/decisions/ADR-020.md), aprobada. El guardado elige el formato mínimo: clásico, v2 o v3.
+- Chop: 2/4 (L2/R2) cambian el pitch. Al asignar, el destino puede ser el propio pad (`UPDATE A01 REGION AND PITCH`).
+- Prueba manual: corta una región, asígnala a A02 con +12 y a A03 con −12, y toca ambos pads. Guarda el kit, reábrelo y repite.
+- Pendiente: medir CPU con 64 voces en la RG35XX Pro y decidir el perfil Eco con interpolación lineal.
+
+### DESK-24 · Reverse y loop (2026-11-30)
+
+- `PadView` lleva `reverse` y `loop`. La voz avanza en orden de reproducción relativo a la región. En loop, la posición vuelve al inicio con su fracción y los vecinos de Hermite dan la vuelta a la región.
+- Un trigger sobre un pad en loop que ya suena lo detiene (`PadVoices::voiceActive`).
+- La palabra de preescucha empaqueta la longitud menos uno y los dos modos.
+- `ChopParam` (STEP, PITCH, REV, LOOP): arriba/abajo eligen el parámetro y L2/R2 (2/4) cambian su valor.
+- Kit v4 de [ADR-021](docs/decisions/ADR-021.md), aprobada, con un sexto campo `-`/`R`/`L`/`RL`. El guardado elige el formato mínimo.
+- Prueba manual: en Chop, baja a REV o LOOP, actívalo con 4 y preescucha con L (K detiene el loop). Asigna la región a varios pads, tócalos en Perform y vuelve a pulsar un pad en loop para pararlo. Después guarda y reabre el kit.
+- Pendiente: el modo gate, que requiere enviar al audio el evento de soltar, el choke y el pánico global. Se implementaron en DESK-25.
+
+### DESK-25 · Gate, choke y pánico (2026-11-30)
+
+- `src/core/audio_command.hpp` contiene `SpscQueue`, `AudioCommand` y `HoldGesture`.
+- `AudioOutput::triggerPad` devuelve el identificador del trigger, o 0 si se rechaza. `releasePad` nunca pierde un release: si no cabe en la cola, usa el respaldo. `panic()` dispara el fundido general. Los contadores son `rejectedTriggers` y `fallbackReleases`.
+- `PadVoices` tiene `trigger`, `release` y `panic`. Todos los fundidos duran `releaseFadeFrames` (96 frames).
+- `PerformPadInput::takeReleases` informa del pad original de cada suelta. La ventana guarda el identificador de cada pad mantenido y vacía los releases en cada iteración.
+- Start se traduce a Espacio; `startHold` despierta el bucle cada 16 ms mientras está mantenido.
+- Chop tiene GATE y CHOKE (0–16). Kit v5 de [ADR-022](docs/decisions/ADR-022.md), aprobada.
+- Prueba manual:
+  - Pon GATE en un pad y mantenlo: debe sonar solo mientras está pulsado, también si cambias de banco.
+  - Pon dos pads en CHOKE 1 y tócalos seguidos: el segundo corta al primero.
+  - Mantén Espacio 0,5 s con varios pads sonando: todo se apaga.
+  - Guarda el kit, reábrelo y repite.
+
+### DESK-26 · Cortes, zoom y undo (2026-11-30)
+
+- `ChopEditor` añade `slices`, `slice(i)`, `sliceAt`, `targetsFit`, el zoom con `viewStart`/`viewLength` y el historial `undo`/`redo` (`Snapshot`, 32 pasos).
+- `chop_input.hpp` atiende Select+Arriba/Abajo y convierte los clics según la vista ampliada.
+- La ventana dibuja los límites de cada corte y la onda de la vista, asigna los cortes en bloque y preescucha el corte bajo el cursor.
+- Sin cambio de formato: los cortes se guardan como regiones v2/v3/v4/v5 según sus parámetros.
+- La prueba manual agrupada de DESK-21 a 26 se automatizó a petición del usuario; los resultados están en PROJECT_STATUS.
+
+### DESK-27 · Secuenciador (2026-11-30)
+
+- `src/core/sequencer.hpp` contiene `Pattern`, `swungTime` y `SequencerClock`, sin SDL. `renderSequenced` en `wav_clip` dispara golpes exactos dentro del bloque.
+- `AudioOutput` tiene `submitPattern` (dos ranuras), `play`/`stopTransport`, y `playing`/`playStep` publicados por el callback.
+- `src/ui/seq_input.hpp` atiende la entrada de SEQ. La ventana mantiene la copia de edición, reintenta la publicación si hay una pendiente, redibuja el cabezal y trata Start corto como play/stop.
+- El archivo `pattern` del kit sigue [ADR-023](docs/decisions/ADR-023.md). Projects, `--kit` y `--save-kit` lo conservan.
+- Prueba manual: en SEQ (Shift+K) pon pasos con L, sube el BPM con I y flechas, reproduce con Espacio corto, guarda, reabre y reproduce de nuevo.
+- Siguiente en 0.3: grabación en vivo/overdub con cuantización (hecho en DESK-28), microtiming, varios compases y patrones, y aplicar la velocity.
+
+### DESK-28 · Grabación en vivo (2026-11-30)
+
+- `AudioOutput::setRecording`/`popRecorded`/`droppedRecords`. El callback empuja `RecordedHit {pad, time}` a la cola de retorno y guarda `liveUntil_` para no duplicar el golpe en la misma pasada.
+- `quantizeTick` (núcleo), `Pattern::hasInStep`/`clearStep`, `SequencerClock::position`/`frameOfTicks`.
+- La ventana arma REC con Shift+Espacio, vacía los golpes grabados en cada iteración, los cuantiza con `SeqCursor::quantize` y retrasa el play hasta publicar la última edición (`playRequested`).
+- Prueba manual (DESK-28): en SEQ pon un paso de referencia y sube el BPM. Arma REC con Shift+Espacio, da play con Espacio, toca pads en Perform y escucha cómo se repiten cuantizados en el compás siguiente. Después guarda y reabre. El harness (`harness_full.py` en el scratchpad de la sesión) es descartable y no forma parte del repositorio. Siguen pendientes la escucha humana, la entrada física y la consola.
+
+### DESK-29 · Compases y velocity (2026-11-30)
+
+- `Pattern::setBars`, `velocityInStep` y `adjustVelocity`, y `maxBars = 4`. `PadVoices::trigger` recibe la velocity: `Voice::level` es `velocity / 100`. `renderSequenced` pasa la velocity de cada evento.
+- `SeqCursor::bar` y `absoluteStep()`. 1/3 cambian de compás, 2/4 la velocity, y BARS está en X EDIT.
+- El lector del patrón admite ticks de 5 dígitos.
+- Prueba manual: en SEQ, X hasta BARS y sube a 2. Cambia de compás con 3, pon pasos, baja la velocity de uno con 2, reproduce, guarda y reabre.
+
+### DESK-30 y DESK-31 · Microtiming y 16 patrones (2026-11-30)
+
+- `SequenceEvent::micro`, `Pattern::microInStep`/`nudge`, `playTime` y `quantizeHit` (sustituye a `quantizeTick`). `SequencerClock` ordena los golpes por tiempo real (`order_`, sin heap) y tiene `nextBarFrame`/`switchTo`.
+- `AudioOutput::submitPattern(pattern, atNextBar)`: el callback retiene el patrón marcado y `renderSequenced(..., next)` cambia en la línea de compás. Un compás que cae justo en el final del bloque cambia al terminarlo (`<=`); no cambiar a `<`, que salta los compases alineados.
+- La ventana guarda 16 patrones (`patterns`, `playingPattern`, `switchQueued`, `awaitingSwitch`). `loadKitPatterns` y `savePerformAssets` leen y escriben `pattern` y `pattern-NN`.
+- `SeqField::Nudge`/`Pattern` en X EDIT. La cabecera muestra el tempo del patrón que suena y `PTNaa>bb` mientras espera el cambio.
+- Prueba manual: en SEQ pon golpes en PTN01, sube el swing y mueve uno con NUDGE. Con X hasta PTN pasa a PTN02, pon otros golpes y cambia el BPM. Vuelve a PTN01, dale play y elige PTN02 a mitad de compás: debe entrar al empezar el siguiente. Graba con Q 50 %, guarda y reabre. El harness (`harness_ptn.py` y `ptn/analyze.py` en el scratchpad de la sesión) es descartable.

@@ -19,6 +19,20 @@ constexpr std::uint64_t toneDurationSeconds = 1;
 constexpr std::uint64_t fadeMilliseconds = 10;
 constexpr int callbackChannels = 2;
 constexpr double twoPi = 2.0 * std::numbers::pi_v<double>;
+
+constexpr std::uint64_t previewPresent = std::uint64_t{1} << 63;
+constexpr std::uint64_t previewStop = std::uint64_t{1} << 62;
+// Bits 0-23 length - 1, 24-47 start, 48-53 pad, 54-59 pitch + 24, 60 reverse,
+// 61 loop, 62 stop, 63 present. Start < 2^24 and length <= 2^24 fit 24 bits each.
+constexpr int previewStartShift = 24;
+constexpr int previewPadShift = previewStartShift * 2;
+constexpr int previewPitchShift = previewPadShift + 6;
+constexpr std::uint64_t previewReverse = std::uint64_t{1} << 60;
+constexpr std::uint64_t previewLoop = std::uint64_t{1} << 61;
+constexpr std::uint64_t previewFrameMask = (std::uint64_t{1} << previewStartShift) - 1;
+static_assert(maxRegionFrames - 1 <= previewFrameMask && performPadCount <= 64 &&
+              maxPadPitch - minPadPitch < 64 && previewPitchShift + 6 <= 60,
+              "Preview frames, pad, pitch and mode must fit in their packed fields.");
 }
 
 bool DiagnosticTone::prepare(int sampleRate, double frequency,
@@ -196,8 +210,12 @@ bool AudioOutput::open(const PerformWavPaths& padWavPaths, Mode mode, const Perf
                 SDL_SetError("Invalid WAV or kit memory limit: %s", path);
                 return false;
             }
-            kitViews_[0][pad] = &asset->clip;
-            kits_[0][pad] = std::move(asset);
+            kits_[0][pad] = wholePad(std::move(asset));
+        }
+        if (!buildViews(kits_[0], kitViews_[0])) {
+            close();
+            std::snprintf(status_.data(), status_.size(), "KIT UNAVAILABLE");
+            return false;
         }
     } catch (...) {
         close();
@@ -208,6 +226,8 @@ bool AudioOutput::open(const PerformWavPaths& padWavPaths, Mode mode, const Perf
     std::snprintf(status_.data(), status_.size(), "AUDIO %dHz F32 %uch %uf P:TONE V:WAV READY",
                   obtained_.freq, static_cast<unsigned>(obtained_.channels),
                   static_cast<unsigned>(obtained_.samples));
+    // The callback is not running yet, so the clock can be configured here.
+    clock_.configure(static_cast<std::uint32_t>(obtained_.freq));
     SDL_PauseAudioDevice(device_, 0);
     return true;
 }
@@ -223,7 +243,24 @@ void AudioOutput::close() noexcept {
     pending_.store(Request::None, std::memory_order_relaxed);
     playback_ = Request::None;
     clipCursor_ = 0;
-    pendingPads_.store(0, std::memory_order_relaxed);
+    commands_.reset();
+    recorded_.reset();
+    recordArmed_.store(false, std::memory_order_relaxed);
+    droppedRecords_.store(0, std::memory_order_relaxed);
+    liveUntil_ = {};
+    pendingPattern_.store(-1, std::memory_order_relaxed);
+    activePattern_.store(0, std::memory_order_relaxed);
+    patterns_ = {};
+    transport_.store(Transport::None, std::memory_order_relaxed);
+    clock_ = {};
+    playing_.store(false, std::memory_order_relaxed);
+    playStep_.store(0, std::memory_order_relaxed);
+    fallbackMask_.store(0, std::memory_order_relaxed);
+    for (auto& release : fallbackRelease_) {
+        release.store(0, std::memory_order_relaxed);
+    }
+    panic_.store(false, std::memory_order_relaxed);
+    pendingPreview_.store(0, std::memory_order_relaxed);
     padVoices_ = {};
     pendingKit_.store(-1, std::memory_order_relaxed);
     activeKit_.store(0, std::memory_order_relaxed);
@@ -252,12 +289,100 @@ bool AudioOutput::playTestClip() noexcept {
     return true;
 }
 
-bool AudioOutput::playPad(std::size_t pad) noexcept {
+std::uint32_t AudioOutput::triggerPad(std::size_t pad) noexcept {
     if (device_ == 0 || pad >= performPadCount) {
+        return 0;
+    }
+    if (++nextTrigger_ == 0) {
+        nextTrigger_ = 1; // 0 means "no trigger"
+    }
+    const AudioCommand command{AudioCommandType::Trigger, static_cast<std::uint8_t>(pad), nextTrigger_};
+    if (!commands_.push(command, releaseReserve)) {
+        ++rejectedTriggers_;
+        return 0;
+    }
+    return nextTrigger_;
+}
+
+void AudioOutput::releasePad(std::size_t pad, std::uint32_t trigger) noexcept {
+    if (device_ == 0 || pad >= performPadCount || trigger == 0) {
+        return;
+    }
+    if (!commands_.push({AudioCommandType::Release, static_cast<std::uint8_t>(pad), trigger})) {
+        // Newer than everything queued, so the callback applies it after the queue.
+        ++fallbackReleases_;
+        fallbackRelease_[pad].store(trigger, std::memory_order_relaxed);
+        fallbackMask_.fetch_or(std::uint64_t{1} << pad, std::memory_order_release);
+    }
+}
+
+void AudioOutput::panic() noexcept {
+    if (device_ != 0) {
+        panic_.store(true, std::memory_order_release);
+    }
+}
+
+bool AudioOutput::submitPattern(const Pattern& pattern, bool atNextBar) noexcept {
+    if (device_ == 0 || patternPending() || pattern.bpm < minBpm || pattern.bpm > maxBpm ||
+        pattern.swing < minSwing || pattern.swing > maxSwing || pattern.count > maxPatternEvents ||
+        pattern.bars < 1 || pattern.bars > maxBars) {
         return false;
     }
-    pendingPads_.fetch_or(std::uint64_t{1} << pad, std::memory_order_release);
+    const int slot = 1 - activePattern_.load(std::memory_order_acquire);
+    patterns_[slot] = pattern;
+    pendingAtBar_.store(atNextBar, std::memory_order_relaxed);
+    pendingPattern_.store(slot, std::memory_order_release);
     return true;
+}
+
+void AudioOutput::setRecording(bool armed) noexcept {
+    recordArmed_.store(armed, std::memory_order_relaxed);
+}
+
+bool AudioOutput::popRecorded(RecordedHit& hit) noexcept {
+    return recorded_.pop(hit);
+}
+
+void AudioOutput::play() noexcept {
+    if (device_ != 0) {
+        transport_.store(Transport::Play, std::memory_order_release);
+    }
+}
+
+void AudioOutput::stopTransport() noexcept {
+    if (device_ != 0) {
+        transport_.store(Transport::Stop, std::memory_order_release);
+    }
+}
+
+bool AudioOutput::previewRegion(std::size_t pad, SampleRegion region, int pitch, bool reverse,
+                                bool loop) noexcept {
+    if (device_ == 0 || kitPending() || pad >= performPadCount || !validPadPitch(pitch)) {
+        return false;
+    }
+    const auto& kitPad = kit()[pad];
+    if (!kitPad) {
+        return false;
+    }
+    const auto& clip = kitPad.asset->clip;
+    const auto output = mapRegion(region, clip.sourceFrames(), clip.frames());
+    if (!output) {
+        return false;
+    }
+    pendingPreview_.store(previewPresent |
+                              (static_cast<std::uint64_t>(pitch - minPadPitch) << previewPitchShift) |
+                              (static_cast<std::uint64_t>(pad) << previewPadShift) |
+                              (static_cast<std::uint64_t>(output->start) << previewStartShift) |
+                              (static_cast<std::uint64_t>(output->end - output->start) - 1) |
+                              (reverse ? previewReverse : 0) | (loop ? previewLoop : 0),
+                          std::memory_order_release);
+    return true;
+}
+
+void AudioOutput::stopPreview() noexcept {
+    if (device_ != 0) {
+        pendingPreview_.store(previewPresent | previewStop, std::memory_order_release);
+    }
 }
 
 bool AudioOutput::submitKit(KitAssets kit) noexcept {
@@ -265,11 +390,12 @@ bool AudioOutput::submitKit(KitAssets kit) noexcept {
         return false;
     }
     const int slot = 1 - activeKit_.load(std::memory_order_acquire);
-    kits_[slot] = std::move(kit);
-    for (std::size_t pad = 0; pad < performPadCount; ++pad) {
-        const auto* asset = kits_[slot][pad].get();
-        kitViews_[slot][pad] = asset == nullptr ? nullptr : &asset->clip;
+    PadVoices::Views views{};
+    if (!buildViews(kit, views)) {
+        return false;
     }
+    kits_[slot] = std::move(kit);
+    kitViews_[slot] = views;
     pendingKit_.store(slot, std::memory_order_release);
     return true;
 }
@@ -297,14 +423,88 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
     const int pending = output->pendingKit_.load(std::memory_order_acquire);
     if (pending >= 0) {
         output->padVoices_.retireChanged(output->kitViews_[slot], output->kitViews_[pending]);
+        // Main refuses previews while a kit is pending, so a request seen here
+        // was prepared against the previous kit.
+        output->pendingPreview_.store(0, std::memory_order_relaxed);
+        output->padVoices_.stopPreview();
         slot = pending;
         output->activeKit_.store(slot, std::memory_order_release);
         output->pendingKit_.store(-1, std::memory_order_release);
     }
+    const auto preview = output->pendingPreview_.exchange(0, std::memory_order_acquire);
+    if ((preview & previewPresent) != 0) {
+        if ((preview & previewStop) != 0) {
+            output->padVoices_.stopPreview();
+        } else {
+            const auto start = static_cast<std::size_t>((preview >> previewStartShift) & previewFrameMask);
+            output->padVoices_.startPreview(static_cast<std::size_t>((preview >> previewPadShift) & 0x3fU), start,
+                                            start + static_cast<std::size_t>(preview & previewFrameMask) + 1,
+                                            output->kitViews_[slot],
+                                            pitchStep(static_cast<int>((preview >> previewPitchShift) & 0x3fU) +
+                                                      minPadPitch),
+                                            (preview & previewReverse) != 0, (preview & previewLoop) != 0);
+        }
+    }
+
+    // Transport, then pattern snapshot, both at the block start and before the
+    // commands, so a pad recorded in this block lands at the block start position.
+    // The transport is read first: main publishes the pattern before Play, so
+    // acquiring Play makes that pattern visible to the check below.
+    const auto transport = output->transport_.exchange(Transport::None, std::memory_order_acquire);
+    int patternSlot = output->activePattern_.load(std::memory_order_relaxed);
+    const int pendingPattern = output->pendingPattern_.load(std::memory_order_acquire);
+    // A pattern queued for the next bar waits while playing; renderSequenced
+    // switches on the bar line. Stopped (or starting now), it applies at once.
+    const bool queued = pendingPattern >= 0 && output->pendingAtBar_.load(std::memory_order_relaxed) &&
+                        output->clock_.playing() && transport != Transport::Play;
+    if (pendingPattern >= 0 && !queued) {
+        patternSlot = pendingPattern;
+        output->activePattern_.store(patternSlot, std::memory_order_release);
+        output->pendingPattern_.store(-1, std::memory_order_release);
+        output->clock_.update(output->patterns_[patternSlot]);
+    }
+    const auto& pattern = output->patterns_[patternSlot];
+    if (transport == Transport::Play) {
+        output->clock_.start(pattern);
+    } else if (transport == Transport::Stop) {
+        output->clock_.stop();
+    }
 
     const auto request = output->pending_.exchange(Request::None, std::memory_order_acquire);
-    const auto padTriggers = output->pendingPads_.exchange(0, std::memory_order_acquire);
-    if (padTriggers != 0) {
+    const bool recording = output->recordArmed_.load(std::memory_order_relaxed) && output->clock_.playing();
+    // Commands in FIFO order, then fallback releases (newer than the queue), then
+    // the panic. All loops are bounded by the queue capacity and the pad count.
+    bool padActivity = false;
+    const auto& views = output->kitViews_[slot];
+    AudioCommand command;
+    while (output->commands_.pop(command)) {
+        padActivity = true;
+        if (command.type == AudioCommandType::Trigger) {
+            output->padVoices_.trigger(command.pad, command.trigger, views);
+            // Overdub: main quantizes and stores it; a full return queue drops it and counts.
+            if (recording) {
+                if (!output->recorded_.push({command.pad, output->clock_.position(pattern)})) {
+                    output->droppedRecords_.fetch_add(1, std::memory_order_relaxed);
+                }
+                // The hit may be quantized forward; skip the same pad if the sequencer
+                // reaches it within half a sixteenth, so this pass does not double it.
+                output->liveUntil_[command.pad] = output->clock_.frame() + output->clock_.frameOfTicks(stepTicks / 2);
+            }
+        } else {
+            output->padVoices_.release(command.pad, command.trigger, views);
+        }
+    }
+    auto fallback = output->fallbackMask_.exchange(0, std::memory_order_acquire);
+    for (std::size_t pad = 0; fallback != 0; ++pad, fallback >>= 1) {
+        if ((fallback & 1U) != 0) {
+            output->padVoices_.release(pad, output->fallbackRelease_[pad].exchange(0, std::memory_order_relaxed),
+                                       views);
+        }
+    }
+    if (output->panic_.exchange(false, std::memory_order_acquire)) {
+        output->padVoices_.panic();
+    }
+    if (padActivity) {
         output->playback_ = Request::None;
     } else if (request != Request::None) {
         output->padVoices_ = {};
@@ -323,8 +523,15 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
     } else if (output->playback_ == Request::Wav) {
         output->clip_.render(samples, frames, output->clipCursor_);
     } else {
-        output->padVoices_.render(samples, frames, padTriggers, output->kitViews_[slot], output->clip_);
+        if (renderSequenced(output->padVoices_, output->clock_, pattern, samples, frames, views, output->clip_,
+                            &output->liveUntil_, queued ? &output->patterns_[pendingPattern] : nullptr)) {
+            patternSlot = pendingPattern;
+            output->activePattern_.store(patternSlot, std::memory_order_release);
+            output->pendingPattern_.store(-1, std::memory_order_release);
+        }
     }
+    output->playing_.store(output->clock_.playing(), std::memory_order_relaxed);
+    output->playStep_.store(output->clock_.step(output->patterns_[patternSlot]), std::memory_order_relaxed);
     const auto renderedBytes = frames * frameBytes;
     if (renderedBytes < byteCount) {
         std::memset(stream + renderedBytes, 0, byteCount - renderedBytes);

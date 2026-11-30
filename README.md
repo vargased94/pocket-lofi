@@ -23,7 +23,7 @@ ctest --preset desktop-debug
 
 La ventana abre en Amber. Para probar otro tema, ejecutar `./build/desktop-debug/pocket-lofi --theme game-boy`. El ID corresponde al nombre del archivo JSON sin extensión. Un ID ausente o una paleta inválida usa Amber. `--version` mantiene el diagnóstico sin abrir la ventana.
 
-`--perform-dev` abre Perform para escritorio. J/I/K/L disparan los cuatro pads del grupo visible (roles Y/X/B/A). Las teclas 1–4 seleccionan grupos de cuatro pads. En Perform, arriba/abajo, Shift+izquierda/derecha o los botones A–D cambian de banco. Una pulsación corta fija el grupo. Al mantener una tecla de grupo o usarla junto con un pad, se vuelve al grupo previo al soltarla. Las flechas izquierda y derecha o un clic en la cuadrícula seleccionan un pad para ver su forma de onda sin dispararlo. Haz clic en las pestañas inferiores o usa Tab y Shift+Tab para recorrer las ocho pantallas. Esc vuelve a Perform y, desde allí, cierra la ventana. Las pantallas nuevas muestran su diseño y quedan pendientes de conectar a los motores. Para asignar un WAV local a A01 al arrancar:
+`--perform-dev` abre Perform para escritorio. J/I/K/L disparan los cuatro pads del grupo visible (roles Y/X/B/A). Las teclas 1–4 seleccionan grupos de cuatro pads. En Perform, arriba/abajo, Shift+izquierda/derecha o los botones A–D cambian de banco. Una pulsación corta fija el grupo. Al mantener una tecla de grupo o usarla junto con un pad, se vuelve al grupo previo al soltarla. Las flechas izquierda y derecha o un clic en la cuadrícula seleccionan un pad para ver su forma de onda sin dispararlo. Haz clic en las pestañas inferiores o usa Tab y Shift+Tab para recorrer las ocho pantallas. Esc vuelve a Perform y, desde allí, cierra la ventana. Chop está conectado al motor; las demás pantallas nuevas muestran su diseño y quedan pendientes de conectar. Para asignar un WAV local a A01 al arrancar:
 
 ```sh
 ./build/desktop-release/pocket-lofi --perform-dev --wav "ruta/al/clip.wav"
@@ -63,6 +63,40 @@ Estos comandos de desarrollo permiten rutas explícitas. Con `--data-root`, los 
 ```
 
 El guardado copia los WAV originales a una carpeta nueva. El destino debe tener un directorio padre existente. Al abrir un kit, `--pad ID FILE` permite sustituir un pad para esa sesión. Para conservar la variante, guárdala en otra carpeta con `--save-kit`.
+
+### Cortar una región en Chop
+
+1. En Perform, selecciona un pad con WAV y abre Chop con **Shift+I**, equivalente a **Select+X**. La onda completa muestra el inicio y el fin con líneas discontinuas y el cursor en rojo.
+2. Mueve el cursor con izquierda/derecha o clicando la onda.
+3. **I** (X) marca el inicio y, en la siguiente pulsación, el fin. **1** (L1) y **3** (R1) marcan directamente inicio o fin.
+4. Arriba/abajo eligen el parámetro marcado con `>`: STEP, PITCH, REV o LOOP. **2** (L2) y **4** (R2) cambian su valor:
+   - STEP pasa entre 100 ms, 10 ms, 1 ms y un frame.
+   - PITCH cambia un semitono, hasta ±24. Es varispeed: +12 suena una octava arriba y dura la mitad.
+   - REV invierte la región y LOOP la repite.
+   - GATE hace que el pad suene solo mientras se mantiene pulsado.
+   - CHOKE (OFF, 1–16) agrupa pads: al disparar uno se apagan los demás de su grupo, como un hi-hat abierto y otro cerrado.
+   - SLICES (1–16) divide la región en partes iguales, dibujadas con líneas discontinuas. A preescucha el corte bajo el cursor e Y los asigna a pads consecutivos.
+   - ZOOM (1×–16×) amplía la onda alrededor del cursor para ajustar con precisión.
+
+   **Shift+↑/↓** (Select+arriba/abajo) deshacen y rehacen los cambios de Chop.
+5. **L** (A) preescucha la región con su pitch y su modo; **K** (B) la detiene, también si está en loop.
+6. **J** (Y) elige el pad destino. Las flechas cambian de pad o de banco, **L** o **J** confirman y **K** cancela. El destino comparte el WAV del origen y reproduce solo la región con su pitch. Ningún archivo se copia ni se modifica. Si eliges el propio pad de origen, se actualizan su región, su pitch y su modo. En Perform, un pad en loop sin gate se detiene al pulsarlo otra vez. **Mantener Espacio** (Start en la consola) 0,5 s detiene todas las voces con un fundido corto (pánico).
+
+Chop sigue abierto para cortar otra región. **Shift+J** (Select+Y) o Esc vuelven a Perform. Para tocar una melodía, corta una vez y asigna la región a varios pads con distinto pitch. Projects guarda y reabre los pads de Chop con sus regiones y su pitch, y cada WAV se guarda una sola vez. Se usa el kit v2 de [ADR-019](docs/decisions/ADR-019.md), el v3 de [ADR-020](docs/decisions/ADR-020.md) cuando hay pitch o el v4 de [ADR-021](docs/decisions/ADR-021.md) cuando hay reverse o loop, o el v5 de [ADR-022](docs/decisions/ADR-022.md) cuando hay gate o choke. Los kits sin Chop, pitch ni modos conservan el formato anterior.
+
+### Secuenciar un patrón en SEQ
+
+1. Abre SEQ con **Shift+K** (Select+B). Cada fila es un pad del banco activo y cada columna una semicorchea.
+2. Mueve el cursor con las flechas. **L** (A) pone un paso, **K** (B) lo quita y **J** (Y) preescucha el pad.
+3. **I** (X) edita el BPM (30–300) y, con otra pulsación, el swing (50–75 %); las flechas cambian el valor y **K** termina.
+4. **Espacio** corto (Start) reproduce o detiene; el cabezal marca el paso que suena. Mantenerlo medio segundo sigue siendo el pánico.
+
+5. **1/3** (L1/R1) cambian de compás y **2/4** (L2/R2) bajan o suben la velocity del golpe; la celda se llena según la velocity. En I/X, después de Q, **BARS** fija de 1 a 4 compases.
+6. **Shift+Espacio** (Select+Start) arma REC. Con REC armado y el transporte sonando, los pads que toques en Perform se graban en el patrón, cuantizados según **Q** (en I/X, después del swing). Con Q por debajo de 100 se conserva parte del adelanto o retraso como microtiming.
+7. En I/X, después de BARS, **NUDGE** adelanta o retrasa los golpes de la celda: izquierda/derecha ±5 ticks, arriba/abajo ±1, hasta ±119.
+8. Después de NUDGE, **PTN** elige uno de los 16 patrones. Parado, el elegido es el que suena al dar play; sonando, entra al empezar el compás siguiente (la cabecera muestra `PTN01>02` mientras espera).
+
+Los patrones se guardan con el kit desde Projects y vuelven al reabrirlo.
 
 ### Vistas secundarias
 

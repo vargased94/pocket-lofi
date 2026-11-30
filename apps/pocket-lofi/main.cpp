@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 int main(int argc, char* argv[]) {
     if (argc == 1) {
@@ -70,9 +71,6 @@ int main(int argc, char* argv[]) {
             paths[index] = argv[arg++];
         }
         if (valid && !(saveKit != nullptr && (smokeTest || hasTheme || dataRoot != nullptr))) {
-            pocket_lofi::storage::KitPaths kitPaths{};
-            pocket_lofi::storage::KitNames kitNames{};
-            pocket_lofi::PerformWavPaths labels{};
             std::string error;
             if (dataRoot != nullptr) {
                 const auto folders = pocket_lofi::ui::prepareDataFolders(dataRoot, error);
@@ -94,33 +92,40 @@ int main(int argc, char* argv[]) {
                     }
                 }
             }
-            if (loadKit != nullptr) {
-                if (!pocket_lofi::storage::loadPerformKit(loadKit, kitPaths, error, &kitNames)) {
-                    std::fprintf(stderr, "%s\n", error.c_str());
-                    return 1;
-                }
-                for (std::size_t pad = 0; pad < paths.size(); ++pad) {
-                    if (paths[pad] == nullptr && !kitPaths[pad].empty()) {
-                        paths[pad] = kitPaths[pad].c_str();
-                        if (!kitNames[pad].empty()) {
-                            labels[pad] = kitNames[pad].c_str();
-                        }
-                    } else {
-                        kitNames[pad].clear();
-                    }
-                }
+            // Kit pads, including Chop regions, are prepared with the audio rate.
+            // Each --pad replaces the kit pad with the same ID for this session.
+            pocket_lofi::storage::KitLayout layout;
+            std::vector<pocket_lofi::Pattern> patterns(pocket_lofi::maxPatterns);
+            if (loadKit != nullptr && (!pocket_lofi::storage::loadKitLayout(loadKit, layout, error) ||
+                                       !pocket_lofi::storage::loadKitPatterns(loadKit, patterns, error))) {
+                std::fprintf(stderr, "%s\n", error.c_str());
+                return 1;
             }
             if (saveKit != nullptr) {
                 pocket_lofi::audio::KitAssets assets;
-                if (!pocket_lofi::storage::preparePerformKit(paths, 48000, assets, error, &kitNames) ||
-                    !pocket_lofi::storage::savePerformAssets(saveKit, assets, error)) {
+                pocket_lofi::audio::KitAssets replacements;
+                if ((loadKit != nullptr && !pocket_lofi::storage::prepareKitLayout(layout, 48000, assets, error)) ||
+                    !pocket_lofi::storage::preparePerformKit(paths, 48000, replacements, error)) {
+                    std::fprintf(stderr, "%s\n", error.c_str());
+                    return 1;
+                }
+                for (std::size_t pad = 0; pad < assets.size(); ++pad) {
+                    if (replacements[pad]) {
+                        assets[pad] = std::move(replacements[pad]);
+                    }
+                }
+                if (pocket_lofi::audio::kitBytes(assets) > pocket_lofi::audio::maxPerformKitBytes) {
+                    std::fputs("Kit exceeds the audio memory limit\n", stderr);
+                    return 1;
+                }
+                if (!pocket_lofi::storage::savePerformAssets(saveKit, assets, error, patterns)) {
                     std::fprintf(stderr, "%s\n", error.c_str());
                     return 1;
                 }
                 std::printf("Saved Perform kit: %s\n", saveKit);
                 return 0;
             }
-            return pocket_lofi::ui::runWindow(theme, smokeTest, false, true, paths, labels, dataRoot);
+            return pocket_lofi::ui::runWindow(theme, smokeTest, false, true, paths, {}, dataRoot, loadKit);
         }
     }
     if (argc == 2 && std::string_view{argv[1]} == "--smoke-test") {

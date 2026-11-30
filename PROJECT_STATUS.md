@@ -8,7 +8,8 @@ Sampler portátil nativo, offline y operado con controles físicos. El monolito 
 
 | Área | Estado |
 |---|---|
-| Hybrid Sampling | Especificado. Regiones no destructivas sobre WAV inmutables; perfiles por voz. |
+| Hybrid Sampling | Especificado. Regiones no destructivas sobre WAV inmutables; perfiles por voz. Chop de escritorio asigna regiones (DESK-21), las guarda en el kit v2 (DESK-22) añade pitch ±24 por pad con varispeed Hermite y kit v3 (DESK-23), reverse y loop por pad con kit v4 (DESK-24), gate, choke, pánico y cola SPSC de comandos con kit v5 (DESK-25), y cortes equidistantes, zoom y undo en Chop (DESK-26). |
+| Hybrid Groove | Secuenciador de 16 pasos con BPM, swing, transporte y disparo exacto al frame (DESK-27), guardado con el kit según ADR-023, grabación en vivo con overdub y cuantización (DESK-28), patrones de 1–4 compases con velocity por paso (DESK-29), microtiming con NUDGE y grabación que lo conserva (DESK-30), y 16 patrones con cambio en el compás siguiente (DESK-31), según ADR-024. Cadenas y canción pendientes. |
 | Hybrid Groove | Especificado. Combina edición por pasos y grabación, swing y microtiming. |
 | Hybrid FX | Especificado. DSP original con carácter lo-fi y controles de performance. |
 | Hybrid Mixer | Especificado. Canales de pad, dry/buses/master, captura y exportación. |
@@ -35,6 +36,7 @@ Sampler portátil nativo, offline y operado con controles físicos. El monolito 
 
 ## Decisiones pendientes y riesgos
 
+- [ADR-019](docs/decisions/ADR-019.md) fue aprobada (opción A) e implementada en DESK-22. Falta medir la durabilidad del kit v2 ante cortes de energía en el filesystem de la consola.
 - [Registro ADR](docs/decisions/README.md) aprueba las filosofías híbridas y deja detalles técnicos como candidatos. MIT aprobada y registrada en ADR-018. Fijar versiones y auditar licencias antes de integrar dependencias.
 - [S0-03](docs/development/SPRINT_0.md) pide Amber; [INPUT_UI](docs/engines/INPUT_UI.md) añade ocho temas, cambio en vivo y persistencia. La aplicación valida las paletas al configurar CMake y las incorpora al ejecutable. Se pueden elegir mediante `--theme`; el cambio en vivo y la persistencia quedan pendientes.
 - [Perfil de dispositivo](config/devices/rg35xxpro.json) declara `aarch64-target`, dos sticks y valores de display/audio como datos sin verificar. La arquitectura del host y un objeto ELF son insuficientes para fijar el ABI de userspace, libc y dependencias del firmware.
@@ -114,3 +116,235 @@ DESK-19 centralizó datos de Perform y verificó rechazo de rutas fuera de bibli
 DESK-20 corrige la lista en caché del selector WAV. El flujo SDL sintético detectó un WAV añadido tras el primer escaneo al reabrir el selector.
 
 Prueba audible de bancos confirmada por el usuario en la Mac mini. A01 siguió sonando al cambiar a B y disparar un pad. La prueba automatizada final de persistencia tras reiniciar pasó en dos procesos, tanto con SDL dummy como con audio nativo en la Mac mini. Projects volvió a abrir el kit con A01, B02 y D16, conservó los nombres y restauró los WAV byte por byte. El segundo proceso solicitó reproducir A01 y B02 con audio a 48 kHz, estéreo float32, 128 frames. En la verificación final, `cmake --build --preset` y `ctest --preset` pasaron 9/9 en Debug, Release y ASan/UBSan. La prueba de persistencia usó datos descartables. Siguen pendientes la validación física y las mediciones sostenidas en la RG35XX Pro.
+
+DESK-21 conectó Chop al motor en la Mac mini. Se marcan inicio y fin sobre la onda real, se preescucha la región y se asigna a otro pad. El destino comparte el asset del origen, sin copiar ni modificar el WAV. Debug, Release y ASan/UBSan pasaron 10/10 cada uno con `cmake --build --preset` y `ctest --preset`, incluida la nueva prueba `chop.editor`. Las pruebas cubren regiones inválidas, una región de un frame, clips de uno y cuatro frames, preescucha, retiro de vistas, cero operaciones de heap en render y rechazo del guardado. Dos mutaciones temporales del código (inicio de región y validación del fin) hicieron fallar las pruebas. Un flujo SDL guionizado en una copia descartable, con video y audio dummy, recorrió Perform → Chop → marcar → preescuchar → asignar A02 → Perform → guardar rechazado. También pasó con ASan/UBSan, sin informes, y las capturas a 640 × 480 coinciden con la composición del mockup Dusty Jazz. Faltan la escucha manual de la preescucha y del pad asignado, la aprobación de ADR-019 y la validación en la RG35XX Pro.
+
+Pruebas adicionales de DESK-21 en la Mac. Se capturó la salida real de la app con el driver SDL `disk` (48 kHz, float32, estéreo, 128 frames) y un WAV de referencia de 48 kHz con valores pseudoaleatorios distintos de cero. Cada segmento coincidió muestra a muestra con la fuente a −6 dB:
+
+- preescucha de 12 000 frames: fuente 12000–24000;
+- preescucha detenida con B a los 3 456 frames;
+- A02 asignado: misma región;
+- A01 completo: 48 000 frames;
+- A02 tras cambiar de banco: misma región.
+
+No hubo NaN/Inf ni diferencias entre canales, y el pico fue 0,305. El kit siguió en 480 044 bytes tras asignar.
+
+Un segundo guion cubrió estos casos:
+
+- Chop sobre un pad sin WAV;
+- salida con B;
+- fin antes del inicio e inicio en el final del clip, ambos rechazados;
+- recorte del cursor en un Kick de 7 717 frames;
+- región de un frame asignada a A03;
+- aviso REPLACES y cancelación;
+- Esc mientras se elige el destino.
+
+También se sustituyó el WAV de A01 desde SELECT WAV. A03 conservó su asset y su región.
+
+Ambos guiones pasaron con y sin ASan/UBSan, sin informes, y no se creó ningún kit. Las pruebas detectaron dos detalles de UI, ya corregidos. Chop sobre un pad vacío mostraba la onda del clip de prueba y ahora la muestra vacía. Las posiciones con paso de un frame y las longitudes menores de 1 ms aparecían como 0.000S y ahora se indican en frames. Tras la corrección, Debug, Release y ASan/UBSan pasaron 10/10. El harness de eventos y captura vive en una copia descartable, fuera del repositorio. La escucha humana y el mando físico siguen pendientes.
+
+DESK-22 implementó en la Mac el kit v2 aprobado en ADR-019. Projects, `--kit` y `--save-kit` guardan y reabren las regiones de Chop. Cada WAV se escribe una vez y los kits sin Chop mantienen el formato anterior.
+
+Pruebas de CTest:
+
+- guardado v2 exacto: `format`, `pads` y un solo `S01.wav` idéntico al original para tres pads;
+- reapertura con asset compartido, regiones, onda y nombre;
+- un kit clásico se sigue leyendo;
+- un lector antiguo rechaza el kit v2;
+- 21 entradas malformadas: versión futura, región vacía, invertida o fuera del WAV, orden y duplicados, IDs, ceros a la izquierda, límites, espacios, CRLF, muestra ausente o enlazada y archivo sobredimensionado.
+
+Dos mutaciones temporales hicieron fallar las pruebas: quitar la comprobación del orden de pads y quitar la deduplicación de WAV.
+
+Debug, Release y ASan/UBSan pasaron 10/10. En una copia descartable y con eventos SDL, un primer proceso cortó A02 y guardó el kit desde Projects; un segundo proceso lo abrió desde Projects. La salida capturada con `SDL_AUDIODRIVER=disk` coincidió muestra a muestra: A02 tocó la región 12000–24000 y A01 los 48 000 frames completos. Pasó también con ASan/UBSan, sin informes.
+
+Por terminal:
+
+- `--kit` con un kit v2 abrió;
+- `--kit` + `--save-kit` produjo una copia idéntica;
+- `--pad` sustituyó solo un pad;
+- un kit v2 corrupto devolvió `Invalid region for A01` con código 1;
+- los 9 kits clásicos de `userdata/desktop-test/kits` siguieron abriendo.
+
+Pendiente: la escucha humana y la durabilidad en la RG35XX Pro.
+
+DESK-23 añadió pitch por pad en la Mac, con kit v3 según [ADR-020](docs/decisions/ADR-020.md), aprobada. Rango ±24 semitonos. El varispeed usa posición en punto fijo 32.32 y Hermite de cuatro puntos acotado a la región. En Chop, L2/R2 (teclas 2/4) cambian el pitch. La preescucha y la asignación lo usan, y elegir el propio pad actualiza su región y su pitch.
+
+Pruebas de CTest:
+
+- tabla de pasos con ±12 y ±24 exactos;
+- editor y entrada de Chop;
+- seno con pitch a 0, +12, −12, +7 y −24, con duraciones exactas, error interior <5·10⁻⁵ y muestras enteras idénticas;
+- centinelas que prueban que no se lee fuera de la región;
+- preescucha con pitch y rechazo de pasos inválidos;
+- retiro de la voz al cambiar el pitch;
+- cero operaciones de heap;
+- kit v3 exacto y reapertura;
+- 9 entradas de pitch malformadas.
+
+El sanitizer detectó un desbordamiento en el búfer de la nueva prueba, no en el motor; se corrigió. Tres mutaciones temporales hicieron fallar las pruebas: leer fuera de región, ignorar el paso y usar interpolación lineal. Debug, Release y ASan/UBSan pasaron 10/10.
+
+En una copia descartable con eventos SDL y `SDL_AUDIODRIVER=disk`, un proceso creó A02 (+12) y A03 (−12), actualizó A01 a +7 y guardó desde Projects. El kit quedó con un solo WAV y las líneas v3 `+7`, `+12` y `−12`. Otro proceso lo reabrió. La salida coincidió con un modelo independiente en Python:
+
+- +12: 6 000 frames idénticos;
+- −12: 24 000 frames idénticos;
+- +7: 8 010 frames con error máximo de 5·10⁻⁸.
+
+Pasó también con ASan/UBSan, sin informes. Pendientes: la escucha humana, el coste de CPU de Hermite con 64 voces en la RG35XX Pro y los perfiles Eco/lineal.
+
+DESK-24 añadió reverse y loop por pad en la Mac, con kit v4 según [ADR-021](docs/decisions/ADR-021.md), aprobada.
+
+- **Motor:** la posición es relativa a la región y en orden de reproducción. En loop, los vecinos de Hermite dan la vuelta a la región; sin loop se acotan a ella. Un pad en loop se detiene con la segunda pulsación.
+- **Chop:** arriba/abajo eligen STEP, PITCH, REV o LOOP, y L2/R2 cambian su valor. Por defecto está seleccionado PITCH, así que L2/R2 siguen cambiando el pitch.
+
+Pruebas de CTest:
+
+- orden exacto en reverse y en loop;
+- conmutación del loop y retiro de la voz al cambiar el modo;
+- loops más rápidos que su longitud y de un frame;
+- costura continua con un periodo exacto de seno, con error menor de 5·10⁻⁵;
+- centinelas fuera de región y cero operaciones de heap;
+- kit v4 exacto, reapertura y 7 modos malformados;
+- lista de parámetros.
+
+La prueba de controles se actualizó porque arriba/abajo dejaron de cambiar el paso, un cambio aprobado. Tres mutaciones temporales hicieron fallar las pruebas: acotar la costura, ignorar reverse y quitar la conmutación del loop. Debug, Release y ASan/UBSan pasaron 10/10.
+
+En el flujo SDL con `SDL_AUDIODRIVER=disk`, un proceso creó A02 (R), A03 (RL) y A04 (L) y guardó el kit: un solo WAV y líneas v4 `R`, `RL` y `L`. Otro proceso lo reabrió. Cada segmento coincidió muestra a muestra con la región en reverse o con su repetición periódica:
+
+- preescucha en reverse de 12 000 frames;
+- preescucha en loop de 2,7 vueltas, detenida con B;
+- A03 en reverse + loop durante unas 3,2 vueltas, detenido con la segunda pulsación;
+- A04 en loop de 1,6 vueltas.
+
+Pasó también con ASan/UBSan, sin informes. Pendientes: la escucha humana, el modo gate (requiere enviar al audio el evento de soltar), el choke y el pánico global; los tres se resolvieron en DESK-25.
+
+DESK-25 implementó [ADR-022](docs/decisions/ADR-022.md), aprobada, en la Mac:
+
+- una cola SPSC acotada de `AudioCommand` en lugar de la máscara de disparos, con 64 entradas reservadas para releases y un respaldo atómico por pad, para que ningún release se pierda;
+- gate con release ligado al identificador del trigger, también tras cambiar de banco;
+- choke groups 1–16;
+- fundido de 96 frames;
+- pánico al mantener Start/Espacio 0,5 s;
+- GATE y CHOKE en la lista de parámetros de Chop;
+- kit v5.
+
+Pruebas de CTest, con la nueva `core.audio_command`, 11 en total:
+
+- cola con reserva y estrés con dos hilos y 200 000 comandos;
+- gesto de mantener pulsado;
+- gate, release por identificador, gate + loop, choke y pánico con fundidos exactos;
+- límites reales de la cola de `AudioOutput` con el dispositivo en pausa: 192 triggers, rechazo, 64 releases en reserva y respaldo;
+- identidad del pad al soltar tras cambiar de banco y `cancelHeld`;
+- mapeo de Start;
+- kit v5 y 9 entradas malformadas;
+- cero operaciones de heap.
+
+Una prueba falló al principio porque esperaba la suma de voces en otro orden de coma flotante. Se ajustó al orden real, que es determinista. Cuatro mutaciones temporales hicieron fallar las pruebas: release sin identificador, choke desactivado, triggers sin reserva y release sin respaldo. Debug, Release y ASan/UBSan pasaron 11/11.
+
+En el flujo SDL con `SDL_AUDIODRIVER=disk`, un proceso creó A02 (gate) y A03/A04 (choke 1) y guardó el kit v5. Otro proceso lo reabrió y el audio coincidió con el modelo:
+
+- A02, mantenido unos 100 ms, sonó exacto hasta el límite de bloque y terminó con el fundido de 96 frames;
+- A04 ahogó a A03 con un fundido cruzado exacto y siguió exacto hasta su final;
+- el pánico con Espacio mantenido detuvo A01 a mitad del clip con el mismo fundido.
+
+Pasó también con ASan/UBSan, sin informes. En el harness hizo falta un evento neutro para simular el despertar de 16 ms del bucle mientras Start está mantenido. Pendientes: escucha humana, robo de voces, telemetría de la cola en pantalla, programar comandos en un frame concreto (`targetFrame`) cuando llegue el secuenciador y validar la capacidad de la cola en la RG35XX Pro.
+
+DESK-26 completó el flujo de Chop que describen SAMPLER y el mockup:
+
+- cortes equidistantes (SLICES 1–16) con líneas discontinuas;
+- preescucha del corte bajo el cursor;
+- asignación en bloque a pads consecutivos;
+- zoom 1×–16× con la onda de la vista;
+- undo/redo de 32 pasos con Select+Arriba/Abajo;
+- el próximo marcador indicado en el pie.
+
+No cambia el formato porque los cortes son regiones. Pruebas de CTest:
+
+- límites exactos de los cortes, también con menos frames que cortes;
+- encaje hasta D16;
+- vista del zoom centrada y acotada a los bordes;
+- undo/redo con historial de 32 pasos y redo vaciado por una edición nueva;
+- atajos de entrada y clic dentro de la vista ampliada.
+
+Dos mutaciones temporales hicieron fallar las pruebas: redo sin vaciar y vista sin acotar. Debug, Release y ASan/UBSan pasaron 11/11.
+
+En el flujo SDL con `SDL_AUDIODRIVER=disk`, la preescucha sonó exactamente el último corte (frames 21000–24000). Se probaron undo y redo, el zoom 4× se dibujó con los límites correctos y A05–A08 recibieron los cuatro cortes. El kit v2 quedó con un solo WAV. Tras reabrirlo, los cuatro pads sonaron cada corte exacto de 3 000 frames. Pasó también con ASan/UBSan, sin informes.
+
+### Prueba integral automatizada de DESK-21 a 26 (2026-11-30)
+
+A petición del usuario, la prueba manual agrupada se ejecutó automáticamente. Se usó una copia descartable de la app con el mismo código, más inyección de eventos SDL. El audio se grabó con `SDL_AUDIODRIVER=disk` (48 kHz, float32, estéreo, 128 frames) y se usaron tres WAV de referencia a 48 kHz. En una sola sesión se recorrió la lista completa:
+
+- región y cortes en A01, con preescucha de dos cortes, undo/redo, zoom 4× y cortes asignados a A05–A08;
+- A09 +3 y A10 +7;
+- preescucha en reverse y en loop, y A11 en loop;
+- choke 1 en A02 y A03, y gate en A03;
+- en Perform: choke, gate, conmutación del loop, melodía con pitch, los cuatro cortes y pánico con Espacio mantenido;
+- guardado desde Projects.
+
+El kit v5 quedó con 3 WAV únicos y 10 líneas de pad. Un segundo proceso lo abrió desde Projects y repitió la parte de Perform.
+
+Un clasificador en Python comparó cada fragmento de audio con modelos independientes. Coincidieron los 48 fragmentos de las cuatro capturas, en Release y ASan/UBSan y antes y después de reabrir:
+
+- cortes y región en reverse, exactos;
+- loops periódicos exactos;
+- pitch +3 (10 091 frames) y +7 (8 010 frames) iguales al modelo Hermite;
+- choke con cruce de 96 frames y Hat completo;
+- gate y pánico con fundido de 96 frames.
+
+No hubo NaN/Inf, los canales fueron idénticos y no hubo informes de los sanitizers. Las capturas a 640 × 480 mostraron el zoom con los límites correctos y A03 con `GATE ON CHOKE 1`. Esta prueba no sustituye la escucha humana, ni la entrada física de teclado o mando, ni la validación en la RG35XX Pro.
+
+## DESK-27 · Primer secuenciador (0.3 Groove Machine)
+
+El patrón de 16 pasos, el reloj sin deriva dentro del callback, el disparo exacto dentro del bloque, la vista SEQ conectada, Start como play/stop y el archivo `pattern` de [ADR-023](docs/decisions/ADR-023.md), aprobada, se implementaron en la Mac.
+
+Pruebas de CTest, con la nueva `core.sequencer`, 12 en total:
+
+- una hora a 85 BPM con swing del 57 %: 30 600 golpes en su frame exacto, con cero de desviación;
+- límites de bloque con cinco tamaños;
+- swing del 50, 57 y 60 % frente a SEQUENCER (24,706 y 35,294 ms);
+- cambios de tempo con re-anclaje, sin golpes perdidos ni repetidos;
+- edición en reproducción, play/stop, eventos simultáneos y patrón vacío;
+- disparo exacto al frame dentro de un bloque de 128 y cero operaciones de heap;
+- transporte real con el driver dummy;
+- ida y vuelta del archivo `pattern` y 20 entradas malformadas;
+- entrada de SEQ y Start corto frente a largo.
+
+Tres mutaciones temporales hicieron fallar las pruebas: deriva de una parte en 28,8 millones, swing con error y tempo sin re-anclar. Debug, Release y ASan/UBSan pasaron 12/12.
+
+En el flujo SDL con `SDL_AUDIODRIVER=disk`, el patrón se construyó con las teclas en SEQ: A01 en los pasos 1, 5, 9 y 13, A02 en 3, 4, 7, 11 y 15, 120 BPM y swing del 57 %. Se reprodujo con Start corto y se guardó; un segundo proceso lo reabrió y lo reprodujo. Los 54 golpes de las cuatro capturas (Release y ASan, antes y después de reabrir) cayeron en su frame exacto con el contenido exacto, incluido el paso 4 con swing, desplazado 840 frames, y el paso al segundo compás. Sin informes de los sanitizers. Pendientes: escucha humana, controles físicos y consola.
+
+## DESK-28 · Grabación en vivo con overdub y cuantización
+
+REC con Select+Start, captura en el callback con una cola SPSC de retorno, cuantización parcial en main (Q 0–100 %), overdub sin duplicados en la pasada de grabación y cuadrícula que muestra y borra golpes fuera de grid. Sin cambio de formato: los ticks fuera de grid ya los admite ADR-023 y Q es un ajuste de sesión.
+
+La prueba con audio capturado destapó dos fallos reales, ya corregidos:
+
+- **Arranque con patrón anterior:** si se pulsaba play justo después de editar el BPM, el transporte arrancaba con el patrón anterior y se reanclaba al llegar el nuevo, desplazando la línea temporal 1 000 frames. Ahora el callback lee la orden de transporte antes que el patrón y main publica la última edición antes de dar play.
+- **Golpe doble:** un golpe tocado antes del paso se cuantizaba hacia delante y el secuenciador lo repetía en la misma pasada. Ahora se omite ese pad durante medio paso.
+
+Dos mutaciones temporales hicieron fallar las pruebas: cuantización sin porcentaje y grabación sin REC armado. Debug, Release y ASan/UBSan pasaron 12/12.
+
+En el flujo SDL (A03 de referencia en el paso 1, 120 BPM, REC y cuatro golpes en vivo con A01/A02), cada golpe se guardó en la cuantización exacta de su frame. No hubo duplicados, y el compás siguiente y la reapertura sonaron en frames exactos, en Release y ASan. En el harness hubo que sustituir las esperas largas por esperas cortas con un evento neutro, que simulan el despertar de 16 ms del bucle real; con `SDL_Delay` largos el último golpe llegaba tarde a main.
+
+Pendientes: medir y compensar la latencia de entrada, microtiming, varios compases y patrones, aplicar la velocity y escucha humana.
+
+## DESK-29 · Compases y velocity
+
+Patrones de 1–4 compases dentro del formato de ADR-023: L1/R1 navegan y BARS se edita en X EDIT, rechazando reducciones que eliminarían golpes. La velocity por paso escala la voz linealmente; 100 conserva el nivel anterior. L2/R2 la editan y la celda se llena según su valor.
+
+La prueba nueva destapó que el lector del patrón limitaba los ticks a 4 dígitos, lo que rompía los patrones de 4 compases; ya está corregido. Dos expectativas anteriores rechazaban `bars 2` según el límite «1 por ahora»; se cambiaron a `bars 5`, que sigue fuera de rango, porque ADR-023 ya preveía 1–4.
+
+Una mutación que ignoraba la velocity del secuenciador hizo fallar la prueba añadida. Debug, Release y ASan/UBSan pasaron 12/12. El flujo SDL con un patrón de 2 compases y velocity 50, 100 y 125 dio 30 golpes exactos en frame y amplitud, en Release y ASan, antes y después de reabrir.
+
+Pendientes: microtiming y varios patrones (requieren ADR de formato), latencia de entrada y escucha humana.
+
+## DESK-30 y DESK-31 · Microtiming y 16 patrones
+
+[ADR-024](docs/decisions/ADR-024.md), aprobada. Cada golpe tiene un desplazamiento de −119 a +119 ticks, después del swing. NUDGE lo edita en X EDIT y la grabación con Q por debajo de 100 conserva parte de la distancia al paso con swing más cercano (`quantizeHit`). Un golpe adelantado del paso 1 suena antes del compás siguiente, también en la primera vuelta. PTN01–PTN16 tienen su propio BPM, swing y compases. El campo PTN elige el patrón; si suena otro, el callback lo retiene y cambia en la línea de compás con frame exacto. El formato es `pocket-lofi-pattern 2` solo cuando hay desplazamientos, y `pattern-02`…`pattern-16` solo cuando tienen golpes.
+
+Las pruebas encontraron un fallo propio en el cambio de patrón. Si la línea de compás caía justo al final de un bloque de 128 frames, el cambio se saltaba ese compás y todos los alineados siguientes. Pasaba según dónde quedara el ancla tras un cambio de tempo: 8 de 30 corridas en Release y 5–6 de 15 en una traza aislada. Ahora ese compás cambia al terminar el bloque. Se añadieron pruebas deterministas en el núcleo y en `renderSequenced` (300 BPM, frame 38 400), y una mutación que restaura la condición anterior las hace fallar. Un primer arreglo que aceptaba el compás actual hacía que un cambio pedido en el frame 0 entrara al instante; la prueba existente lo detectó y se descartó sin tocar su expectativa. También se corrigió la cabecera de SEQ, que mostraba el tempo del patrón editado en lugar del que suena.
+
+Las expectativas anteriores se cambiaron solo por contratos aprobados: el ciclo de X EDIT con NUDGE y PTN, y `quantizeTick` sustituido por `quantizeHit`.
+
+Debug, Release y ASan/UBSan: 12/12, sin warnings. Release repetido: 0 fallos en 30 corridas de audio.tone y en 20 de audio.tone con core.sequencer; ASan/UBSan, 0 en 10. Traza aislada: 0 atascos en 45. El flujo SDL con audio capturado, en Release y ASan, usó PTN01 a 120 BPM con swing 60 % y NUDGE −5/+13, y PTN02 a 100 BPM. El cambio se pidió a mitad de compás, se grabó con Q 50 % y después se guardó y reabrió. Todas las capturas coinciden muestra a muestra con un modelo independiente: el cambio cae en +96 000 frames (y en +192 000 tras reabrir), y cada golpe grabado guarda el tick y el desplazamiento que predice el modelo. ASan/UBSan no informó de errores.
+
+Pendientes: cadenas de patrones y canción, copiar/vaciar patrones, compensación de la latencia de entrada, escucha humana y prueba en consola.

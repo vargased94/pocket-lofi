@@ -24,6 +24,7 @@ struct LibraryResult {
     std::filesystem::path directory;
     std::vector<LibraryEntry> entries;
     audio::KitAssets assets{};
+    std::vector<Pattern> patterns; // PTN01..PTN16 opened with the kit (ADR-024).
     std::string message;
     bool success = false;
 };
@@ -47,7 +48,7 @@ public:
     void list(std::filesystem::path directory, bool kits);
     void import(std::filesystem::path path, std::size_t pad, int rate, audio::KitAssets assets);
     void open(std::filesystem::path directory, int rate);
-    void save(std::string name, audio::KitAssets assets);
+    void save(std::string name, audio::KitAssets assets, std::vector<Pattern> patterns = {});
     [[nodiscard]] std::optional<LibraryResult> poll();
 
 private:

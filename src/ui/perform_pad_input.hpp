@@ -49,6 +49,9 @@ public:
             auto& heldPad = heldPads_[pad->pad];
             if (!pad->pressed) {
                 const bool wasHeld = heldPad != performPadCount;
+                if (wasHeld) {
+                    noteRelease(heldPad);
+                }
                 heldPad = performPadCount;
                 return wasHeld;
             }
@@ -137,9 +140,25 @@ public:
         return true;
     }
 
+    // Releases every held pad, as focus loss, navigation or disconnection require.
     void cancelHeld() noexcept {
-        heldPads_.fill(performPadCount);
+        for (auto& pad : heldPads_) {
+            if (pad != performPadCount) {
+                noteRelease(pad);
+            }
+            pad = performPadCount;
+        }
         heldGroupCount_ = 0;
+    }
+
+    // Reports each pad released since the last call, with the pad it was pressed
+    // on even if the bank or group changed meanwhile.
+    template <typename Callback>
+    void takeReleases(Callback&& callback) {
+        for (std::size_t i = 0; i < releaseCount_; ++i) {
+            callback(releases_[i]);
+        }
+        releaseCount_ = 0;
     }
 
     [[nodiscard]] std::size_t group() const noexcept {
@@ -188,7 +207,17 @@ private:
     std::size_t heldGroupCount_ = 0;
     std::size_t latchedGroup_ = 0;
     std::size_t bank_ = 0;
+    void noteRelease(std::size_t pad) noexcept {
+        // At most one release per held slot can be pending, so this never overflows
+        // when releases are taken after each event.
+        if (releaseCount_ < releases_.size()) {
+            releases_[releaseCount_++] = pad;
+        }
+    }
+
     std::array<std::size_t, performGroupSize> heldPads_{};
+    std::array<std::size_t, performGroupSize * 2> releases_{};
+    std::size_t releaseCount_ = 0;
     std::size_t selectedPad_ = performPadCount;
 };
 }

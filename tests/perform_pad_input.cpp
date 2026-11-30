@@ -2,9 +2,11 @@
 #include "ui/workspace_navigation.hpp"
 #include "ui/workspace_controller.hpp"
 #include "ui/virtual_keyboard.hpp"
+#include "ui/seq_input.hpp"
 
 #include <array>
 #include <cstdio>
+#include <vector>
 
 namespace {
 bool keyboardMapsFourPads() {
@@ -199,6 +201,192 @@ bool controllerQuickWavRoute() {
            back && back->key.keysym.scancode == SDL_SCANCODE_K;
 }
 
+bool releasesKeepPadIdentity() {
+    using namespace pocket_lofi;
+    ui::PerformPadInput input{200};
+    std::optional<std::size_t> trigger;
+    std::vector<std::size_t> released;
+    const auto key = [&](Uint32 type, SDL_Scancode code) {
+        SDL_Event event{};
+        event.type = type;
+        event.key.keysym.scancode = code;
+        static_cast<void>(input.handle(event, trigger));
+        input.takeReleases([&](std::size_t pad) { released.push_back(pad); });
+    };
+    key(SDL_KEYDOWN, SDL_SCANCODE_J);
+    if (trigger != parsePadId("A01")) {
+        return false;
+    }
+    key(SDL_KEYDOWN, SDL_SCANCODE_DOWN); // bank B while A01 is held
+    key(SDL_KEYDOWN, SDL_SCANCODE_K);    // B03
+    key(SDL_KEYUP, SDL_SCANCODE_J);      // releases A01, not B01
+    if (input.bank() != 1 || released != std::vector<std::size_t>{*parsePadId("A01")}) {
+        return false;
+    }
+    key(SDL_KEYDOWN, SDL_SCANCODE_L);    // B04
+    input.cancelHeld();                  // focus loss or navigation releases the rest
+    input.takeReleases([&](std::size_t pad) { released.push_back(pad); });
+    key(SDL_KEYUP, SDL_SCANCODE_K);      // already released: nothing new
+    return released == std::vector<std::size_t>{*parsePadId("A01"), *parsePadId("B03"), *parsePadId("B04")};
+}
+
+bool seqEditing() {
+    using namespace pocket_lofi;
+    using namespace ui;
+    Pattern pattern;
+    SeqCursor cursor;
+    const auto key = [&](SDL_Scancode code, bool repeat = false, Uint16 mod = KMOD_NONE) {
+        SDL_Event event{};
+        event.type = SDL_KEYDOWN;
+        event.key.keysym.scancode = code;
+        event.key.keysym.mod = mod;
+        event.key.repeat = repeat ? 1 : 0;
+        return handleSeqEvent(cursor, pattern, 1, event); // bank B
+    };
+    // A inserts on the cursor, again does nothing, B deletes.
+    if (key(SDL_SCANCODE_L).command != SeqCommand::PatternChanged || !pattern.hasStep(*parsePadId("B01"), 0) ||
+        key(SDL_SCANCODE_L).command != SeqCommand::None || key(SDL_SCANCODE_K).command != SeqCommand::PatternChanged ||
+        pattern.count != 0 || key(SDL_SCANCODE_K).command != SeqCommand::None) {
+        return false;
+    }
+    // Left wraps to step 16; down scrolls after 8 rows; up stops at the first row.
+    if (key(SDL_SCANCODE_LEFT).command != SeqCommand::Redraw || cursor.step != 15 ||
+        key(SDL_SCANCODE_UP).command != SeqCommand::None) {
+        return false;
+    }
+    for (int i = 0; i < 20; ++i) {
+        static_cast<void>(key(SDL_SCANCODE_DOWN, i > 0));
+    }
+    if (cursor.row != 15 || cursor.firstRow != 8 || key(SDL_SCANCODE_L).command != SeqCommand::PatternChanged ||
+        !pattern.hasStep(*parsePadId("B16"), 15)) {
+        return false;
+    }
+    const auto preview = key(SDL_SCANCODE_J);
+    if (preview.command != SeqCommand::Preview || preview.pad != *parsePadId("B16") ||
+        key(SDL_SCANCODE_J, true).command != SeqCommand::None ||
+        key(SDL_SCANCODE_L, false, KMOD_SHIFT).command != SeqCommand::None) {
+        return false;
+    }
+    // X edits BPM, then swing, then returns; values stay in range.
+    if (key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Bpm ||
+        key(SDL_SCANCODE_RIGHT).command != SeqCommand::PatternChanged || pattern.bpm != defaultBpm + 1) {
+        return false;
+    }
+    for (int i = 0; i < 400; ++i) {
+        static_cast<void>(key(SDL_SCANCODE_LEFT, true));
+    }
+    if (pattern.bpm != minBpm || key(SDL_SCANCODE_LEFT).status != "BPM 30-300" ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Swing) {
+        return false;
+    }
+    for (int i = 0; i < 40; ++i) {
+        static_cast<void>(key(SDL_SCANCODE_UP, true));
+    }
+    if (pattern.swing != maxSwing || key(SDL_SCANCODE_DOWN).command != SeqCommand::PatternChanged ||
+        pattern.swing != maxSwing - 1 || key(SDL_SCANCODE_L).command != SeqCommand::None ||
+        key(SDL_SCANCODE_K).command != SeqCommand::Redraw || cursor.field != SeqField::None) {
+        return false;
+    }
+    // Quantize follows swing in the edit cycle, moves by 5% and stays within 0-100%.
+    if (key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Bpm ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || key(SDL_SCANCODE_I).command != SeqCommand::Redraw ||
+        cursor.field != SeqField::Quantize || cursor.quantize != maxQuantize ||
+        key(SDL_SCANCODE_UP).status != "QUANTIZE 0-100%" || key(SDL_SCANCODE_DOWN).command != SeqCommand::Redraw ||
+        cursor.quantize != 95 || key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Bars) {
+        return false;
+    }
+    // Bars 1-4; L1/R1 move between them; shrinking keeps hits by refusing.
+    if (key(SDL_SCANCODE_LEFT).status != "BARS 1-4" || key(SDL_SCANCODE_RIGHT).command != SeqCommand::PatternChanged ||
+        key(SDL_SCANCODE_RIGHT).command != SeqCommand::PatternChanged || pattern.bars != 3 ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Nudge ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Pattern ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::None ||
+        key(SDL_SCANCODE_1).status != "NO MORE BARS" || key(SDL_SCANCODE_3).command != SeqCommand::Redraw ||
+        key(SDL_SCANCODE_3).command != SeqCommand::Redraw || cursor.bar != 2 || key(SDL_SCANCODE_3).status != "NO MORE BARS") {
+        return false;
+    }
+    // A hit in bar 3 (absolute step 47): velocity moves by 5 within 1-127.
+    if (key(SDL_SCANCODE_4).status != "NO HIT TO SET VELOCITY" || key(SDL_SCANCODE_L).command != SeqCommand::PatternChanged ||
+        !pattern.hasStep(*parsePadId("B16"), 2 * patternSteps + cursor.step) ||
+        key(SDL_SCANCODE_2).command != SeqCommand::PatternChanged ||
+        pattern.velocityInStep(*parsePadId("B16"), cursor.absoluteStep()) != 95) {
+        return false;
+    }
+    for (int i = 0; i < 30; ++i) {
+        static_cast<void>(key(SDL_SCANCODE_4));
+    }
+    if (pattern.velocityInStep(*parsePadId("B16"), cursor.absoluteStep()) != maxVelocity ||
+        key(SDL_SCANCODE_4).status != "VELOCITY 1-127") {
+        return false;
+    }
+    // Two bars would drop the hit in bar 3: refused, nothing removed.
+    static_cast<void>(key(SDL_SCANCODE_I));
+    static_cast<void>(key(SDL_SCANCODE_I));
+    static_cast<void>(key(SDL_SCANCODE_I));
+    static_cast<void>(key(SDL_SCANCODE_I));
+    if (cursor.field != SeqField::Bars || key(SDL_SCANCODE_LEFT).status != "CLEAR HITS IN LAST BAR FIRST" ||
+        pattern.bars != 3 || key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Nudge ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Pattern ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || key(SDL_SCANCODE_K).command != SeqCommand::PatternChanged) {
+        return false;
+    }
+    // With bar 3 empty, two bars are accepted and the cursor follows into bar 2.
+    for (int i = 0; i < 4; ++i) {
+        static_cast<void>(key(SDL_SCANCODE_I));
+    }
+    if (key(SDL_SCANCODE_LEFT).command != SeqCommand::PatternChanged || pattern.bars != 2 || cursor.bar != 1 ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Nudge) {
+        return false;
+    }
+    // NUDGE: left/right move 5 ticks, up/down 1, within ±119; nothing without a hit.
+    if (key(SDL_SCANCODE_RIGHT).status != "NO HIT TO NUDGE") {
+        return false;
+    }
+    cursor.field = SeqField::None;
+    static_cast<void>(key(SDL_SCANCODE_L));
+    cursor.field = SeqField::Nudge;
+    const auto nudged = *parsePadId("B16");
+    if (key(SDL_SCANCODE_RIGHT).command != SeqCommand::PatternChanged ||
+        key(SDL_SCANCODE_DOWN).command != SeqCommand::PatternChanged ||
+        pattern.microInStep(nudged, cursor.absoluteStep()) != 4) {
+        return false;
+    }
+    for (int i = 0; i < 40; ++i) {
+        static_cast<void>(key(SDL_SCANCODE_LEFT, true));
+    }
+    if (pattern.microInStep(nudged, cursor.absoluteStep()) != -maxMicro ||
+        key(SDL_SCANCODE_LEFT).status != "NUDGE -119 TO +119 TICKS" || key(SDL_SCANCODE_I).command != SeqCommand::Redraw ||
+        cursor.field != SeqField::Pattern) {
+        return false;
+    }
+    // PTN selects PTN01..PTN16 without touching the edited pattern.
+    if (key(SDL_SCANCODE_LEFT).status != "PATTERNS 1-16" || key(SDL_SCANCODE_RIGHT).command != SeqCommand::PatternSelected ||
+        cursor.pattern != 1 || key(SDL_SCANCODE_UP).command != SeqCommand::PatternSelected || cursor.pattern != 2) {
+        return false;
+    }
+    for (int i = 0; i < 20; ++i) {
+        static_cast<void>(key(SDL_SCANCODE_RIGHT, true));
+    }
+    if (cursor.pattern != maxPatterns - 1 || key(SDL_SCANCODE_RIGHT).status != "PATTERNS 1-16") {
+        return false;
+    }
+    cursor.pattern = 0;
+    if (key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::None ||
+        key(SDL_SCANCODE_K).command != SeqCommand::PatternChanged) {
+        return false;
+    }
+    cursor.bar = 0;
+    // A recorded off-grid hit fills its cell: A does not add another, B clears it.
+    if (!pattern.insert({cursor.step * stepTicks + 37, static_cast<std::uint8_t>(*parsePadId("B16")), 100}) ||
+        key(SDL_SCANCODE_L).command != SeqCommand::None || key(SDL_SCANCODE_K).command != SeqCommand::PatternChanged ||
+        pattern.hasInStep(*parsePadId("B16"), cursor.step) || !pattern.setStep(*parsePadId("B16"), 15, true)) {
+        return false;
+    }
+    // On the controller, B deletes in SEQ instead of leaving the page.
+    const auto south = workspaceControllerEvent(input::Action::South, true, false, WorkspacePage::Seq, 1);
+    return south && south->key.keysym.scancode == SDL_SCANCODE_K && pattern.hasStep(*parsePadId("B16"), 15);
+}
+
 bool virtualKeyboardDraft() {
     using namespace pocket_lofi::ui;
     VirtualKeyboard keyboard;
@@ -245,7 +433,7 @@ int main() {
     const bool banksPassed = bankSwitchPreservesHeldPad();
     const bool navigationPassed = workspaceNavigation();
     const bool controllerPassed = controllerQuickWavRoute();
-    const bool keyboardPassed = virtualKeyboardDraft();
+    const bool keyboardPassed = virtualKeyboardDraft() && releasesKeepPadIdentity() && seqEditing();
     if (!mappingPassed || !filteringPassed || !groupsPassed || !banksPassed || !navigationPassed || !controllerPassed || !keyboardPassed) {
         std::fprintf(stderr, "Perform pad input: mapping=%d filtering=%d groups=%d banks=%d navigation=%d controller=%d keyboard=%d\n",
                      mappingPassed, filteringPassed, groupsPassed, banksPassed, navigationPassed, controllerPassed, keyboardPassed);
