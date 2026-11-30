@@ -1,0 +1,21 @@
+#pragma once
+
+#include <cstdint>
+#include <string_view>
+
+namespace pocket_lofi::input {
+struct Profile {
+    std::string_view id;
+    int deadzonePercent;
+    std::uint32_t holdMilliseconds;
+};
+
+inline constexpr Profile developmentProfile{
+    "8bitdo-ultimate-c-bluetooth", @pocket_lofi_development_deadzonePercent@,
+    @pocket_lofi_development_holdMilliseconds@
+};
+inline constexpr Profile anbernicProfile{
+    "anbernic-rg35xx-pro", @pocket_lofi_anbernic_deadzonePercent@,
+    @pocket_lofi_anbernic_holdMilliseconds@
+};
+}

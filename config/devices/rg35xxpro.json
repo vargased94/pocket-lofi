@@ -15,6 +15,8 @@
   },
   "input": {
     "analogSticks": 2,
-    "mapping": "pending-hardware-test"
+    "mapping": "pending-hardware-test",
+    "deadzonePercent": 12,
+    "holdMilliseconds": 200
   }
 }

@@ -3,8 +3,8 @@ Estado: en curso. No implementar secuenciador ni FX todavía.
 
 - [ ] S0-01 identificar firmware, uname -m, ABI de userspace, libc, SDL2, permisos, rutas SD, audio y controles. No flashear sin backup y autorización.
 - [x] S0-02 inicializar Git y CMake C++20; fijar dependencias y revisar licencias; crear presets desktop-debug/release/sanitizers.
-- [ ] S0-03 ventana lógica 320×240, tema Amber, render nearest neighbor, cierre limpio.
-- [ ] S0-04 diagnóstico de botones/sticks y registro de mapping real; probar chords y releases.
+- [x] S0-03 ventana lógica 320×240, tema Amber, render nearest neighbor, cierre limpio.
+- [ ] S0-04 diagnóstico de botones/sticks y registro de mapping real; probar chords y releases. Diagnóstico desktop implementado y verificado con SDL virtual. Incluye perfiles 80NB y RG35XX Pro, teclado, acciones posicionales, zona muerta configurable y modo desktop de 320×240. Pendiente confirmar ambos mapas físicos.
 - [ ] S0-05 salida estéreo SDL2, seno a nivel seguro (-24 dBFS), fade, mostrar formato negociado; callback sin heap/locks/I/O.
 - [ ] S0-06 cargar WAV de prueba generado localmente y reproducir con botón.
 - [ ] S0-07 configurar toolchain/sysroot según firmware; ejecutar binario físicamente y registrar pasos reproducibles.

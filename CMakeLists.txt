@@ -4,28 +4,73 @@ project(PocketLoFi VERSION 0.0.1 LANGUAGES CXX)
 
 option(POCKET_LOFI_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
-add_executable(pocket-lofi apps/pocket-lofi/main.cpp)
-set_target_properties(pocket-lofi PROPERTIES
-    CXX_STANDARD 20
-    CXX_STANDARD_REQUIRED YES
-    CXX_EXTENSIONS NO
-)
+find_package(SDL2 2.32.10 EXACT CONFIG REQUIRED)
+
+include(cmake/ThemePalettes.cmake)
+set(POCKET_LOFI_PALETTES "")
+foreach(id akai-classic amber dusty-jazz game-boy midnight monochrome ocean vaporwave)
+    set(path "${CMAKE_CURRENT_SOURCE_DIR}/assets/themes/${id}.json")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+    read_theme("${path}" entry)
+    if(entry STREQUAL "")
+        message(WARNING "Invalid or missing theme: ${id}. Amber will be used instead.")
+    endif()
+    string(APPEND POCKET_LOFI_PALETTES "${entry}")
+endforeach()
+configure_file(src/ui/theme_palettes.hpp.in generated/theme_palettes.hpp @ONLY)
+
+function(read_input_profile file prefix)
+    set(path "${CMAKE_CURRENT_SOURCE_DIR}/config/devices/${file}.json")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+    file(READ "${path}" json)
+    foreach(field deadzonePercent holdMilliseconds)
+        string(JSON type TYPE "${json}" input "${field}")
+        string(JSON value GET "${json}" input "${field}")
+        if(NOT type STREQUAL "NUMBER" OR NOT value MATCHES "^(0|[1-9][0-9]*)$")
+            message(FATAL_ERROR "Invalid ${field} in ${file}")
+        endif()
+        set("${field}" "${value}")
+        set("${prefix}_${field}" "${value}" PARENT_SCOPE)
+    endforeach()
+    if(deadzonePercent GREATER 95 OR holdMilliseconds LESS 1 OR holdMilliseconds GREATER 60000)
+        message(FATAL_ERROR "Deadzone must be 0–95 percent and hold must be 1–60000 ms in ${file}")
+    endif()
+endfunction()
+
+read_input_profile(8bitdo-ultimate-c-bluetooth pocket_lofi_development)
+read_input_profile(rg35xxpro pocket_lofi_anbernic)
+configure_file(src/input/profiles.hpp.in generated/profiles.hpp @ONLY)
+
+add_executable(pocket-lofi apps/pocket-lofi/main.cpp src/ui/window.cpp src/input/diagnostics.cpp)
+target_include_directories(pocket-lofi PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(pocket-lofi PRIVATE SDL2::SDL2)
+target_compile_definitions(pocket-lofi PRIVATE SDL_MAIN_HANDLED)
 target_compile_definitions(pocket-lofi PRIVATE POCKET_LOFI_VERSION="${PROJECT_VERSION}")
 
-if(MSVC)
-    target_compile_options(pocket-lofi PRIVATE /W4)
-elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(AppleClang|Clang|GNU)$")
-    target_compile_options(pocket-lofi PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+function(configure_cpp_target target)
+    set_target_properties(${target} PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED YES
+        CXX_EXTENSIONS NO
+    )
 
-if(POCKET_LOFI_SANITIZERS)
-    if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC"
-        OR NOT CMAKE_CXX_COMPILER_ID MATCHES "^(AppleClang|Clang|GNU)$")
-        message(FATAL_ERROR "This sanitizer configuration requires a GCC-compatible Clang or GCC driver.")
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4)
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(AppleClang|Clang|GNU)$")
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
     endif()
-    target_compile_options(pocket-lofi PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-    target_link_options(pocket-lofi PRIVATE -fsanitize=address,undefined)
-endif()
+
+    if(POCKET_LOFI_SANITIZERS)
+        if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC"
+            OR NOT CMAKE_CXX_COMPILER_ID MATCHES "^(AppleClang|Clang|GNU)$")
+            message(FATAL_ERROR "This sanitizer configuration requires a GCC-compatible Clang or GCC driver.")
+        endif()
+        target_compile_options(${target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(${target} PRIVATE -fsanitize=address,undefined)
+    endif()
+endfunction()
+
+configure_cpp_target(pocket-lofi)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -38,4 +83,17 @@ if(BUILD_TESTING)
         "-DPROGRAM=$<TARGET_FILE:pocket-lofi>"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_invalid_argument.cmake"
     )
+    add_test(NAME ui.themes COMMAND "${CMAKE_COMMAND}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_themes.cmake"
+    )
+    add_test(NAME ui.window COMMAND pocket-lofi --smoke-test)
+    add_test(NAME ui.anbernic_dev COMMAND pocket-lofi --anbernic-dev --smoke-test)
+    set_tests_properties(ui.window ui.anbernic_dev PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 10)
+    add_executable(input-diagnostics-test tests/input_diagnostics.cpp src/input/diagnostics.cpp)
+    target_include_directories(input-diagnostics-test PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(input-diagnostics-test PRIVATE SDL2::SDL2)
+    target_compile_definitions(input-diagnostics-test PRIVATE SDL_MAIN_HANDLED)
+    configure_cpp_target(input-diagnostics-test)
+    add_test(NAME input.diagnostics COMMAND input-diagnostics-test)
+    set_tests_properties(input.diagnostics PROPERTIES TIMEOUT 10)
 endif()

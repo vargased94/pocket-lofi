@@ -1,0 +1,11 @@
+{
+  "id": "8bitdo-ultimate-c-bluetooth",
+  "status": "unverified",
+  "model": "80NB",
+  "input": {
+    "analogSticks": 2,
+    "mapping": "sdl-gamecontroller-positional",
+    "deadzonePercent": 12,
+    "holdMilliseconds": 200
+  }
+}

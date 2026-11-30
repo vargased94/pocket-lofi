@@ -11,3 +11,8 @@
 
 - Adoptada la licencia MIT para el repositorio público, según ADR-018.
 - Añadido ejecutable C++20 headless, tres presets CMake y dos pruebas CTest, verificados en macOS arm64.
+- Añadida ventana SDL2 con grid pixel art, escalado entero y ocho paletas con Amber de respaldo.
+- Añadido diagnóstico visual y de terminal para teclado y joystick, con pruebas de pulsaciones simultáneas, releases y desconexión.
+- Incorporados perfil de desarrollo 80NB, acciones SDL por posición y modo de diagnóstico RG35XX Pro en desktop.
+- Habilitados los eventos del mando sin foco y el registro de desconexiones en el diagnóstico.
+- El diagnóstico recuerda la posición de su ventana y muestra qué control probar según la conexión.
