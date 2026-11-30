@@ -1,6 +1,8 @@
 #include "window.hpp"
 #include "diagnostic_font.hpp"
+#include "audio/diagnostic_tone.hpp"
 #include "input/diagnostics.hpp"
+#include "ui/perform_pad_input.hpp"
 #include "theme_palettes.hpp"
 
 #include <SDL.h>
@@ -9,6 +11,7 @@
 #include <fstream>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace pocket_lofi::ui {
@@ -17,9 +20,10 @@ constexpr int width = 320;
 constexpr int height = 240;
 
 constexpr Uint32 subsystems = SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER;
+constexpr Uint32 allSubsystems = subsystems | SDL_INIT_AUDIO;
 
 struct SdlSession {
-    ~SdlSession() { SDL_QuitSubSystem(subsystems); }
+    ~SdlSession() { SDL_QuitSubSystem(allSubsystems); }
 };
 
 struct WindowPosition {
@@ -68,12 +72,20 @@ bool fill(SDL_Renderer* renderer, std::uint32_t color, SDL_Rect rect) {
     return setColor(renderer, color) && SDL_RenderFillRect(renderer, &rect) == 0;
 }
 
-bool draw(SDL_Renderer* renderer, const Palette& palette, const input::Diagnostics& inputs) {
+bool drawBackground(SDL_Renderer* renderer, const Palette& palette) {
     if (SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) != 0 ||
         SDL_RenderClear(renderer) != 0 ||
         !fill(renderer, palette.background, {0, 0, width, height}) ||
         !fill(renderer, palette.surface, {16, 16, 288, 208}) ||
         !fill(renderer, palette.accent, {16, 16, 288, 4})) {
+        return false;
+    }
+    return true;
+}
+
+bool drawDiagnostics(SDL_Renderer* renderer, const Palette& palette,
+                     const input::Diagnostics& inputs, const audio::AudioOutput& audioOutput) {
+    if (!drawBackground(renderer, palette)) {
         return false;
     }
 
@@ -129,9 +141,43 @@ bool draw(SDL_Renderer* renderer, const Palette& palette, const input::Diagnosti
             held += " " + std::to_string(i);
         }
     }
-    return label(held, 24, 204) &&
-           label(inputs.connected() ? "HOLD + TO TEST START / MOVE STICKS" :
-                                      "CONNECT GAMEPAD / PRESS J TO TEST KEYBOARD", 24, 212);
+    return label(held, 24, 204) && label(audioOutput.status(), 24, 212);
+}
+
+bool drawPerform(SDL_Renderer* renderer, const Palette& palette,
+                 const std::array<bool, 4>& activePads, std::size_t selectedPad,
+                 const audio::AudioOutput& audioOutput) {
+    if (!drawBackground(renderer, palette)) {
+        return false;
+    }
+    const auto label = [&](std::string_view value, int x, int y) {
+        return setColor(renderer, palette.foreground) && drawDiagnosticText(renderer, value, x, y);
+    };
+    if (!label("PERFORM / BANK A", 24, 28) ||
+        !label("SYNTHETIC CLIP / ONE VOICE", 24, 40)) {
+        return false;
+    }
+
+    constexpr std::array padLabels{"A01  J / Y", "A02  I / X", "A03  K / B", "A04  L / A"};
+    for (std::size_t pad = 0; pad < padLabels.size(); ++pad) {
+        const int x = 24 + static_cast<int>(pad % 2) * 136;
+        const int y = 56 + static_cast<int>(pad / 2) * 52;
+        const bool highlighted = activePads[pad] || selectedPad == pad;
+        if (!fill(renderer, highlighted ? palette.accent : palette.muted, {x, y, 128, 44}) ||
+            !fill(renderer, palette.background, {x + 4, y + 4, 120, 36}) ||
+            !label(padLabels[pad], x + 12, y + 12) ||
+            !label(activePads[pad] ? "PLAYING" : "TEST CLIP", x + 12, y + 24)) {
+            return false;
+        }
+    }
+    auto audioStatus = std::string_view{audioOutput.status()};
+    if (const auto testHotkeys = audioStatus.find(" P:TONE"); testHotkeys != std::string_view::npos) {
+        audioStatus = audioStatus.substr(0, testHotkeys);
+    }
+    return label("ALL PADS SHARE ONE SAMPLE", 24, 172) &&
+           label(audioStatus, 24, 188) &&
+           label("WAV READY / MONO DEMO", 24, 200) &&
+           label("J I K L: TRIGGER / RELEASE", 24, 212);
 }
 
 bool verifyFrame(SDL_Renderer* renderer, const Palette& palette) {
@@ -170,7 +216,8 @@ bool verifyFrame(SDL_Renderer* renderer, const Palette& palette) {
 }
 }
 
-int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment) {
+int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
+              bool performDevelopment) {
     SDL_SetMainReady();
     // The diagnostic should show controller activity even before the window has focus.
     SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1", SDL_HINT_DEFAULT);
@@ -178,9 +225,21 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment) 
         return reportError();
     }
     const SdlSession session;
-    input::Diagnostics inputs{anbernicDevelopment ? input::anbernicProfile : input::developmentProfile};
+    std::optional<input::Diagnostics> inputs;
+    if (!performDevelopment) {
+        inputs.emplace(anbernicDevelopment ? input::anbernicProfile : input::developmentProfile);
+    }
+    audio::AudioOutput audioOutput;
+    if (!smokeTest) {
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+            std::fprintf(stderr, "SDL audio unavailable: %s\n", SDL_GetError());
+        } else if (!audioOutput.open()) {
+            std::fprintf(stderr, "SDL audio device unavailable: %s\n", SDL_GetError());
+        }
+    }
     const auto& palette = paletteFor(theme);
-    const auto title = std::string{"Pocket Lo-Fi | "} + std::string{palette.name};
+    const auto title = std::string{"Pocket Lo-Fi | "} +
+        (performDevelopment ? "Perform | " : "") + std::string{palette.name};
 
     std::string placementFile;
     if (!smokeTest) {
@@ -205,9 +264,15 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment) 
     std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer{
         SDL_CreateRenderer(window.get(), -1, 0), SDL_DestroyRenderer
     };
+    std::array<bool, 4> activePads{};
+    std::size_t selectedPad = activePads.size();
+    const auto drawFrame = [&] {
+        return performDevelopment ? drawPerform(renderer.get(), palette, activePads, selectedPad, audioOutput) :
+                                    drawDiagnostics(renderer.get(), palette, *inputs, audioOutput);
+    };
     if (!renderer || SDL_RenderSetLogicalSize(renderer.get(), width, height) != 0 ||
         SDL_RenderSetIntegerScale(renderer.get(), SDL_TRUE) != 0 ||
-        !draw(renderer.get(), palette, inputs) ||
+        !drawFrame() ||
         (smokeTest && !verifyFrame(renderer.get(), palette))) {
         return reportError();
     }
@@ -232,9 +297,26 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment) 
         if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_MOVED) {
             savePosition(window.get(), placementFile);
         }
-        if (inputs.handle(event) ||
-            (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_EXPOSED)) {
-            if (!draw(renderer.get(), palette, inputs)) {
+        bool redraw = false;
+        if (performDevelopment) {
+            if (const auto padEvent = performPadKeyEvent(event)) {
+                activePads[padEvent->pad] = padEvent->pressed;
+                if (padEvent->pressed) {
+                    selectedPad = padEvent->pad;
+                    static_cast<void>(audioOutput.playTestClip());
+                }
+                redraw = true;
+            } else if (event.type == SDL_WINDOWEVENT &&
+                       event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                activePads.fill(false);
+                redraw = true;
+            }
+        } else {
+            redraw = audioOutput.handle(event) || inputs->handle(event);
+        }
+        redraw = redraw || (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_EXPOSED);
+        if (redraw) {
+            if (!drawFrame()) {
                 return reportError();
             }
             SDL_RenderPresent(renderer.get());

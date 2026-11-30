@@ -21,3 +21,14 @@
 - En la sesión USB actual no hubo líneas `BUTTON` en stdout ni cambios del evento raw/ejes en pantalla; PnP siguió mostrando el dispositivo iniciado. El usuario reporta que el detector existente sí había funcionado antes por USB en esta PC. El Control Center actual rechaza el modo USB `2dc8:3018` porque solo conecta `057e:2009`; la discrepancia queda pendiente. No se verificó entrada fuera de las apps.
 - Corregida la conversión de longitud de buffer `size_t` a `int` en el diagnóstico del GUID, a partir del aviso C4267 de MSVC.
 - Añadido el Design Kit v1 completo bajo `Pocket-LoFi-Design-Kit-v1/` para consulta en el repositorio (593 archivos). Su revisión e integración al contenido canónico queda pendiente después de resolver S0-04.
+
+- Actualizado el diagnóstico físico USB en Windows: Control Center verifica botones y ejes; SDL/WGI predeterminado mantiene estados raw espurios en reposo y los otros backends probados no enumeran el mando. S0-04 continúa abierto, sin mapping fijado.
+- La pulsación aislada de + en SDL no se distinguió del ruido observado en reposo; se detuvieron las repeticiones físicas sin resultado discriminante.
+- Confirmado el camino de teclado físico en el diagnóstico de Windows; L3/R3 no tienen asignación de teclado y quedan pendientes para una prueba con mando funcional.
+- Acordado usar teclado en desarrollo desktop y probar controles físicos después con la RG35XX Pro; se descarta el 80BitDo y S0-04 espera la consola.
+- Completada S0-05 en Windows: tono SDL2 breve con fades, formato negociado visible y prueba audible confirmada; CTest Debug 7/7.
+- Completada S0-06 en Windows desktop: WAV PCM16 sintético generado en memoria, validación RIFF estricta y conversión a float estéreo antes del callback; tecla V. Pruebas de WAV válido, truncado y formato no admitido, silencio final y ausencia de heap; el usuario confirmó reproducción audible. CTest Debug 7/7.
+
+### 2026-11-30
+
+- Añadido DESK-01: modo `--perform-dev` con pads A01–A04, disparo J/I/K/L (Y/X/B/A) y pantalla independiente del diagnóstico. Por ahora los pads comparten el clip sintético y una voz. Añadidas pruebas de mapping, solicitud de clip y smoke de la ventana.

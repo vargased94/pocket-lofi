@@ -23,6 +23,8 @@ ctest --preset desktop-debug
 
 La ventana abre en Amber. Para probar otro tema, ejecutar `./build/desktop-debug/pocket-lofi --theme game-boy`. El ID corresponde al nombre del archivo JSON sin extensión. Un ID ausente o una paleta inválida usa Amber. `--version` mantiene el diagnóstico sin abrir la ventana.
 
+`--perform-dev` abre una primera pantalla Perform para escritorio. J/I/K/L disparan A01–A04 (roles Y/X/B/A). Es un prototipo de interacción: los cuatro pads usan el mismo clip sintético y una sola voz; todavía no importa samples ni representa polifonía.
+
 Usar el mismo flujo con `desktop-release` o `desktop-sanitizers`. El preset de sanitizers activa ASan y UBSan con Clang o GCC compatibles. Los tres presets usan Unix Makefiles.
 
 ## Diagnóstico de controles
@@ -32,10 +34,11 @@ Empareja el 8BitDo Ultimate C Bluetooth 80NB en macOS y abre la aplicación desd
 ```sh
 ./build/desktop-debug/pocket-lofi
 ./build/desktop-debug/pocket-lofi --anbernic-dev
+./build/desktop-debug/pocket-lofi --perform-dev
 ```
 
 `--anbernic-dev` usa el perfil nativo y una ventana fija de 640 × 480 sin solicitar HiDPI. Conserva el lienzo de 320 × 240 y permite usar el mando o el teclado. El modo reproduce las dimensiones y acciones del diagnóstico y deja la validación de firmware, mapeo y rendimiento para la consola.
 
-J/I/K/L corresponden a norte/oeste/sur/este, 1–4 a L1/L2/R1/R2, Shift a Select, Espacio a Start y Esc a Menu. Las flechas controlan la cruceta. WASD y TFGH simulan los sticks. Para cambiar la zona muerta o el umbral de pulsación larga, edita los campos `deadzonePercent` y `holdMilliseconds` del perfil correspondiente en `config/devices` y recompila. El diagnóstico clasifica la duración al soltar. Mantener dos controles activa ambas acciones por separado.
+En el diagnóstico, J/I/K/L corresponden a norte/oeste/sur/este, 1–4 a L1/L2/R1/R2, Shift a Select, Espacio a Start y Esc a Menu. Las flechas controlan la cruceta. WASD y TFGH simulan los sticks. Pulsa P para reproducir un tono de prueba estéreo y V para el WAV PCM16 sintético; la pantalla muestra el formato SDL negociado. Para cambiar la zona muerta o el umbral de pulsación larga, edita los campos `deadzonePercent` y `holdMilliseconds` del perfil correspondiente en `config/devices` y recompila. El diagnóstico clasifica la duración al soltar. Mantener dos controles activa ambas acciones por separado.
 
 Pocket Lo-Fi recuerda la última posición de su ventana. Si es la primera vez que se guarda o la pantalla anterior ya no está disponible, usa la esquina superior derecha cuando hay espacio.

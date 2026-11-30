@@ -1,6 +1,6 @@
 # Estado de Pocket Lo-Fi
 
-Actualizado el 29 de noviembre de 2026. Sprint activo: **Sprint 0 · Hardware Foundation**. Versión actual: aplicación de diagnóstico 0.0.1, sin release. Versión objetivo: **0.0.1**.
+Actualizado el 30 de noviembre de 2026. Sprint activo: **Sprint 0 · Hardware Foundation**, con un prototipo desktop inicial de Perform. Versión actual: aplicación 0.0.1 en desarrollo, sin release. Versión objetivo: **0.0.1**.
 
 ## Alcance y motores
 
@@ -14,7 +14,7 @@ Sampler portátil nativo, offline y operado con controles físicos. El monolito 
 | Hybrid Mixer | Especificado. Canales de pad, dry/buses/master, captura y exportación. |
 | Hybrid Storage | Especificado. Portable, Linked y Hybrid, generaciones y un índice reconstruible. |
 | Hybrid Modular Architecture | Especificada. Estado editable, runtime y visual separados. |
-| Controles y UI | Ventana SDL2 lógica de 320 × 240 con grid pixel art, Amber y ocho paletas validadas durante la configuración de CMake. Diagnóstico SDL por posiciones con teclado, perfil 80NB y modo RG35XX Pro. El mando virtual valida normalización y gestos. En Windows, PnP enumera el 80NB USB como HID compatible con gamepad (`2dc8:3018`, estado Iniciado, `input.inf`/`hidgamepad.inf`) y Pocket Lo-Fi SDL lo abre como joystick raw, sin mapeo GameController. Nombre SDL: “Dispositivo de juego compatible con HID”; GUID `03009C25C82D00001830000000007700`. Tras varias pulsaciones físicas USB, no se observaron eventos SDL de botones ni ejes. El Control Center 8BitDo requiere `057e:2009` y no abre este modo. Identidad y asignaciones físicas siguen pendientes, junto con el mapeo RG35XX Pro.
+| Controles y UI | Ventana SDL2 lógica de 320 × 240 con grid pixel art, Amber y ocho paletas. Diagnóstico de teclado separado de `--perform-dev`, que muestra cuatro pads (A01–A04) y los dispara con J/I/K/L. El prototipo comparte un clip sintético y una voz; falta carga de WAV a pads y voces independientes. El 80BitDo está descartado; validar controles físicos después con la RG35XX Pro. |
 
 ## Entorno y resultados reales
 
@@ -29,7 +29,9 @@ Sampler portátil nativo, offline y operado con controles físicos. El monolito 
 | Prueba nativa | Compilación temporal con `clang++ -std=c++20 -Wall -Wextra -Werror` y flags de `sdl2-config`. Ejecutó `std::span` y leyó SDL 2.32.10 en runtime. |
 | Datos | Python validó 8 paletas v1 y 2 configuraciones JSON, incluida la paleta Amber y la relación de escala 2×. |
 | Build y hardware | `cmake --preset`, `cmake --build --preset` y `ctest --preset` pasaron para desktop-debug, desktop-release y desktop-sanitizers en macOS arm64. Seis pruebas por preset. Incluyen argumentos, paletas, render/cierre con driver dummy y diagnóstico con teclado simulado y joystick virtual. El smoke test también pasó con el backend nativo de macOS. Firmware, audio, controles y display de Anbernic pendientes de comprobación física. |
-| Entorno Windows | Git 2.53.0.windows.3, Node.js 25.9.0/npm 11.12.1, CMake/CTest 4.4.4, Visual Studio Build Tools 2026 18.12.1 (MSVC 19.52.37029.0), Windows SDK 10.0.26100.0 y SDL2 2.32.10 VC x64. Build Debug correcto y CTest 6/6 aprobado. El build inicial con paralelismo ilimitado no produjo progreso visible y se interrumpió; `--parallel 1` completó. |
+| Entorno Windows | Git 2.53.0.windows.3, Node.js 25.9.0/npm 11.12.1, CMake/CTest 4.4.4, Visual Studio Build Tools 2026 18.12.1 (MSVC 19.52.37029.0), Windows SDK 10.0.26100.0 y SDL2 2.32.10 VC x64. Build Debug correcto; CTest 7/7 aprobado. SDL2.dll debe estar en PATH o junto al ejecutable al ejecutar. |
+| Diagnóstico USB Windows | Steam cerrado, USB y Bluetooth desconectado. Control Center: Pro Controller · USB; 0/18 botones en reposo, seis botones verificados individualmente y ambos sticks comprobados en cuatro direcciones y de vuelta al centro. SDL normal: CONNECTED / RAW ONLY con botones raw sostenidos en reposo. SDL_JOYSTICK_WGI=0 con HIDAPI y RawInput disponibles: DISCONNECTED / KEYBOARD. joy.cpl no mostró ventana. La pulsación aislada de + en Pocket Lo-Fi dio el mismo resultado aparente que el reposo, según el usuario; no se distinguió una transición útil. Las pruebas no determinan aún si el ruido raw proviene del mando, WGI o la interpretación de SDL. |
+| Audio SDL2 Windows | S0-05 y S0-06 completadas en Debug. SDL negoció 48000 Hz, float32, estéreo, 512 frames. El usuario confirmó tono y WAV PCM16 sintético; CTest 7/7. La prueba de audio en la RG35XX Pro sigue pendiente. |
 
 ## Decisiones pendientes y riesgos
 
@@ -37,7 +39,7 @@ Sampler portátil nativo, offline y operado con controles físicos. El monolito 
 - [S0-03](docs/development/SPRINT_0.md) pide Amber; [INPUT_UI](docs/engines/INPUT_UI.md) añade ocho temas, cambio en vivo y persistencia. La aplicación valida las paletas al configurar CMake y las incorpora al ejecutable. Se pueden elegir mediante `--theme`; el cambio en vivo y la persistencia quedan pendientes.
 - [Perfil de dispositivo](config/devices/rg35xxpro.json) declara `aarch64-target`, dos sticks y valores de display/audio como datos sin verificar. La arquitectura del host y un objeto ELF son insuficientes para fijar el ABI de userspace, libc y dependencias del firmware.
 - INPUT_UI deja pendientes gestos FILE, umbral de hombros y precedencia de chords. Diagnosticar mapping y releases por separado de esos contratos.
-- [SYSTEM](docs/architecture/SYSTEM.md) fija objetivos de audio. Falta precisar qué formatos negociados acepta el diagnóstico, qué convierte fuera del núcleo y cuáles rechaza. S0-06 también requiere acotar el fixture WAV; el plan propone PCM16 para el diagnóstico.
+- [SYSTEM](docs/architecture/SYSTEM.md) fija objetivos de audio. La ruta de diagnóstico convierte PCM16 a float estéreo antes del callback y rechaza RIFF truncado y formatos PCM no admitidos. La negociación y conversión completas del sampler siguen pendientes.
 - [STORAGE](docs/engines/STORAGE.md) y [PROJECT_FORMAT](docs/engines/PROJECT_FORMAT.md) dejan pendientes esquema, manifiesto y ubicación del registro de assets. Medir garantías de recuperación reales en el filesystem de destino cuando corresponda.
 - El Design Kit v1 completo está archivado en `Pocket-LoFi-Design-Kit-v1/` dentro del repositorio. Tras cerrar S0-04 queda pendiente revisar y extraer toda su información útil al contenido canónico, contrastándola con las especificaciones y ADRs actuales; mockups, fixtures y prototipos conservan el estado indicado en el kit hasta su validación.
 
@@ -66,3 +68,8 @@ Primera inspección en Windows: el Control Center existente mostró `8BitDo Ulti
 Build Windows autorizado: se instaló CMake/CTest 4.4.4 desde WinGet y se extrajo el paquete oficial SDL2 2.32.10 VC x64 bajo `build/dependencies` (ruta ignorada por Git). Se instaló Visual Studio Build Tools 2026 18.12.1 con el workload C++ de escritorio y se aceptó su EULA para esta instalación. CMake configuró con generador Visual Studio 18 2026, MSVC 19.52.37029.0 y Windows SDK 10.0.26100.0. El primer build emitió C4267 por pasar el tamaño de `guid_` de `size_t` a `int`; se añadió conversión explícita del buffer fijo de 33 bytes. El build serial posterior terminó sin advertencias. CTest Debug pasó 6/6.
 
 Pocket Lo-Fi `--anbernic-dev` en Windows abrió el 80NB por SDL como `CONNECTED / RAW ONLY`, con nombre “Dispositivo de juego compatible con HID” y GUID `03009C25C82D00001830000000007700`. SDL no lo mapea a GameController. En la sesión USB actual, tras varias pulsaciones y movimientos físicos, no aparecieron líneas `BUTTON` en stdout ni cambios en el campo `rawEvent` o los ejes mostrados en ventana; PnP continuó mostrando el HID en estado Iniciado. El usuario reporta que el detector existente ya había funcionado antes por USB en esta PC. Su Control Center actual identifica `2dc8:3018` como otro modo y su conexión solo admite `057e:2009`; la causa de la diferencia con la prueba previa queda abierta. No se verificó todavía recepción de entradas fuera de las apps. No fijar el mapeo.
+
+Prueba de teclado físico en Pocket Lo-Fi Windows (2026-11-29): el usuario reportó haber completado las teclas y ejes disponibles; el registro SDL contiene transiciones de NORTH, WEST, SOUTH, EAST, L1, L2, R1, R2, cruceta, SELECT, START y MENU. La ventana mostró valores de eje durante la prueba. L3 y R3 quedaron pendientes: el diagnóstico no les asigna teclas. Esta prueba confirma el camino de teclado y no resuelve el ruido del 80NB en SDL.
+
+Alcance acordado (2026-11-29): usar teclado durante el desarrollo desktop. El 80BitDo queda descartado como dispositivo de prueba. Probar controles físicos al trabajar con la consola RG35XX Pro. S0-05 y S0-06 están verificados en desktop; el siguiente incremento es S0-07, toolchain/sysroot de la consola.
+S0-05 y S0-06 cerrados en Windows desktop (2026-11-29): tono y WAV audibles confirmados por el usuario; CTest Debug 7/7. El 30 de noviembre empezó DESK-01 para una primera superficie Perform antes del acceso a consola.

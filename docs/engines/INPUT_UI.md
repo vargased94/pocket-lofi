@@ -7,6 +7,8 @@ Chop: cruceta cursor, A preview, B cancelar, X corte, Y asignar, hombros marcado
 
 Desktop: Y/X/B/A = J/I/K/L, hombros 1–4, flechas cruceta, Shift Select, Space Start, Esc Menu, WASD/TFGH sticks. Verificar conflictos de teclado. SDL2 mapping calibrado por dispositivo, remapeable JSON.
 
+El modo aislado `--perform-dev` usa J/I/K/L para disparar los pads visibles A01–A04 como Y/X/B/A; no activa las acciones de diagnóstico direccionales. La pantalla de diagnóstico mantiene sus bindings actuales. Esta ruta desktop inicial comparte un clip sintético mono y una sola voz.
+
 UI nativa 320×240 lógica, 2× nearest neighbor objetivo, bitmap font con licencia, grid 4px, sin gradientes. Pantallas PERFORM CHOP SEQ FX MIX FILE; header transporte, footer navegación. Waveform, PadGrid, StepGrid, VUMeter, FileList, teclado virtual. Ocho temas JSON en assets/themes; cambio en vivo y persistencia, validar contraste y colores. No usar color como único indicador. Prototipos previos eran visuales y silenciosos.
 
 ## Diagnóstico de desarrollo · Sprint 0
