@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "dusty-12",
+  "parameters": {
+    "bits": 12,
+    "rateHz": 26040,
+    "driveDb": 3,
+    "lowPassHz": 10000,
+    "highPassHz": 30,
+    "noiseDbFS": -72
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "pocket-8",
+  "parameters": {
+    "bits": 8,
+    "rateHz": 22050,
+    "driveDb": 1,
+    "lowPassHz": 9000,
+    "highPassHz": 40
+  }
+}

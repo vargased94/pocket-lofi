@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "plf-05",
+  "file": "plf-05.wav",
+  "sampleRate": 48000,
+  "bitDepth": 24,
+  "channels": 1,
+  "license": "CC0-1.0",
+  "source": "original procedural synthesis",
+  "author": "Pocket Lo-Fi",
+  "category": "snare"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "Game Boy",
+  "version": 1,
+  "colors": {
+    "background": "#101B16",
+    "surface": "#203429",
+    "accent": "#B9D77C",
+    "foreground": "#E0EBC7",
+    "muted": "#657E68"
+  }
+}

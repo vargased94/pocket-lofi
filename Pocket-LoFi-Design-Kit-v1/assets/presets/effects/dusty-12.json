@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "dusty-12",
+  "effect": "bitcrusher",
+  "parameters": {
+    "bits": 12,
+    "rateHz": 26040,
+    "mix": 1
+  }
+}

@@ -1,0 +1,8 @@
+build/
+out/
+.cache/
+*.wav
+*.plf
+.env
+.DS_Store
+userdata/

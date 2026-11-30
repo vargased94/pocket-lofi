@@ -1,0 +1,12 @@
+# Pendientes explícitos
+- Repositorio local y estado Git no accesibles; integrar por diff, no copiar encima.
+- No se recuperaron todos los mockups históricos exactos ni fuentes bitmap; SVG reconstruidos con monospace del sistema, PNG pueden diferir del dispositivo. No se incluyen archivos de fuentes. Pantallas secundarias son bocetos.
+- No existe motor C++ nuevo, binario ARM64, port instalado, pruebas físicas ni mediciones de latencia, autonomía, USB, ABI o DSP.
+- Biblioteca final 512 samples/16 kits/128 patrones/32 grooves/128 FX no terminada. Fixtures de desarrollo no masterizados ni evaluados musicalmente. Faltan grabaciones, instrumentos complejos, voces y packs completos.
+- Esquemas iniciales no cubren todos los campos avanzados; validar semántica cruzada, migraciones, referencias y límites de recursos antes de implementar.
+- DSP: mapping comp macro, filtros, interpolación Studio, reverb, smoothing y latencias exactas por procesador pendientes de implementación y medición.
+- MIDI: clock PLL/timeouts, portamento, chromatic controls, mapeo oficial EP/SP, USB host y sincronización física pendientes.
+- Power: umbrales, suspend, telemetría y consumo real pendientes. Deployment: ABI, PortMaster y rollback real pendientes.
+- Identidad: logo reconstruido Pixel Vinyl, revisión de marca y licencia de tipografía pendientes. Manual español inicial; traducción inglesa completa pendiente.
+- Prototipo HTML: selección de tema/pantalla; no simula audio ni todos los gestos. Validación de navegador y fidelidad física pendiente.
+- Auditoría de dependencias y licencias por versión pendiente. No se incluyen binarios ni código de terceros.

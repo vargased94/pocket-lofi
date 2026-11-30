@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "jazz-echo",
+  "effect": "delay",
+  "parameters": {
+    "division": "1/8",
+    "feedback": 0.3,
+    "mix": 0.25
+  }
+}

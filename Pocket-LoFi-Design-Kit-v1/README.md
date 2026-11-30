@@ -1,0 +1,2 @@
+# Pocket Lo-Fi — Design Kit v1
+Paquete de diseño aprobado, no aplicación ejecutable. Leer MASTER_SPECIFICATION.md, CONSOLIDATION_REPORT.md, PENDING.md y integration/INTEGRATION_GUIDE.md. legacy/ conserva los 49 archivos anteriores sin cambios de contenido. Los documentos nuevos prevalecen sobre los históricos. Abrir design/prototype/index.html offline. Los WAV son prototipos originales, no biblioteca final.

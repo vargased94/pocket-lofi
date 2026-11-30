@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "Dusty Jazz",
+  "version": 1,
+  "colors": {
+    "background": "#211B18",
+    "surface": "#382C26",
+    "accent": "#C99A72",
+    "foreground": "#E8D6B9",
+    "muted": "#887367"
+  }
+}

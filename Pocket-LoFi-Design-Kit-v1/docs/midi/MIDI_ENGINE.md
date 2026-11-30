@@ -1,0 +1,3 @@
+# MIDI ENGINE
+
+MIDI1 USB host condicional, RtMidi/libremidi/ALSA candidatos. ch10 notes36–99 pads A–D, active/fixed/full/custom maps. Chromatic ch1 root60, ratio2^((n−root)/12), scales guide/lock. Velocity linear x, soft x^.55, hard x², natural x^1.4, fixed .8. Learn CC port/channel target range curve smoothing soft takeover. Clock24PPQN=40 internal ticks/pulse; PLL, loss stop default timeout pendiente. 16 external tracks, SMF type1, note lengths, CC, probability. Thru off, loop prevention, panic note off/sustain off/all sound off. NoteOn velocity0=off. Output worker timestamps, jitter físico no sample accurate. A edit B cancel X learn Y monitor.

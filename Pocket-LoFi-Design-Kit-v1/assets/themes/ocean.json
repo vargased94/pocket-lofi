@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "Ocean",
+  "version": 1,
+  "colors": {
+    "background": "#0D1924",
+    "surface": "#192D40",
+    "accent": "#69C4E3",
+    "foreground": "#D0E7F0",
+    "muted": "#587C91"
+  }
+}

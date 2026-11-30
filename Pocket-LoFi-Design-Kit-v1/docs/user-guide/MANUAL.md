@@ -1,0 +1,3 @@
+# MANUAL
+
+Manual de diseño (funciones futuras, no aplicación instalada). Iniciar, elegir proyecto, FILE A carga WAV X preview Y favorito; PERFORM hombros grupo Y/X/B/A disparan, Select+Left/Right banco. CHOP A preview B stop X marker Y assign. SEQ A step B delete X edit Y preview; Start play; Select+Start record. FX A on B bypass X momentary Y presets. MIX A mute B solo X route Y reset. PROJECTS save/export/archive. SETTINGS tema/audio/controller/storage/performance/system. Guardar antes de apagar, no retirar TF2 durante escritura. Si USB no disponible importar WAV. Recuperación: abrir última generación válida, relink samples. No formatear ni cambiar firmware para solucionar errores sin diagnóstico.

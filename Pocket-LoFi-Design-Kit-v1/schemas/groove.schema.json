@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "groove — initial contract",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ppqn": {
+      "const": 960
+    },
+    "swing": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 0.75
+    },
+    "trackOffsetsTicks": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id",
+    "ppqn",
+    "swing",
+    "trackOffsetsTicks"
+  ],
+  "additionalProperties": true
+}

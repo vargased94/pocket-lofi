@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mixer — initial contract",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "channels": {
+      "type": "array"
+    },
+    "buses": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "channels",
+    "buses"
+  ],
+  "additionalProperties": true
+}

@@ -1,0 +1,182 @@
+[
+  {
+    "schema": "theme",
+    "path": "assets/themes/dusty-jazz.json"
+  },
+  {
+    "schema": "theme",
+    "path": "assets/themes/vaporwave.json"
+  },
+  {
+    "schema": "theme",
+    "path": "assets/themes/game-boy.json"
+  },
+  {
+    "schema": "theme",
+    "path": "assets/themes/monochrome.json"
+  },
+  {
+    "schema": "theme",
+    "path": "assets/themes/midnight.json"
+  },
+  {
+    "schema": "theme",
+    "path": "assets/themes/amber.json"
+  },
+  {
+    "schema": "theme",
+    "path": "assets/themes/akai-classic.json"
+  },
+  {
+    "schema": "theme",
+    "path": "assets/themes/ocean.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-01.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-02.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-03.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-04.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-05.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-06.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-07.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-08.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-09.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-10.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-11.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-12.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-13.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-14.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-15.json"
+  },
+  {
+    "schema": "sample",
+    "path": "assets/samples/development/plf-16.json"
+  },
+  {
+    "schema": "kit",
+    "path": "assets/kits/development.json"
+  },
+  {
+    "schema": "pattern",
+    "path": "assets/grooves/patterns/dusty.json"
+  },
+  {
+    "schema": "pattern",
+    "path": "assets/grooves/patterns/detroit.json"
+  },
+  {
+    "schema": "pattern",
+    "path": "assets/grooves/patterns/midnight.json"
+  },
+  {
+    "schema": "pattern",
+    "path": "assets/grooves/patterns/bedroom.json"
+  },
+  {
+    "schema": "groove",
+    "path": "assets/grooves/templates/straight.json"
+  },
+  {
+    "schema": "groove",
+    "path": "assets/grooves/templates/detroit-pocket.json"
+  },
+  {
+    "schema": "effect-preset",
+    "path": "assets/presets/effects/dusty-soul.json"
+  },
+  {
+    "schema": "effect-preset",
+    "path": "assets/presets/effects/clean-pressing.json"
+  },
+  {
+    "schema": "effect-preset",
+    "path": "assets/presets/effects/bedroom-tape.json"
+  },
+  {
+    "schema": "effect-preset",
+    "path": "assets/presets/effects/boom-bap-punch.json"
+  },
+  {
+    "schema": "effect-preset",
+    "path": "assets/presets/effects/dusty-12.json"
+  },
+  {
+    "schema": "effect-preset",
+    "path": "assets/presets/effects/jazz-echo.json"
+  },
+  {
+    "schema": "effect-preset",
+    "path": "assets/presets/effects/jazz-club.json"
+  },
+  {
+    "schema": "effect-preset",
+    "path": "assets/presets/effects/beat-repeat.json"
+  },
+  {
+    "schema": "sound-profile",
+    "path": "assets/presets/sound-profiles/clean.json"
+  },
+  {
+    "schema": "sound-profile",
+    "path": "assets/presets/sound-profiles/dusty-12.json"
+  },
+  {
+    "schema": "sound-profile",
+    "path": "assets/presets/sound-profiles/pocket-8.json"
+  },
+  {
+    "schema": "sound-profile",
+    "path": "assets/presets/sound-profiles/underground.json"
+  },
+  {
+    "schema": "recording-preset",
+    "path": "assets/presets/recording/drum-hit.json"
+  },
+  {
+    "schema": "midi-profile",
+    "path": "assets/presets/midi/universal-drums.json"
+  }
+]

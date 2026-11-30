@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "underground",
+  "parameters": {
+    "bits": 12,
+    "rateHz": 16000,
+    "driveDb": 8,
+    "lowPassHz": 6000,
+    "highPassHz": 60,
+    "noiseDbFS": -60
+  }
+}

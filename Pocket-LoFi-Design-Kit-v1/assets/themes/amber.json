@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "Amber",
+  "version": 1,
+  "colors": {
+    "background": "#101216",
+    "surface": "#20242B",
+    "accent": "#EFAD64",
+    "foreground": "#DDD9CE",
+    "muted": "#656C78"
+  }
+}

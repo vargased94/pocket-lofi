@@ -1,0 +1,3 @@
+# EXTERNAL AUDIO SAMPLING
+
+USB host UAC condicional. Sources external/master pre/post/bus; manual threshold sync skipback. Threshold −36dBFS pre-roll100ms (0–500), hysteresis6dB, min100ms, auto stop off. Input gain −24..24dB target −12..−6 peak, ADC clipping separado. Monitoring off, preview independiente. PCM24 default, 16/float32 opcional. Worker streaming TF2, capture SPSC, resample/drift compensation. Skipback 15/30/60/120s stereo float32 5.49/10.99/21.97/43.95MiB. States IDLE READY ARMED RECORDING FINALIZING REVIEW ERROR. Lock source during record. A arm B stop X monitor Y options. Review trim/chop/assign no destructivo.

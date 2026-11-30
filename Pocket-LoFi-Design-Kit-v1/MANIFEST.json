@@ -1,0 +1,2965 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "bytes": 2402,
+      "sha256": "bd9ca32d36099d118fe5e7e46d7f65cdb25e4c921369c50093a65b3434633811"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 147,
+      "sha256": "b457a2fbff3a325428eb21f1193177f598ce9e24dc806d1605c932c9ae021a34"
+    },
+    {
+      "path": "CLAUDE.md",
+      "bytes": 77,
+      "sha256": "4b80b9b7ca0f312bc8079f08cfeb8f0f3cd001baa5dd4f295e3445b888e89ce8"
+    },
+    {
+      "path": "CONSOLIDATION_REPORT.md",
+      "bytes": 1256,
+      "sha256": "bea70215229ffc39e7e31c404f6a3ea4aac333427e0baa26f26dd8ae66b58249"
+    },
+    {
+      "path": "MASTER_SPECIFICATION.md",
+      "bytes": 2541,
+      "sha256": "9340206108bfcacb6c1b85f5916f17b60b81f686ed18a4e79a224fa4bdcf7abf"
+    },
+    {
+      "path": "PENDING.md",
+      "bytes": 1672,
+      "sha256": "0ec2f07fa20c02bdb85b1dd9f4139561508d182bbdc415dc4cb2a02cff42bbf1"
+    },
+    {
+      "path": "README.md",
+      "bytes": 416,
+      "sha256": "daa952ee223c981f9d99d504acd40914759110159eb85feca05ae6dc6b6972ab"
+    },
+    {
+      "path": "VALIDATION_REPORT.md",
+      "bytes": 264,
+      "sha256": "8d806907a63b2350343cedfb9d1437ce320ea408c1966918f8cd7a04f4c58768"
+    },
+    {
+      "path": "assets/grooves/patterns/bedroom.json",
+      "bytes": 1173,
+      "sha256": "bdbfe6c487094f93c9b3195050c10edbce21549189a296a7846210f62d6774b9"
+    },
+    {
+      "path": "assets/grooves/patterns/detroit.json",
+      "bytes": 1488,
+      "sha256": "00f7a330b37437ee62595c30f3ab72b85408813b622a19c09a95263117dd5225"
+    },
+    {
+      "path": "assets/grooves/patterns/dusty.json",
+      "bytes": 1487,
+      "sha256": "7901a5c2cf5b38b12dde052b470c5b26bce7a97c61846c6db068dbee28eda2d8"
+    },
+    {
+      "path": "assets/grooves/patterns/midnight.json",
+      "bytes": 1332,
+      "sha256": "a3413642135aa9a55e1e247371c58e39a86a055448641de9d91d00467db0ef3a"
+    },
+    {
+      "path": "assets/grooves/templates/detroit-pocket.json",
+      "bytes": 212,
+      "sha256": "221c1e0b2ee0b0839757c59eaa3c7928a739b42467292558db50c179769fed38"
+    },
+    {
+      "path": "assets/grooves/templates/straight.json",
+      "bytes": 199,
+      "sha256": "d6499b6169ca1bc516b8bf24b1e7d1688db2b747466336f28746e86bb0fad5c6"
+    },
+    {
+      "path": "assets/kits/development.json",
+      "bytes": 1056,
+      "sha256": "1efd18ec9f37acd3bebf8243b169fbdc22edeb81ee021d1a641401dc7177189e"
+    },
+    {
+      "path": "assets/presets/effects/beat-repeat.json",
+      "bytes": 136,
+      "sha256": "f619435865e550de04372a8e081b9efdb2a74667596222233e15d1c7d21f17d7"
+    },
+    {
+      "path": "assets/presets/effects/bedroom-tape.json",
+      "bytes": 189,
+      "sha256": "d23b79954cbfd557efbb933bc4f4a73e3627bd86498dfde260e9569cd4635184"
+    },
+    {
+      "path": "assets/presets/effects/boom-bap-punch.json",
+      "bytes": 242,
+      "sha256": "bd6bb7b946d1f3c9c9b1f5724e855a49a656d925f75bd396ee57320c492c6d73"
+    },
+    {
+      "path": "assets/presets/effects/clean-pressing.json",
+      "bytes": 211,
+      "sha256": "f91725fcc2d4f2b23693fabb6692bbc720673325713b9f819d7341b85792c4cf"
+    },
+    {
+      "path": "assets/presets/effects/dusty-12.json",
+      "bytes": 144,
+      "sha256": "ab9d13f99f93eeb0ee150667ab3fc7d783329f78a327e09d8ef73c4bdc334e8c"
+    },
+    {
+      "path": "assets/presets/effects/dusty-soul.json",
+      "bytes": 278,
+      "sha256": "2668e9ce4fdc5d3e0a8341d16e18d546d9830e14b3136f09d1a2f462dfd94e7b"
+    },
+    {
+      "path": "assets/presets/effects/jazz-club.json",
+      "bytes": 149,
+      "sha256": "7d7088b850205a47b9a9751f737e346fde4d14f362e2f56345072e0d54c6237f"
+    },
+    {
+      "path": "assets/presets/effects/jazz-echo.json",
+      "bytes": 150,
+      "sha256": "7e06f51511b2410794d75a4d1068e1550fa4f4f03138fa6f17e010d2801d0404"
+    },
+    {
+      "path": "assets/presets/midi/universal-drums.json",
+      "bytes": 186,
+      "sha256": "23e3b3b727ff89bfd771ead054c948ce4c6a1beb872e59de214f7b56a6a726b9"
+    },
+    {
+      "path": "assets/presets/recording/drum-hit.json",
+      "bytes": 179,
+      "sha256": "1f7d459a966b7f7f73f78eb7e969cf7b9410aaba4ceb148dcc0a6e656d8e009b"
+    },
+    {
+      "path": "assets/presets/sound-profiles/clean.json",
+      "bytes": 85,
+      "sha256": "1927807daf5098a52d556ffbb3585bb57522913cb18e5bf8dd4980442df98b5c"
+    },
+    {
+      "path": "assets/presets/sound-profiles/dusty-12.json",
+      "bytes": 190,
+      "sha256": "279a66be21ed402616944bcd7b2dacfc0bc1098e8ca88f6a61189b4b6ea66096"
+    },
+    {
+      "path": "assets/presets/sound-profiles/pocket-8.json",
+      "bytes": 166,
+      "sha256": "3995578383e55f44a174473f7e3cba3f83fdbb6b059f321120c1a9cbea24d2d9"
+    },
+    {
+      "path": "assets/presets/sound-profiles/underground.json",
+      "bytes": 192,
+      "sha256": "dcc12846fb520b316cab7e214943ace3b5a670dbb41aac5aed65d917aa9f1100"
+    },
+    {
+      "path": "assets/samples/LICENSE.md",
+      "bytes": 274,
+      "sha256": "15a86f004c7dcc03428f78d0c5a5a9f93030721105d7e371a16fa68f0233a92e"
+    },
+    {
+      "path": "assets/samples/development/plf-01.json",
+      "bytes": 244,
+      "sha256": "d6a2b26d3707cd465e4a6be297e1a7bf0f17c05dd5859edf6d5cc7243a366bf1"
+    },
+    {
+      "path": "assets/samples/development/plf-01.wav",
+      "bytes": 72044,
+      "sha256": "c9386eeb0190abbd525503f27c7f9d4c0b36b38e3c70f9964d306faa09a12278"
+    },
+    {
+      "path": "assets/samples/development/plf-02.json",
+      "bytes": 244,
+      "sha256": "23a69fcc9b2f87bbfb02cbcf93884bed11220d0e8790150d2a185256dcf53823"
+    },
+    {
+      "path": "assets/samples/development/plf-02.wav",
+      "bytes": 72044,
+      "sha256": "567f6a1579bbf18118beff303a5d6077a909afd114cf71a429ff03d3c5fad909"
+    },
+    {
+      "path": "assets/samples/development/plf-03.json",
+      "bytes": 244,
+      "sha256": "e454453688395aaeea14c5d9be0b463b34e6ded132ee494ea3ac35877f72219d"
+    },
+    {
+      "path": "assets/samples/development/plf-03.wav",
+      "bytes": 72044,
+      "sha256": "ab00d590526266859da03e26379482f70cbf9717300d4eb0123100c686bad4ac"
+    },
+    {
+      "path": "assets/samples/development/plf-04.json",
+      "bytes": 244,
+      "sha256": "601db055d41c2742c9adbd5e1d58ddfbb182ce269632462949eaf04fb666cf1f"
+    },
+    {
+      "path": "assets/samples/development/plf-04.wav",
+      "bytes": 72044,
+      "sha256": "993345adc0972288bbfed8759adb27b4d0d4dc422b0c0ac7486722d30e12ecb8"
+    },
+    {
+      "path": "assets/samples/development/plf-05.json",
+      "bytes": 245,
+      "sha256": "dc2e4497521c3e67445453256c6b9b4b8ae19ce462cff07cf3dc7d9bda91cafb"
+    },
+    {
+      "path": "assets/samples/development/plf-05.wav",
+      "bytes": 72044,
+      "sha256": "cc76d4ea72a8aa62aed227d7bd74ce95efccfa1788d2b12f4dc7695a5798d10a"
+    },
+    {
+      "path": "assets/samples/development/plf-06.json",
+      "bytes": 245,
+      "sha256": "2a1c87fe9796fcfbd1660e59122aa410997cd7cb8a3b6175ac651038205488e4"
+    },
+    {
+      "path": "assets/samples/development/plf-06.wav",
+      "bytes": 72044,
+      "sha256": "6b95d578313f4aea1fe6130f70e9a83516b59bf31779b8a0b2ad34f7fdaddf26"
+    },
+    {
+      "path": "assets/samples/development/plf-07.json",
+      "bytes": 245,
+      "sha256": "3bae10fbb1252c40acab4840e83dea8be488f0d021a2ae318c578618a7c544b1"
+    },
+    {
+      "path": "assets/samples/development/plf-07.wav",
+      "bytes": 72044,
+      "sha256": "75c0dd02ee819b0edca6302fb28b7c80a310a1daaf28e4c9e67a9f7feab43231"
+    },
+    {
+      "path": "assets/samples/development/plf-08.json",
+      "bytes": 245,
+      "sha256": "8c126d1bce6667137ed202b56b00e361f2aa80a31b23c01f5adb62ad76e6dab0"
+    },
+    {
+      "path": "assets/samples/development/plf-08.wav",
+      "bytes": 72044,
+      "sha256": "caf543348ab5d8e2b282cfe55eaf92cabc7cf717a943619470465a2ff75d8f91"
+    },
+    {
+      "path": "assets/samples/development/plf-09.json",
+      "bytes": 243,
+      "sha256": "7536c901b615fdac657093baf1d213bfd78fe34d7bea9fc7639316a612298307"
+    },
+    {
+      "path": "assets/samples/development/plf-09.wav",
+      "bytes": 72044,
+      "sha256": "a78b0ca30f195ab9835a7ce4a4a15d61a92835d90f1b0ab67be5c2c0b8ee8aa6"
+    },
+    {
+      "path": "assets/samples/development/plf-10.json",
+      "bytes": 243,
+      "sha256": "52cb7040b6fae387dc5dcca3c10254b256732a0606eafcb5679cecd806cd0c84"
+    },
+    {
+      "path": "assets/samples/development/plf-10.wav",
+      "bytes": 72044,
+      "sha256": "9117ccb83e7fe408806c9ff8ca8d8fc5ea281b7e6937f340e5abc4b9d23100ef"
+    },
+    {
+      "path": "assets/samples/development/plf-11.json",
+      "bytes": 243,
+      "sha256": "2a33272d5dd19efd462a0bc5476763a1382b43c0aa8b6e9f1553527957cfdef3"
+    },
+    {
+      "path": "assets/samples/development/plf-11.wav",
+      "bytes": 72044,
+      "sha256": "a2659c0d53a91649ca68fbea7dded332dac3cb015f2a3674d561e17d10a3599a"
+    },
+    {
+      "path": "assets/samples/development/plf-12.json",
+      "bytes": 243,
+      "sha256": "0df7492a70ec633d1551b6fafb795aa1c5be1c94ab25075c99781041cd393c70"
+    },
+    {
+      "path": "assets/samples/development/plf-12.wav",
+      "bytes": 72044,
+      "sha256": "ee5964fdb0d774c12cd46437cf83b1ac8f3d5b34a045e1c10d38b8a19d60d19e"
+    },
+    {
+      "path": "assets/samples/development/plf-13.json",
+      "bytes": 244,
+      "sha256": "66082aa2105555b82db374728740f48b5402bec2b644d0cb7411cc42581a9111"
+    },
+    {
+      "path": "assets/samples/development/plf-13.wav",
+      "bytes": 72044,
+      "sha256": "b63a650e29979d64eb2720708005b8b76631385294a45419d119a2e32a858601"
+    },
+    {
+      "path": "assets/samples/development/plf-14.json",
+      "bytes": 244,
+      "sha256": "f29fddb3931de49379a276846c1b11d3ea0b33aa6c9a875e69587b4464c4c0ca"
+    },
+    {
+      "path": "assets/samples/development/plf-14.wav",
+      "bytes": 72044,
+      "sha256": "d4368e4e8ce5fcaca69373a0205deb5879f60d98c0f4422cebeeeb9257b17310"
+    },
+    {
+      "path": "assets/samples/development/plf-15.json",
+      "bytes": 244,
+      "sha256": "378fcd5185481017adae49c9446e3b2a6baa321c9b5db9524e8f016841dd68e0"
+    },
+    {
+      "path": "assets/samples/development/plf-15.wav",
+      "bytes": 72044,
+      "sha256": "a8d7a6922c356de63abde9397adf38d8d7450069d52099b64f0a9c6299dce52c"
+    },
+    {
+      "path": "assets/samples/development/plf-16.json",
+      "bytes": 244,
+      "sha256": "cd47d7be3a3543a2cfc24ed24ea8efd6779334aa5b9093e3e258bd0f5bd271ca"
+    },
+    {
+      "path": "assets/samples/development/plf-16.wav",
+      "bytes": 72044,
+      "sha256": "a5c04df4c126e4e1a942cdbd97701bfb23147f82ecc44126664b8941aba36366"
+    },
+    {
+      "path": "assets/themes/akai-classic.json",
+      "bytes": 218,
+      "sha256": "5cd3a187f4fb81ce8605d3232800586f4a0179ceb47b8e27e3ad0d7e591749d8"
+    },
+    {
+      "path": "assets/themes/amber.json",
+      "bytes": 211,
+      "sha256": "d2a562fc6fa4bd4ea035c2b510c0d4024c5d2b1706b6a5eacb1a2f87f2fdf24a"
+    },
+    {
+      "path": "assets/themes/dusty-jazz.json",
+      "bytes": 216,
+      "sha256": "c0697ed4583e6a76092b9e3ca6857f175fafb06e1c210b6ce11b5278b2747f5e"
+    },
+    {
+      "path": "assets/themes/game-boy.json",
+      "bytes": 214,
+      "sha256": "ebead4ad3bd352af3ba3101bf7e81d244a9fcffe86cb1a8bc9f05aac713f5ba3"
+    },
+    {
+      "path": "assets/themes/midnight.json",
+      "bytes": 214,
+      "sha256": "2800633be52f519fc76069d01b65f13c1a556b6df4e4079b6fcdd3fcff167052"
+    },
+    {
+      "path": "assets/themes/monochrome.json",
+      "bytes": 216,
+      "sha256": "62ff86d3390e219488b32f681211123d54ddb9d2f29b42490c44c489435813a3"
+    },
+    {
+      "path": "assets/themes/ocean.json",
+      "bytes": 211,
+      "sha256": "6e91cbf630e12fa4e195cb792b3e546b935ce1221a3d732f965571c6df6b1d25"
+    },
+    {
+      "path": "assets/themes/vaporwave.json",
+      "bytes": 215,
+      "sha256": "0396437ba4d0fcf759446b23829322949e2d76cbb413df5e0911ab72e93979f5"
+    },
+    {
+      "path": "config/defaults/settings.json",
+      "bytes": 163,
+      "sha256": "382100a3c8aaf82c4fc9015535a8b947448f0be5176dc728179ecb2043d4ef62"
+    },
+    {
+      "path": "config/devices/rg35xxpro.json",
+      "bytes": 389,
+      "sha256": "8c19fc7b2755cf08e273e7934e569141ffcb81cf4cd81746ddfa2ff579968052"
+    },
+    {
+      "path": "design/README.md",
+      "bytes": 272,
+      "sha256": "d3e3675e9e0f5a0ec5b96cd3fffec603e65e856a50d5af2a59d8c7d3e6edd961"
+    },
+    {
+      "path": "design/artwork/logo.svg",
+      "bytes": 794,
+      "sha256": "30039251f3dd42700c6a81db12fe7ca0a4f385bf85a1247b40222e0c17f7b530"
+    },
+    {
+      "path": "design/interactions/controls.json",
+      "bytes": 774,
+      "sha256": "d3fd65bed5e376b8ee4eacc5b2f49575c2d205bf84c31bcc833c9a0ed6c859a8"
+    },
+    {
+      "path": "design/mockups/akai-classic/chop.svg",
+      "bytes": 12487,
+      "sha256": "df65ef73e9a8fce0f6daaf90f5d30e45eaf6dbcd694ee7434bd3952efdb38518"
+    },
+    {
+      "path": "design/mockups/akai-classic/file.svg",
+      "bytes": 3972,
+      "sha256": "826a2fe1be2f5bd57494409acffaf6a575da3cfa0544e227b256b9ab4cd302bb"
+    },
+    {
+      "path": "design/mockups/akai-classic/fx.svg",
+      "bytes": 5481,
+      "sha256": "9407e5b1352ffd0a28c31f7b1a374a8a15a37a689abc57bf1011b37f1840b151"
+    },
+    {
+      "path": "design/mockups/akai-classic/groove.svg",
+      "bytes": 3698,
+      "sha256": "c3a86899b439dbd5bb9be9b9e3bdb56205d84ad2e0a1c1fe7f084af4f7d1e6d6"
+    },
+    {
+      "path": "design/mockups/akai-classic/midi.svg",
+      "bytes": 3679,
+      "sha256": "a9b5a51d5b86ad04bc553aed5b7dbdb91c35d35b6e665b051aa6c9abb04270c4"
+    },
+    {
+      "path": "design/mockups/akai-classic/mix.svg",
+      "bytes": 5924,
+      "sha256": "a0c1fed7f251e0489fba3434d792f9398d598654c53960e3f92558348e76b7e9"
+    },
+    {
+      "path": "design/mockups/akai-classic/perform.svg",
+      "bytes": 15921,
+      "sha256": "1ac752d06f270217ba8740832e671aa8af8cdad7fa85f01e0c3784a44ed4f98a"
+    },
+    {
+      "path": "design/mockups/akai-classic/power.svg",
+      "bytes": 3679,
+      "sha256": "18c392d28c7d3f99776494329ee234d718453969ec38a3f38b36bff0ad7d05d4"
+    },
+    {
+      "path": "design/mockups/akai-classic/presets.svg",
+      "bytes": 3697,
+      "sha256": "9d90151fd1de271bedba296c8e03e68b22149b629bf0c9812f8538fee79ffd5c"
+    },
+    {
+      "path": "design/mockups/akai-classic/projects.svg",
+      "bytes": 3950,
+      "sha256": "d19cabea66684ef24c9ab5c29e5c8c6094dc795584be6cc217a38e5978fd6b07"
+    },
+    {
+      "path": "design/mockups/akai-classic/record.svg",
+      "bytes": 12169,
+      "sha256": "a3eceb65aa5d00ed5a1a61fbb86f7b4467621a788eb358b35047548fd6a078f8"
+    },
+    {
+      "path": "design/mockups/akai-classic/seq.svg",
+      "bytes": 15342,
+      "sha256": "bd49409c1cb9e830037ef5161543c5d9c6334ac2d7278e92d0b1b5376c7cf9d1"
+    },
+    {
+      "path": "design/mockups/akai-classic/settings.svg",
+      "bytes": 3938,
+      "sha256": "688e2708e02c892f79784da41aaadcfedc75a344dbad1533abc1991ed6c4c5c4"
+    },
+    {
+      "path": "design/mockups/akai-classic/song.svg",
+      "bytes": 3685,
+      "sha256": "19c02f96d908a6b1ce27f572d9ec97773dedee9253c0daadd86aa41cb6e4f5c9"
+    },
+    {
+      "path": "design/mockups/akai-classic/sound-profile.svg",
+      "bytes": 3945,
+      "sha256": "77b6151f7cbb9f1b91763875875ed28ef2caee3f94c90b2b341ccb8fb77b546e"
+    },
+    {
+      "path": "design/mockups/akai-classic/system.svg",
+      "bytes": 3438,
+      "sha256": "da34e9bc3e0ed0aa5f476b823a43429e087685cb76b9393d338b27b8cf7fdbc3"
+    },
+    {
+      "path": "design/mockups/amber/chop.svg",
+      "bytes": 12487,
+      "sha256": "434e1480338e4802dbf7fcb215c610e57f3e019750438b23c8f6af89d8c28ac5"
+    },
+    {
+      "path": "design/mockups/amber/file.svg",
+      "bytes": 3972,
+      "sha256": "4cdcca5e32dd416d03824127d03c73fd775afd10db6adb848a69b44073bce515"
+    },
+    {
+      "path": "design/mockups/amber/fx.svg",
+      "bytes": 5481,
+      "sha256": "8cfdf75cb5861abb124dc8fcd491760fb1e8f7bb868541727589399806a6d085"
+    },
+    {
+      "path": "design/mockups/amber/groove.svg",
+      "bytes": 3698,
+      "sha256": "257e1c87d24634c51a9f5f63aa8bbc61f245566094ba0d6f6a95b92d73ca9130"
+    },
+    {
+      "path": "design/mockups/amber/midi.svg",
+      "bytes": 3679,
+      "sha256": "d61e06a2a0efb6f0ef452cd3c09102bb53050d388f95adce221bc053c9e29b4b"
+    },
+    {
+      "path": "design/mockups/amber/mix.svg",
+      "bytes": 5924,
+      "sha256": "5b5c7e95fe4049111d077df973b085e4248d695b1494675a49db54fe55662906"
+    },
+    {
+      "path": "design/mockups/amber/perform.svg",
+      "bytes": 15921,
+      "sha256": "bfdb3004f539c8c3c307b2d4f5412f353fab50fe3b7143ac44a156ecb4ac6f18"
+    },
+    {
+      "path": "design/mockups/amber/power.svg",
+      "bytes": 3679,
+      "sha256": "c7ffb3c405b29b8928f676d938db2abdc7bad059c4c644b92087f534e0573404"
+    },
+    {
+      "path": "design/mockups/amber/presets.svg",
+      "bytes": 3697,
+      "sha256": "20c9d1c8dce3294bdae61ad85679e4aa7ee0b0df4f64080072edb8906131808c"
+    },
+    {
+      "path": "design/mockups/amber/projects.svg",
+      "bytes": 3950,
+      "sha256": "69f4f4a568a33ea3b4776e0784f1a014ac75d90e3a39a4dffda560b16ff858db"
+    },
+    {
+      "path": "design/mockups/amber/record.svg",
+      "bytes": 12169,
+      "sha256": "72c5d3ee781f5ca6de758e523a9567b0018202360ade6b05a7c9967dceb9b6e6"
+    },
+    {
+      "path": "design/mockups/amber/seq.svg",
+      "bytes": 15342,
+      "sha256": "54d4ab96dbcd5ea0b1c67220e60935c1e9cf5e7112dcae0930e2f6a03af2105e"
+    },
+    {
+      "path": "design/mockups/amber/settings.svg",
+      "bytes": 3938,
+      "sha256": "60d6be79b45ddabddff061f5fff14b0c76e96c32308427c6c8755bce33591c31"
+    },
+    {
+      "path": "design/mockups/amber/song.svg",
+      "bytes": 3685,
+      "sha256": "df68be7a549b5b4d3355ccf44c4f95698755fbae31d5ab625c6464dcfef25270"
+    },
+    {
+      "path": "design/mockups/amber/sound-profile.svg",
+      "bytes": 3945,
+      "sha256": "1d0bc86d5aebd5f4e2202ea12e2786f614fad28b4e5a9da2bec6d5c7610f1264"
+    },
+    {
+      "path": "design/mockups/amber/system.svg",
+      "bytes": 3438,
+      "sha256": "1f5523f7bc1764cd630032892339c43bd3c2769005a11a97984a8efc1bfd7039"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/chop.svg",
+      "bytes": 12487,
+      "sha256": "ee5b9117e879b46a90791c19c48b89d3df5232f47aed6ff084296374116d59cb"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/file.svg",
+      "bytes": 3972,
+      "sha256": "4707a30036bd81d6d99a21cb9fdf19940475d3eeeec9ff251609f199209891ce"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/fx.svg",
+      "bytes": 5481,
+      "sha256": "5e9a77e0cd8b748e34759b61571c9dd5c16e0b6365921b335d42ae5d41a5fefb"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/groove.svg",
+      "bytes": 3698,
+      "sha256": "864183010c0664024246e87a8f88bed9e529e9abfd8879efae1799fd8c58a51c"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/midi.svg",
+      "bytes": 3679,
+      "sha256": "1d94882d725bc45a22d0cbd47a65d50cf6a8621d022fe02736e9dbd79d124ee7"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/mix.svg",
+      "bytes": 5924,
+      "sha256": "826b49e96cde292f9ca8472581bbcb171a367469892ae0ba1287f7a6386be56e"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/perform.svg",
+      "bytes": 15921,
+      "sha256": "a934b425796ed747fe60845a4ef8d98e39e5caa7d6dd304cbe6ff234fe7421bd"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/power.svg",
+      "bytes": 3679,
+      "sha256": "1fcbf78b8fdd52da45e1a34939bbcfbc6eaca6310a473649adc1e87f08db1dc6"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/presets.svg",
+      "bytes": 3697,
+      "sha256": "c60df684980cfba738a9294f5faee28a48d7b4f41aebaba929ca1962e41358e6"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/projects.svg",
+      "bytes": 3950,
+      "sha256": "0d622b8835041f06b352a71495d21e3ce8f7ebbbc97d1a5f39fc7b8889bd7ab3"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/record.svg",
+      "bytes": 12169,
+      "sha256": "711f099606a7441b57937cf7d9024357fd9bd6958c1c59b3310cc2cf1292d7cd"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/seq.svg",
+      "bytes": 15342,
+      "sha256": "35c9b384e00dff3e7b6d44c3563d9bbe693212082bfe040984ac1e24d0bf446e"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/settings.svg",
+      "bytes": 3938,
+      "sha256": "65be6afc9130937c238d11cef78859a1fdd7cfcddaf90d858da54db6afebc9be"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/song.svg",
+      "bytes": 3685,
+      "sha256": "155e237232785601b326e85395c753bc952f262228de0fa6559013ed6cf853b4"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/sound-profile.svg",
+      "bytes": 3945,
+      "sha256": "a48b1cad45974e5588267fbfc67868b5fdc013ecc0c452e329e8cfaf7442ed3a"
+    },
+    {
+      "path": "design/mockups/dusty-jazz/system.svg",
+      "bytes": 3438,
+      "sha256": "1cb058849d6ab10847843720dd26c6acfd54e3832ba173a8417fd760cc296d69"
+    },
+    {
+      "path": "design/mockups/game-boy/chop.svg",
+      "bytes": 12487,
+      "sha256": "5fcaf1090edab8e51a975819ffc5b0088b20c808b4288845b20e82707e598752"
+    },
+    {
+      "path": "design/mockups/game-boy/file.svg",
+      "bytes": 3972,
+      "sha256": "2691d820f330ee880c172f971dcf650a59c500179045e38b85b05eb4b4abad09"
+    },
+    {
+      "path": "design/mockups/game-boy/fx.svg",
+      "bytes": 5481,
+      "sha256": "105dc99af5467be1dc31004fd92c4d667388005bdd9b7d96267fd2d6b6ff0d0d"
+    },
+    {
+      "path": "design/mockups/game-boy/groove.svg",
+      "bytes": 3698,
+      "sha256": "9cf5d822145cf806105067cfb0b195a1babf212c5b66c844e7fc277e3abfa34d"
+    },
+    {
+      "path": "design/mockups/game-boy/midi.svg",
+      "bytes": 3679,
+      "sha256": "e1f2578ac81f65737a5e097c62dcbd7f77baac6cb056485478f687f28d1ed227"
+    },
+    {
+      "path": "design/mockups/game-boy/mix.svg",
+      "bytes": 5924,
+      "sha256": "5b99a9c539926487fa347a88c1e127afe32b381b5053d2b640518633b253fb67"
+    },
+    {
+      "path": "design/mockups/game-boy/perform.svg",
+      "bytes": 15921,
+      "sha256": "3ab0256bd62389cf369c0e46dbf7a1d89c98814f375ff7ffb2a2c66e1363dd26"
+    },
+    {
+      "path": "design/mockups/game-boy/power.svg",
+      "bytes": 3679,
+      "sha256": "9edb7ef37c40f61c4bb174569a33aeff27ac99c34003721f04fc01ba88dcc17b"
+    },
+    {
+      "path": "design/mockups/game-boy/presets.svg",
+      "bytes": 3697,
+      "sha256": "fb9e9c55b93563ab395d3d3aacd218d6578b896ab7b02a9e98aa16eeac92473e"
+    },
+    {
+      "path": "design/mockups/game-boy/projects.svg",
+      "bytes": 3950,
+      "sha256": "f4af8e2e501221a4c2caaa596e9ece67e4ef753672ee05f8fa92d802befc6eb6"
+    },
+    {
+      "path": "design/mockups/game-boy/record.svg",
+      "bytes": 12169,
+      "sha256": "0bfe66bd732d6e271c4dea5364b1eac16b066428162fed1969819385d7ada506"
+    },
+    {
+      "path": "design/mockups/game-boy/seq.svg",
+      "bytes": 15342,
+      "sha256": "766475f204debc4f06fc9705f16b2c83e5c8578d5a43d108ec1431b9ecece566"
+    },
+    {
+      "path": "design/mockups/game-boy/settings.svg",
+      "bytes": 3938,
+      "sha256": "e44b2661a75cfe0a2475464e330f7afab71b126089d228c8424617b63923e9fb"
+    },
+    {
+      "path": "design/mockups/game-boy/song.svg",
+      "bytes": 3685,
+      "sha256": "086c95c57049e7400a4b4528a75109a4f5d9da0dc4e7aa99609445e5a16af659"
+    },
+    {
+      "path": "design/mockups/game-boy/sound-profile.svg",
+      "bytes": 3945,
+      "sha256": "fd5b5a005f90ce64413a4d8dcb5cb667f87bc0d67e78266a264163091e9499fb"
+    },
+    {
+      "path": "design/mockups/game-boy/system.svg",
+      "bytes": 3438,
+      "sha256": "d0e6d8842bd9adee30a58831ea623099c2a334e3ab5f8a5173169675152f09e8"
+    },
+    {
+      "path": "design/mockups/midnight/chop.svg",
+      "bytes": 12487,
+      "sha256": "373934dcb1a3f0aa4f7c385a2b173e603a248e444291cdf5ad73e955391d3049"
+    },
+    {
+      "path": "design/mockups/midnight/file.svg",
+      "bytes": 3972,
+      "sha256": "dcbbc1ad5e6ba0253891384c4c2e256addf094bf69139d0f666d97c7374a2e64"
+    },
+    {
+      "path": "design/mockups/midnight/fx.svg",
+      "bytes": 5481,
+      "sha256": "d7ccf86480bc080f79181bddb65210210c0a250a11661ec0217e8e8783f1c18b"
+    },
+    {
+      "path": "design/mockups/midnight/groove.svg",
+      "bytes": 3698,
+      "sha256": "f5ec4a059f52a090af76aa2ab9dd9ac5498484bbe47b6c8fcaef06d503169828"
+    },
+    {
+      "path": "design/mockups/midnight/midi.svg",
+      "bytes": 3679,
+      "sha256": "cac3f7e4ae78fdc785e2c8dec8d0ae61e2485ecf45434bf6bbe07404ba2bf851"
+    },
+    {
+      "path": "design/mockups/midnight/mix.svg",
+      "bytes": 5924,
+      "sha256": "470d476fced0f0f62c836ddcabf0d54228a3f5a1293732a9dd1262e43659e74c"
+    },
+    {
+      "path": "design/mockups/midnight/perform.svg",
+      "bytes": 15921,
+      "sha256": "3687b564eb62ac4a4af9e2904ae13c25192b3a5c338d933db503ecac003475d3"
+    },
+    {
+      "path": "design/mockups/midnight/power.svg",
+      "bytes": 3679,
+      "sha256": "69b50946c9bfbe1bd0c5da521eafd8913071dc56d4df3a2cd55c93d4d1280b16"
+    },
+    {
+      "path": "design/mockups/midnight/presets.svg",
+      "bytes": 3697,
+      "sha256": "02cc3b9a496327692ad8c666c009f956bfc6cbaabc67a54b155a5b99c69a1d10"
+    },
+    {
+      "path": "design/mockups/midnight/projects.svg",
+      "bytes": 3950,
+      "sha256": "e70aab6551a625733e263d377a8f95d124864ed6b602d61c276eab826d8a2906"
+    },
+    {
+      "path": "design/mockups/midnight/record.svg",
+      "bytes": 12169,
+      "sha256": "3e93b1e97f554bda8a16e31ae3b34a0c2bb7ac0372f0838a74689818d7bebbf6"
+    },
+    {
+      "path": "design/mockups/midnight/seq.svg",
+      "bytes": 15342,
+      "sha256": "203560a7e07b028a15f91b4afd5f86e751d0f3cd8de96ae459884d29958b37b6"
+    },
+    {
+      "path": "design/mockups/midnight/settings.svg",
+      "bytes": 3938,
+      "sha256": "688fa81d2990d03ecaa64305212f50faa6ad3ae3d4ce361daef5bf32a9cb6fc8"
+    },
+    {
+      "path": "design/mockups/midnight/song.svg",
+      "bytes": 3685,
+      "sha256": "aaa67a35976c3907a4e2307c026a3e25bdafc3e923d5229354aefe9db17f814c"
+    },
+    {
+      "path": "design/mockups/midnight/sound-profile.svg",
+      "bytes": 3945,
+      "sha256": "2520ace29f53f773cd2ab7a924507b7532af682bbcd83f525eff413f6c733d61"
+    },
+    {
+      "path": "design/mockups/midnight/system.svg",
+      "bytes": 3438,
+      "sha256": "96c31a815a7f3272b3f63ec63da64cab2569153b978f88cf20508f0f662c7bf4"
+    },
+    {
+      "path": "design/mockups/monochrome/chop.svg",
+      "bytes": 12487,
+      "sha256": "ae136cb3456cc7b0fd6c46dd8670055b4c82ad649d24000fb4eb96810d4cf49a"
+    },
+    {
+      "path": "design/mockups/monochrome/file.svg",
+      "bytes": 3972,
+      "sha256": "be8cc78f082716c5cc3c914f8e2a6987bcf611d8fd893471ea4b33896d9e72fc"
+    },
+    {
+      "path": "design/mockups/monochrome/fx.svg",
+      "bytes": 5481,
+      "sha256": "6ac275badd5cff4f5c4b05d09ffb473d67a90c98ef9799678aa0772691475b0e"
+    },
+    {
+      "path": "design/mockups/monochrome/groove.svg",
+      "bytes": 3698,
+      "sha256": "670248319bdf052392d033c12592b24c8f30548cd12fb5f4d3eb639dac92bca1"
+    },
+    {
+      "path": "design/mockups/monochrome/midi.svg",
+      "bytes": 3679,
+      "sha256": "1e17484b35e20571e012497911a50cbc9f608e69a24757c8f493324266547dea"
+    },
+    {
+      "path": "design/mockups/monochrome/mix.svg",
+      "bytes": 5924,
+      "sha256": "0fffd3b7a61dac5a4815ea4ea5d2cc8351d1a698aec5c91cdbeb4aea4ef0e290"
+    },
+    {
+      "path": "design/mockups/monochrome/perform.svg",
+      "bytes": 15921,
+      "sha256": "aaae45c65f64696db97c300e2e88ef928237925e5fcebf61d9ee771dcc2f3376"
+    },
+    {
+      "path": "design/mockups/monochrome/power.svg",
+      "bytes": 3679,
+      "sha256": "a3ca1870485a7a6eb11eb79b7b5c3e4fe431fd57e4f1c880d191b8849442f56d"
+    },
+    {
+      "path": "design/mockups/monochrome/presets.svg",
+      "bytes": 3697,
+      "sha256": "1e39418c7be7f078544b965af174ec9937da796b55468a73a831d346f697ed31"
+    },
+    {
+      "path": "design/mockups/monochrome/projects.svg",
+      "bytes": 3950,
+      "sha256": "f213f9d9a436c53c6c92c16567534d0cc30d16ba9a55b3347280d50e90524bd4"
+    },
+    {
+      "path": "design/mockups/monochrome/record.svg",
+      "bytes": 12169,
+      "sha256": "288570226ab41386cb5278c38e67d37632b14dce01c345def0f9b3fbf7d2a8ec"
+    },
+    {
+      "path": "design/mockups/monochrome/seq.svg",
+      "bytes": 15342,
+      "sha256": "8d3f6c64f91124edb303f1f2ad411138b7cf36e72d5167d1ce569741875dc1e9"
+    },
+    {
+      "path": "design/mockups/monochrome/settings.svg",
+      "bytes": 3938,
+      "sha256": "b35615defbdd953456b1cfa84a7c130fba96386e59f0eecb5d7e64839556919c"
+    },
+    {
+      "path": "design/mockups/monochrome/song.svg",
+      "bytes": 3685,
+      "sha256": "37c4f262e4134b999532b72f99c67c4d6d94cd34c73c7228cca55fda7a2218dd"
+    },
+    {
+      "path": "design/mockups/monochrome/sound-profile.svg",
+      "bytes": 3945,
+      "sha256": "5b89627a806abd41ad8b1762102c4adb951946f1c904c8c741f6fa935dade3e5"
+    },
+    {
+      "path": "design/mockups/monochrome/system.svg",
+      "bytes": 3438,
+      "sha256": "c5b53e7ca24f53ff4cf52111d6e4e66cc283b4235e96cce55ee4c13a0d9565d2"
+    },
+    {
+      "path": "design/mockups/ocean/chop.svg",
+      "bytes": 12487,
+      "sha256": "b7c33b8c6c13544b8164573fbab90f3fd74955e032e9acde88f67b1af6c20b6f"
+    },
+    {
+      "path": "design/mockups/ocean/file.svg",
+      "bytes": 3972,
+      "sha256": "357176397cd37e6ca372f1f6a0611f8b5fc5e487b67640dbdc45a4b07e06873f"
+    },
+    {
+      "path": "design/mockups/ocean/fx.svg",
+      "bytes": 5481,
+      "sha256": "75ccef02d900591347a5054d0070d016d138d0e6b9629ddd578e952932511f82"
+    },
+    {
+      "path": "design/mockups/ocean/groove.svg",
+      "bytes": 3698,
+      "sha256": "19e9f329f12aa03d502544d636c5ab46c2d34c370fc9837c73ee873e23008e7d"
+    },
+    {
+      "path": "design/mockups/ocean/midi.svg",
+      "bytes": 3679,
+      "sha256": "d4c374abcf16ab5e80cc88891551f850780be3179be3449da9d4b3d4bdc52038"
+    },
+    {
+      "path": "design/mockups/ocean/mix.svg",
+      "bytes": 5924,
+      "sha256": "a6dacd81b390275024451d2d2b77acec6414ce6ea31fe696277bc27d190f32d5"
+    },
+    {
+      "path": "design/mockups/ocean/perform.svg",
+      "bytes": 15921,
+      "sha256": "3180361915e46ff497f6155502ae981bd3b47f812628e6d83f504dd18ff1dc4c"
+    },
+    {
+      "path": "design/mockups/ocean/power.svg",
+      "bytes": 3679,
+      "sha256": "8ddf99e60816a6fbd27e01f98c9c321b2ec0c06a3f7487c40e07f4e6303fd9f3"
+    },
+    {
+      "path": "design/mockups/ocean/presets.svg",
+      "bytes": 3697,
+      "sha256": "1277abd5708edaeabcb58a3931cb4e29da1b5475cfdc8475276e9ab02d5c249c"
+    },
+    {
+      "path": "design/mockups/ocean/projects.svg",
+      "bytes": 3950,
+      "sha256": "adb2cd14052caab98fe81dde272fef981196e1d248e9fb73afe5f5082fea0264"
+    },
+    {
+      "path": "design/mockups/ocean/record.svg",
+      "bytes": 12169,
+      "sha256": "f6d970005f876d3fab0de566bbb7d5dab46f8a6c2f83cc1e9324a025bfa8523e"
+    },
+    {
+      "path": "design/mockups/ocean/seq.svg",
+      "bytes": 15342,
+      "sha256": "6d74845f5c51fe3f2c4dc6e0c61d118c147229250aa0e7b7c99ec351e30379ab"
+    },
+    {
+      "path": "design/mockups/ocean/settings.svg",
+      "bytes": 3938,
+      "sha256": "b7dda254159e701c186b430c152236b41c335fe2d71c952dd4b855ac7f211f37"
+    },
+    {
+      "path": "design/mockups/ocean/song.svg",
+      "bytes": 3685,
+      "sha256": "4846df42d88d3737b00abdd17b75d1273921537408c6cac4c760bd8d67f56080"
+    },
+    {
+      "path": "design/mockups/ocean/sound-profile.svg",
+      "bytes": 3945,
+      "sha256": "e326d391604124bf4e34a57f1bd3b1ad9f530b69e8db55f40390628becfb82ec"
+    },
+    {
+      "path": "design/mockups/ocean/system.svg",
+      "bytes": 3438,
+      "sha256": "cd8902e6e531ea8816c5f72af4fa362849bcf0b204811775e6538c58df70f16f"
+    },
+    {
+      "path": "design/mockups/vaporwave/chop.svg",
+      "bytes": 12487,
+      "sha256": "d9bb6acdd8b0b7a0179fb110e50abd95829a236005f02b2899750d997dbb4264"
+    },
+    {
+      "path": "design/mockups/vaporwave/file.svg",
+      "bytes": 3972,
+      "sha256": "ac6d9308ee8415b18c926bcccc80a4fe6a295d32a7ef5cfec3c27d9d4a33a6bb"
+    },
+    {
+      "path": "design/mockups/vaporwave/fx.svg",
+      "bytes": 5481,
+      "sha256": "521c2026b33f75707191e5b846fe6f0c74d3226028b2b46eb860964490876a85"
+    },
+    {
+      "path": "design/mockups/vaporwave/groove.svg",
+      "bytes": 3698,
+      "sha256": "a5fd300c3df9b205de1d621f7d7a48cd08a1c46256184a610ae0acc838af6850"
+    },
+    {
+      "path": "design/mockups/vaporwave/midi.svg",
+      "bytes": 3679,
+      "sha256": "b8e86559bd7f99a36957af4751914769ceeef3e6e03c1ca4111944c573d9133d"
+    },
+    {
+      "path": "design/mockups/vaporwave/mix.svg",
+      "bytes": 5924,
+      "sha256": "650a09fff485a012064a6566337821f632e0e43820387ecd7b5f3f07892051ed"
+    },
+    {
+      "path": "design/mockups/vaporwave/perform.svg",
+      "bytes": 15921,
+      "sha256": "5e1412944a2a95a8d5db8ac0cd8d1b1574e6e19dac4f1723f422d9f748d5cee9"
+    },
+    {
+      "path": "design/mockups/vaporwave/power.svg",
+      "bytes": 3679,
+      "sha256": "e6b6ab01137f75f0afe24c51e9dcdb4fce59c8b43a9ff0071eca4fd8c35cab70"
+    },
+    {
+      "path": "design/mockups/vaporwave/presets.svg",
+      "bytes": 3697,
+      "sha256": "00074f683c5252b6b02022f0ed1bb150fd1a8b2ac8188716ccd540a2d490f1c3"
+    },
+    {
+      "path": "design/mockups/vaporwave/projects.svg",
+      "bytes": 3950,
+      "sha256": "ca8e98d9b29c46e561fdc95a140fcbcc13bde11b0ad8d8d17d729b79169b23c6"
+    },
+    {
+      "path": "design/mockups/vaporwave/record.svg",
+      "bytes": 12169,
+      "sha256": "8b2d34060dde631d39719ffa074ce839e3799d15d86c7e9d43176ef4595a6596"
+    },
+    {
+      "path": "design/mockups/vaporwave/seq.svg",
+      "bytes": 15342,
+      "sha256": "da1e1395f2cba35599bd8542d89ea0e05253ae898381773cfabcb3654afaf9e4"
+    },
+    {
+      "path": "design/mockups/vaporwave/settings.svg",
+      "bytes": 3938,
+      "sha256": "0c788a767176c56cd94c1b307e04eb81bd3510425ef78932a6451016daa0d5d7"
+    },
+    {
+      "path": "design/mockups/vaporwave/song.svg",
+      "bytes": 3685,
+      "sha256": "0aacc04d43e2fc53cbf214a32dc3300e51da7aac66bf00ca4925d2a2d55ccb08"
+    },
+    {
+      "path": "design/mockups/vaporwave/sound-profile.svg",
+      "bytes": 3945,
+      "sha256": "18ce94491e60bf0f90c07603845368fcab11dd4b6bdab676bfa83d86ebbb54b6"
+    },
+    {
+      "path": "design/mockups/vaporwave/system.svg",
+      "bytes": 3438,
+      "sha256": "b103d3fe23c54eda16655bd342cef5191fddcf66dea07c6426ef298e06f4a3a4"
+    },
+    {
+      "path": "design/prototype/index.html",
+      "bytes": 1181,
+      "sha256": "87c8db8bbab3bc74ee165b38f9489d5a13ab6714186f5494f6fdaf035dff5c59"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/chop.png",
+      "bytes": 12008,
+      "sha256": "73557f625f3a23b25bea8582c551eb25f963890d84273f20132988b05fbcf4c3"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/file.png",
+      "bytes": 10671,
+      "sha256": "fcb9a5819c0dfd4e35c3425ae81fb6315292e6e2f0c8f761cf7cdba4f78e0dcb"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/fx.png",
+      "bytes": 9554,
+      "sha256": "4305c45e685cbb7b1af8f0b01368cb338aba05f2a60722167296b38d759c7a73"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/groove.png",
+      "bytes": 10344,
+      "sha256": "00e3e1b2bd7d6f6ab1fe16c87c5d833b6dae3d6651dfe338255e19edde5db102"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/midi.png",
+      "bytes": 8605,
+      "sha256": "12562cf1d8c129ece5c1ccd0bdab2161ac46d03da33a26d21d58d2a59f802b6a"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/mix.png",
+      "bytes": 9837,
+      "sha256": "d0135047f520f069ba06964c92789ba11a0b79171710c894bc8e5278524cd7fa"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/perform.png",
+      "bytes": 14426,
+      "sha256": "bb83d39ba298e6d79c5b67a0dad51ae44f31c000705ac38e9d78f488d6b95bef"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/power.png",
+      "bytes": 9371,
+      "sha256": "459b47fdc4b23de6830f74b1f5c71a067db66ef733137ed39e57541ea19fa115"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/presets.png",
+      "bytes": 9308,
+      "sha256": "a694e5e24a9320da60e86ee6b63781aa3e55e03bbeda2c650703abf01cf45e60"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/projects.png",
+      "bytes": 10053,
+      "sha256": "ae31457063f4d66ba6b396188c261fd99996e6210946e7ce440c14ef67720892"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/record.png",
+      "bytes": 10731,
+      "sha256": "1e5e7ae3e29b7a361015ea7efbc654d5578effacd7e60abb54b11b97a6566b33"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/seq.png",
+      "bytes": 9825,
+      "sha256": "cdc2a1d61b6421a2b60e0cfa965984bc7c8f73cef18789f62322b1d2f47ec7ce"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/settings.png",
+      "bytes": 9497,
+      "sha256": "c9b1735da62de50560a8cd0cd3f87fdfd47708c3d85abb9c531844173948cb85"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/song.png",
+      "bytes": 9611,
+      "sha256": "8c76a6637794c6496d40765e5d5661dc0b543268779464fa7b87d439f7d97108"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/sound-profile.png",
+      "bytes": 10324,
+      "sha256": "7d95a3b1b9672d958ef27190f0035b4588456b87ae3c89e07305cb4a274fdfc9"
+    },
+    {
+      "path": "design/screenshots/320x240/akai-classic/system.png",
+      "bytes": 8843,
+      "sha256": "836a0f5914d61f8c5cf05d04183451d3cd1a839cac7c00b230634ae3fc4d51c0"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/chop.png",
+      "bytes": 12120,
+      "sha256": "d7b44384723e425121e84d36523f883be36a485789eb6a6f5ca678acfaae5c99"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/file.png",
+      "bytes": 10766,
+      "sha256": "2c05aaa63293692518e99003c8765bdb57187b726458d9c5c2edb4a92d05125f"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/fx.png",
+      "bytes": 9730,
+      "sha256": "e2ac35d42beecb2774a0e849beb4a83afa5376bf8e7a9a7626b7b40d5fb61c0b"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/groove.png",
+      "bytes": 10434,
+      "sha256": "d3e1d3e2add25bdd9252a8fa66f4491e0510e81919341575f4c46bbdd23e7111"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/midi.png",
+      "bytes": 8689,
+      "sha256": "28441a662f4a504015ed3d9d1ec4ca8d3631f1f019be1c205f73176a76d05902"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/mix.png",
+      "bytes": 10035,
+      "sha256": "699c0f7247008eba1e34d5d4005c711a4fe8617375e0750d915a370c3ccc1172"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/perform.png",
+      "bytes": 14610,
+      "sha256": "73f1c77ce3e7d4bdfb2be5f993c1045c2017518fe075c372fb92c59409d96490"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/power.png",
+      "bytes": 9531,
+      "sha256": "9933a09a220b03f1df6c9884a67b3c8cdf0eca46d4b1861134d20c65bec677e3"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/presets.png",
+      "bytes": 9711,
+      "sha256": "a705accb05f625aface425a06d3fe202661f4a43559de2e41fa2101bb7e66378"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/projects.png",
+      "bytes": 10272,
+      "sha256": "c17f6d6a85c03efc18674b41b699014889d1e32bda8140e5da512336c6f70c61"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/record.png",
+      "bytes": 10882,
+      "sha256": "9ae424b868007b102869ecf2a2f15fed04b759b3751be333c7642be5be703f0b"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/seq.png",
+      "bytes": 9954,
+      "sha256": "b29d502d54c920feb99d913f8cf9bf3143d4bcb03148eacb451d3be451eed630"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/settings.png",
+      "bytes": 9643,
+      "sha256": "3ae6e5a3dd6a3a61cf60aa66ba830fdb5647fd04053103347139818b9af18e89"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/song.png",
+      "bytes": 9700,
+      "sha256": "55505b193258e3130191d49dd73e9f60382077f722dab8860d7388cc157fe6ac"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/sound-profile.png",
+      "bytes": 10441,
+      "sha256": "41189a835edbd12f6676eab16737fec31b9ae68e11da875313872a5168710fbc"
+    },
+    {
+      "path": "design/screenshots/320x240/amber/system.png",
+      "bytes": 8977,
+      "sha256": "1cdae5f8c22912e2a7446e480fe1409ed97c1e34f405875e31a1bb64346ce2d6"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/chop.png",
+      "bytes": 12126,
+      "sha256": "9fe56326a3ef735d505f76763bc722be8fc5e98ba8512885dbaab05a055fb0ab"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/file.png",
+      "bytes": 10771,
+      "sha256": "073a0639a35815c3764743fd18ffaa7fd8b7ac41cacf663bb7f67d8f779c4cd7"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/fx.png",
+      "bytes": 9707,
+      "sha256": "4f9899f08a3f2794c8cee7d35eb873a85f02409027d98b217f2663275638647a"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/groove.png",
+      "bytes": 10556,
+      "sha256": "dd1e1d3303f4b187c38bcd39bca80b747f75456d67fda231fa8b5c0a3bdb6dba"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/midi.png",
+      "bytes": 8764,
+      "sha256": "8b89f46f823be4e73d2c6aa3811285a080d13b735fc11643955436b129900c91"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/mix.png",
+      "bytes": 10067,
+      "sha256": "00a0e7c46405b81c330e6be4fab0107baaa48d2786ebfdfe691280f2d1de3a76"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/perform.png",
+      "bytes": 14472,
+      "sha256": "acc0015215de4d45f967f236021f8ee43072293394f886913ad1ba08951a3f32"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/power.png",
+      "bytes": 9528,
+      "sha256": "2e0076016193677c0d5433db379a4f33df092182d885cfa4e1c253844f5e8317"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/presets.png",
+      "bytes": 9601,
+      "sha256": "346fd54341c3271d37777e3076edb49d8bac201657a940c664c48175ab1f5467"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/projects.png",
+      "bytes": 10227,
+      "sha256": "ebfd5e57ff8382e611a2e50fac50bff90a6da91bd367b96aa97b5b2c910f4a0f"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/record.png",
+      "bytes": 10864,
+      "sha256": "8efda681b8ebbc141b89747f616963c867385e526d8cd00fd4d2c5b55e82c983"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/seq.png",
+      "bytes": 9956,
+      "sha256": "4a42afc3f7ff6765cf2b3ff57185e68b57e8bc5a97e30b5a151d05a3ea4cdd81"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/settings.png",
+      "bytes": 9725,
+      "sha256": "d3aec41bb0a87db9ad1b29bc6cca5bd7bbac8862b5a565b58f6e751f18c0f4ae"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/song.png",
+      "bytes": 9770,
+      "sha256": "ae5f9397eeb8148b8723b9c7107a5b6d51294c76590c20b6e15a92b71b1a4c16"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/sound-profile.png",
+      "bytes": 10441,
+      "sha256": "f520deb5f8e1f11f68e58157fd42d35a354d4d626337d25a6abc51cf21f20cfb"
+    },
+    {
+      "path": "design/screenshots/320x240/dusty-jazz/system.png",
+      "bytes": 9004,
+      "sha256": "ea1ff5bcd6447bc16724dfd7a7d60f04727faf5caac6098f3452e9c658f0b173"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/chop.png",
+      "bytes": 12250,
+      "sha256": "294493b454a986e4f40bd2fb9cc3da56a420ac5d65a2b88b6aafff304ea377f8"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/file.png",
+      "bytes": 10798,
+      "sha256": "a787820203e3bf554610cbdcfc83e081936193793a311de20c70395b4623f36a"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/fx.png",
+      "bytes": 9755,
+      "sha256": "f4444f456eef6ff8add5235013172d09f01dd9579df4caf3c124111fa265c398"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/groove.png",
+      "bytes": 10490,
+      "sha256": "c69dedd0248ddc7f602b3d027bfba8be9de8f3c99307ce9b3a16e00bfbe94c48"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/midi.png",
+      "bytes": 8736,
+      "sha256": "214e7c1f0744a2a0690b216103c9d790aaf0d210de1ba2b8dda14cca15b29967"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/mix.png",
+      "bytes": 10049,
+      "sha256": "358c9a3ee255b0a75565be422307735dd2a3912d540a7f28cb02916a559ee9d9"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/perform.png",
+      "bytes": 14623,
+      "sha256": "293afa7e59efee129eaa128bed56c60bb26ca4809def1c67a7747c8c01c885c0"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/power.png",
+      "bytes": 9578,
+      "sha256": "b2206b37c0c8a3946baac8246603332dd0c160fd13e942ea0bfcd7e939fdf7f6"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/presets.png",
+      "bytes": 9757,
+      "sha256": "b1e8821fbac2dd10ce1a5daf74a0d15b937bcf5e97f35112a607984892a11219"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/projects.png",
+      "bytes": 10244,
+      "sha256": "78f3fcd9b38d2ffdae8d2772d607f404961c789d1fe7c364a04d0097b3631fb1"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/record.png",
+      "bytes": 10969,
+      "sha256": "d52a07e336b504189b2e2b856e1a1b03c2652e19d54aa9fd1ce8cf2f03c3a54d"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/seq.png",
+      "bytes": 9976,
+      "sha256": "bfc14f4003e28e12e287ee61ca0d792f881979146dd85d1a2f0bbb033b1a4e7d"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/settings.png",
+      "bytes": 9684,
+      "sha256": "22836ea5339cd0dba3ec937ab1a48e0c5586d93f9c6f2776422dbd50372b2ff1"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/song.png",
+      "bytes": 9771,
+      "sha256": "d632ab0a388890df3b7dbc53b2ee3734532459154854531cac738f9723cf496c"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/sound-profile.png",
+      "bytes": 10482,
+      "sha256": "95b9c9468fd27f19b9e868f556cb36481b995bd988009cc6d6b2bf26273aac22"
+    },
+    {
+      "path": "design/screenshots/320x240/game-boy/system.png",
+      "bytes": 9001,
+      "sha256": "b79b85334862f868d88c680e71954b81abebfb81507a63256c4f4007edffd1cd"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/chop.png",
+      "bytes": 12326,
+      "sha256": "58dc7b82b3c0caef01e7c36c8c9025c0167cced6df1626abbd303f906388d1bb"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/file.png",
+      "bytes": 10774,
+      "sha256": "c717b571b379f8965a7df3b0c3195284c5894f3f637ec8cbb27a2fc81af949b5"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/fx.png",
+      "bytes": 9762,
+      "sha256": "5392419875ebb858f1d72dfd0372fc455c392c0a8f543e661c279e83b59b6b99"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/groove.png",
+      "bytes": 10542,
+      "sha256": "fb7cb37d37add2430536c10dc9bf524320d5f6cdf989920bfaa7166fc6c4b777"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/midi.png",
+      "bytes": 8802,
+      "sha256": "45ea5e7c15f3aa15263c42c6703939046dd94ca5b5bc42be735978ff03a2d819"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/mix.png",
+      "bytes": 10034,
+      "sha256": "1c21c563e44b577ab35c7b3ce0a4a4b156b0104b9adc80ee0fd84da550606dbf"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/perform.png",
+      "bytes": 14689,
+      "sha256": "ae74ab55755861ba44af3b64206154e218feded8c31faa905d0594ba64ed0448"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/power.png",
+      "bytes": 9594,
+      "sha256": "7dd4d13d7691dc2afc8ae349122c07ed5792951becf47cd7cd12b2b81511a277"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/presets.png",
+      "bytes": 9827,
+      "sha256": "945b1cedd624c6a69208fafd604ba5e76ee321374c46e2168d68ca0ad1fc252a"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/projects.png",
+      "bytes": 10334,
+      "sha256": "3e10b7807ddf8eb74585d0b69d0d37755d103157f6347511f2b88159391c5e2d"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/record.png",
+      "bytes": 10965,
+      "sha256": "86e29855de631894d15bbd2893cc37eca4c638c3a55c99df3f68594db74afd2a"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/seq.png",
+      "bytes": 9940,
+      "sha256": "c286a48b7bd95f3e6e68a8b18a783b7698ff4a53ae18569b176cd85eb5dfcdec"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/settings.png",
+      "bytes": 9759,
+      "sha256": "0f85ab16ff5505340aadf0f53fe57da8e731f3030bfbd7dad79b5bec1355dc88"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/song.png",
+      "bytes": 9778,
+      "sha256": "2f8c1efd78553807125dc7908bc7f897104970d139d971f75f30b197a6f8d655"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/sound-profile.png",
+      "bytes": 10559,
+      "sha256": "f28ccad465a3ad39e103ab20cd2cf5bf77248940a8b7c124f96be804ce5cc888"
+    },
+    {
+      "path": "design/screenshots/320x240/midnight/system.png",
+      "bytes": 9010,
+      "sha256": "b5046bc7d348c2b6d61272f49fcba96d00560b5bcb1ddc9f9803f9af2d3291ba"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/chop.png",
+      "bytes": 11657,
+      "sha256": "7d7f5d25f436125c167d2dea292db61a531c7d9f4b0546ea5ac0d327b5ab84f4"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/file.png",
+      "bytes": 10543,
+      "sha256": "19d9cd789bbe10bff4ccbbaec3180fb9f30dfc2ce1761de2095c1d52b6ba8d5c"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/fx.png",
+      "bytes": 9416,
+      "sha256": "2b40185c3a2481152e21019d66e0b455bbe56ff700b4b23686172bb4777187d3"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/groove.png",
+      "bytes": 10238,
+      "sha256": "28ff621c319ec84d115da1ed5cc68fc63a200b493a5f7427211d05cfcbc7b9ee"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/midi.png",
+      "bytes": 8509,
+      "sha256": "45472a8e63a25e7631603db103863be9d64c1572d4bf2358d31818ff30580332"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/mix.png",
+      "bytes": 9713,
+      "sha256": "423dd4adf959a7967e773731a299e26cf5d04a4cd13ec6ffd31b3b08b3fbb671"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/perform.png",
+      "bytes": 13816,
+      "sha256": "ba7a7afdb70e289604832513c2cab82f9d46646aca3393d5d831a257a4bf472a"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/power.png",
+      "bytes": 9138,
+      "sha256": "7ab6aed65c33e9e8bdf4dfaa29659f0f1b743e569fac16df87bca8d74e7f7776"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/presets.png",
+      "bytes": 9337,
+      "sha256": "a934801f111670b210384999486951af3b78d4bb2829be320f0ef63e02cd21e3"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/projects.png",
+      "bytes": 9879,
+      "sha256": "dd010d28760e4a24692fff8157c2dd3a0eb38f2e42b279bd966c944dafc03be3"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/record.png",
+      "bytes": 10433,
+      "sha256": "9e65d6bd46215bdf4503a157a1ec380a51c6f2d94f9bbcf6b744ef583182046c"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/seq.png",
+      "bytes": 9543,
+      "sha256": "1e0a7709dce31f1d8b8b2cc9e04472b93b8889cf56265a5c4f3b88fe7a3c9cdb"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/settings.png",
+      "bytes": 9390,
+      "sha256": "959f92f38184c533a34773adf99ea464c91e641b5fa8c9e2cec8305ea2c4f442"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/song.png",
+      "bytes": 9474,
+      "sha256": "ba886e491a0a8a32e502441d4b663679a76d9cc765e9d51238f1f0b38bed372f"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/sound-profile.png",
+      "bytes": 10064,
+      "sha256": "bcf76b032cd97d4141bb2a00625c6759505ead67335a7203c8d5c218ccfe363f"
+    },
+    {
+      "path": "design/screenshots/320x240/monochrome/system.png",
+      "bytes": 8723,
+      "sha256": "016c6f00d5dbac737f88c340f7d03b13b52350cdfb2ac476dd94009910ddef5e"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/chop.png",
+      "bytes": 12295,
+      "sha256": "9f2221ec55f68ce58ad57995b65ba4fa84d0c10a0ec7c86d5594cfea158607ec"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/file.png",
+      "bytes": 10751,
+      "sha256": "c9b13cfd08b86f258bbe36a4919c0956bbc6f1410424d6e6085016ad416a2bcc"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/fx.png",
+      "bytes": 9763,
+      "sha256": "3cfd34d99899e1292f020c02a3d4dbe592c5b5cedfafeb3aa0cfbb40059ec08e"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/groove.png",
+      "bytes": 10515,
+      "sha256": "1fe6f910a561ea4fb2ffb65ab1229ffa7f15daea503c37ac782775a6b07a119d"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/midi.png",
+      "bytes": 8799,
+      "sha256": "1fa03a306110a5b4f206e64beb275f96928bd45f4964f5f795bb3b20b5c50651"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/mix.png",
+      "bytes": 10067,
+      "sha256": "f52a97bc8cb3ec284748738e5b37a8118f8b8520a3d17129ebcf758c9db24509"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/perform.png",
+      "bytes": 14631,
+      "sha256": "a60f5a50151b818335e4999780fdfdb16ecbb5c3ba44115eb76368441c420047"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/power.png",
+      "bytes": 9571,
+      "sha256": "56321cbc1d9a61834103951697a6e67d6a96146f2a52b52c3c1f68154def275d"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/presets.png",
+      "bytes": 9814,
+      "sha256": "af415cf54eef47543d3f2d1f280d4e3c6419665e50d46959faf7dea6e58e68f6"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/projects.png",
+      "bytes": 10311,
+      "sha256": "b783421e3c5fd363f0358da3125abdda977e889ffd3facdfb5fef1824569e047"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/record.png",
+      "bytes": 11002,
+      "sha256": "439d242e2507f3e5956b0850af007d2eb7448297b31ce802bbb6bdb2a1c26f02"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/seq.png",
+      "bytes": 9968,
+      "sha256": "c5f1566ecfb7bbeacc44a29d8806bdbffa6feab935abca3c0899f3447c6e8008"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/settings.png",
+      "bytes": 9764,
+      "sha256": "8f0569f4e001475829950ac09d8a2297034dd414975b1a1a49efbd74a38babba"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/song.png",
+      "bytes": 9779,
+      "sha256": "bd01a25811d8745aa8b7c172f6b086ffd7b98945567913e7fa5e54041f935e0b"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/sound-profile.png",
+      "bytes": 10559,
+      "sha256": "d8f66865b9ecb1cdd2fcd0fb71c636138365fd1aa5fe7c8ae45377b9729b5384"
+    },
+    {
+      "path": "design/screenshots/320x240/ocean/system.png",
+      "bytes": 9010,
+      "sha256": "25a50d6e752c6291e394fdd2da5b21e90a8b61c89ccafdea3480d2fb4899cff6"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/chop.png",
+      "bytes": 12190,
+      "sha256": "6373413586d631fc1886ec5f15144449753013728e354dd38f275c9ebb903994"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/file.png",
+      "bytes": 10699,
+      "sha256": "5d9a6c1b819cc45a52f924377fe3a18d912925138576fb0ce1f3e50f10ff6187"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/fx.png",
+      "bytes": 9648,
+      "sha256": "3f6a3abde0f9cbc1a8cb801604750f35428c7fb7cff3ae97761361f4e029cd11"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/groove.png",
+      "bytes": 10531,
+      "sha256": "3e2fdc39b1a45e396acc5b0613bce9e5dea22fa59f488f5328ea25ae1a3c2029"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/midi.png",
+      "bytes": 8732,
+      "sha256": "d519dc0696da4385f9d119192cf08f7f382abaf55cba77f0353604c4d99b4177"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/mix.png",
+      "bytes": 10001,
+      "sha256": "d66f111ce4f9242337e12d83bae0138c3017bf70bbde297a733836e6b579c691"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/perform.png",
+      "bytes": 14561,
+      "sha256": "627ac041fbcab0a1aa22e2ccb09b2b05a2944cf1ffff63c4cc1658e0a328b435"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/power.png",
+      "bytes": 9484,
+      "sha256": "0a2d2b793420519df3096280eef3842f327068a5f98130b1d1f08833844dd11b"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/presets.png",
+      "bytes": 9600,
+      "sha256": "39487022cc32697d401f403dc93da3e823fd35a6605df346d9e5e345b924e312"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/projects.png",
+      "bytes": 10177,
+      "sha256": "b8b2bb634fab4125f29f651cd7ea3a0f16e35f39b1dd8e3a6bfbe55a8ea812cf"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/record.png",
+      "bytes": 10922,
+      "sha256": "f95fd06ca523a8e1bd5cdccbe8a56873998132d87ae5393b30bdfdb041ca5bd6"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/seq.png",
+      "bytes": 9959,
+      "sha256": "881f811439ea1fb43aefd54b5f4d6d4372dcc933050742995907120b73dbabdb"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/settings.png",
+      "bytes": 9629,
+      "sha256": "004dc2bb5099c4fb5a8271740d9ec03da118053229ae775465bf3c682047b363"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/song.png",
+      "bytes": 9768,
+      "sha256": "7f94754145d79106b07a743ab04c47de605059f4ab29ba67d9ca4fd66f9b64ee"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/sound-profile.png",
+      "bytes": 10384,
+      "sha256": "428a162bee721e0cd32308ea2f426b9939311d7682ee06ee0d61244ff1a0c049"
+    },
+    {
+      "path": "design/screenshots/320x240/vaporwave/system.png",
+      "bytes": 8981,
+      "sha256": "c95cd2df7c6dc2b94597779dfe6332ece761d76ff45985b601545285d84f8bc2"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/chop.png",
+      "bytes": 16173,
+      "sha256": "52904f0409042bc825449e73f54ff97764b4c8ea6865b4bead8daa69cdab79b5"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/file.png",
+      "bytes": 15810,
+      "sha256": "4dc06c65d37a447f2297e641499431c2b1cd5dcacc3f0bca16418e5a04077892"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/fx.png",
+      "bytes": 14015,
+      "sha256": "9b9716cceb151be0904ff1261d599f2530eaaa8e45d9ac8910ce665730b5ba4b"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/groove.png",
+      "bytes": 14904,
+      "sha256": "8378c65131e0f1374f48bb9b7dbd99fa860d30bbf3d6454c3c67e602c36b8dd8"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/midi.png",
+      "bytes": 12264,
+      "sha256": "06cd429a9763fbf329e3900626e82ff55619508618fcef795e0d474b8982a2d9"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/mix.png",
+      "bytes": 14751,
+      "sha256": "785c991dcfcb9dc598b209ac10fae223db9301682ef6d5b076cdb7c32ed09e3f"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/perform.png",
+      "bytes": 19705,
+      "sha256": "51f491443c37f673ec09181da0c0ae2b41eecc0f75f442e1993dff8b8f0ed9a3"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/power.png",
+      "bytes": 13447,
+      "sha256": "770d377fcb7517982d81fa755b548eb14a3e8f556eb88c47a82c766b724088e9"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/presets.png",
+      "bytes": 14215,
+      "sha256": "b42039abdafb4ecacbe8f98ff9dc3e493bbd88641b9180c68d33979c328671c0"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/projects.png",
+      "bytes": 15627,
+      "sha256": "dee9cdd637d62eb0059883f66c868e0e992c5c639d685b30fa679f43aee06e10"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/record.png",
+      "bytes": 14574,
+      "sha256": "1daeef6cfb45cb909e01fae42bac18955c60492c6cb9c3a0786066bb6da67c6d"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/seq.png",
+      "bytes": 14341,
+      "sha256": "289d2ad74a908780375cb651dafdf981a76a575c522dfd8b7ff8fe854f3b6d13"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/settings.png",
+      "bytes": 14276,
+      "sha256": "0fd8b65da5dff6df49e47b14119b1d3fed0e94c5c87013ae2ef23b6de307ca60"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/song.png",
+      "bytes": 13970,
+      "sha256": "f626b1b02e8545d0d042770adeafb656ac164fee0eed089ae7b95b026f26b312"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/sound-profile.png",
+      "bytes": 14600,
+      "sha256": "a6d7f303f06dfb64cd22f4cc1602e51ad56d856285fff38e10646de4ddc3907a"
+    },
+    {
+      "path": "design/screenshots/640x480/akai-classic/system.png",
+      "bytes": 13351,
+      "sha256": "c917602b0bb4c4d7453d58163dbe65e0105c76c05318eaef6845648ad92b006c"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/chop.png",
+      "bytes": 16491,
+      "sha256": "70374d0311806ff5783b705ee590183109b201689237f26bfedd397c62e4fc06"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/file.png",
+      "bytes": 16106,
+      "sha256": "5fe9638bd62949cf73183e7f75c9e08714814c58efbdbdad60ce6ecefcf623f9"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/fx.png",
+      "bytes": 14188,
+      "sha256": "e8689b806d526a9f2eb3aea155979178d492b39461232084da9751e88b440aa0"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/groove.png",
+      "bytes": 15221,
+      "sha256": "c6a632839b9097265f8f010582301efe87b7a913944b22b8ef4a3840640ee1a5"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/midi.png",
+      "bytes": 12459,
+      "sha256": "0d5df7f4332980db3f611e3014bb5f467f221e262ee8f740cb44174cb8d221f7"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/mix.png",
+      "bytes": 14982,
+      "sha256": "a42bd8a20a5b748a44fdc428461ebfd202f18fd338874b00c9d0a1d86d0860e8"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/perform.png",
+      "bytes": 20107,
+      "sha256": "5fb99d3c09f03b368fd5a31bdc3f215e210abf9403ae99edacaeee7fc8767cbf"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/power.png",
+      "bytes": 13662,
+      "sha256": "267dd6fd7b742ca98ca408a2267970175451b492c3329e42435908038de19836"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/presets.png",
+      "bytes": 14494,
+      "sha256": "9f047fd1cc75cc203ef04acbdae8f194c9cf90d6366b1102a3c60ff6d05f21db"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/projects.png",
+      "bytes": 15980,
+      "sha256": "700c5cc4c9ad0871270b384de437f57cfb70dc237f12c25a0388c5ed56d9fb5d"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/record.png",
+      "bytes": 14888,
+      "sha256": "5e4b8b90f07701ebb9e7604c21ef7f916c573d8401d637aeebc2e9e12f87845c"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/seq.png",
+      "bytes": 14517,
+      "sha256": "b2538f5c74de42bb57529f04d84d0a54528958e8538239f7e8779daf14f46558"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/settings.png",
+      "bytes": 14557,
+      "sha256": "cd8d56618436b1421edd2256c97555bf6df6467dc0756594f845f6b42dcc9a5e"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/song.png",
+      "bytes": 14237,
+      "sha256": "f96f4b47a062de52b585b6aaf796d81bee6ab2837584e7b6a7e4f5f40274e439"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/sound-profile.png",
+      "bytes": 14908,
+      "sha256": "4177cfe1e235b737adc17c5a0b4c3775ea6a98e51a5b5fa47d5a7c0681133abd"
+    },
+    {
+      "path": "design/screenshots/640x480/amber/system.png",
+      "bytes": 13603,
+      "sha256": "5c364fe302a1d3e6013e2b6ebaad9f388b1e8490a70cddbbc8a2680b14be7a4c"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/chop.png",
+      "bytes": 16391,
+      "sha256": "b4bd5e5348c159e0c1d8c884ab73ead6148913fae24b93c2c97d738fdd4faa98"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/file.png",
+      "bytes": 15976,
+      "sha256": "bd6237b4dce987ba3efbcad89359feef3a81d240d66459a2573aab0f9e05a7b8"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/fx.png",
+      "bytes": 14162,
+      "sha256": "d0963debe849d487f734e0d7f6687a6faf13e1d813aa04a991fbf73243ebf98c"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/groove.png",
+      "bytes": 15060,
+      "sha256": "6f5fb47d79a46218e98377c8f4b18606f1685195ab213e0d9d682eb82f3d0bb6"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/midi.png",
+      "bytes": 12398,
+      "sha256": "5cb051e6ae607e038ecc2956d58979d3e06935bcfaf73bc85243d3a26ef120e3"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/mix.png",
+      "bytes": 14892,
+      "sha256": "d93e755a59a996b98887b7dee497f72497e6ba2d5a8660e2767879dfbc556e4e"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/perform.png",
+      "bytes": 19915,
+      "sha256": "93a4e8d43f4746ef341cda34ee316b168ac80479b4791a24c94243b6e3c8028c"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/power.png",
+      "bytes": 13575,
+      "sha256": "57d98f935d1242e42db6c3ed4b3d28428ec4a2529c9c307c9511a4efa1abf7f6"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/presets.png",
+      "bytes": 14351,
+      "sha256": "2ed34947326cea6e067ad6080b416c23fcec3de9fcf150495a31c857d136ec14"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/projects.png",
+      "bytes": 15818,
+      "sha256": "2ad099baeb3e6c37eea98c04e42cae5278c5e87229ad6c50dafe72b3dd6b6d3a"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/record.png",
+      "bytes": 14802,
+      "sha256": "7de5235313f8f18979b22f54210166508db3c5ae8cdbc27c76dea81b31e66567"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/seq.png",
+      "bytes": 14476,
+      "sha256": "3930c14bac7e6d221bf6cc8cb215d6040bd8a845b701a2bb383e8ae9b5a2cf33"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/settings.png",
+      "bytes": 14417,
+      "sha256": "5a2a723026d50f63d751998d24156a864949337c383f4cbc0a1d483c27cec240"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/song.png",
+      "bytes": 14121,
+      "sha256": "120c3c1d7c30064cf0201cd80babb820f813273e0456c9f2a7a996a7142a2012"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/sound-profile.png",
+      "bytes": 14757,
+      "sha256": "82d6a048015f29e86945f76e9da4b8aea550272d47d8c420943122ea6baa27d6"
+    },
+    {
+      "path": "design/screenshots/640x480/dusty-jazz/system.png",
+      "bytes": 13489,
+      "sha256": "e8e71553fbdfe7f42a2ba30c174f2a1312cf6df0a5fe0bb805093c1d770b4cfd"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/chop.png",
+      "bytes": 16598,
+      "sha256": "fe4da0a730d048485f98764e0f43d9bfb14ba9b9824fde3060fc2ef8394eb54b"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/file.png",
+      "bytes": 16092,
+      "sha256": "bfa2b255f8025f2e4ee0ed2c8b7d29bac3712672736fdbd24ea6be633e9ab99d"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/fx.png",
+      "bytes": 14241,
+      "sha256": "48c1cce7aed707279a62169ad1849b3db6d27fbc6ab1c79ce33e9b6d0fb148b3"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/groove.png",
+      "bytes": 15197,
+      "sha256": "64e00fdfba2ee9815a74002e5d6764443b212eef24745cf7c913a634ffa4ad0f"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/midi.png",
+      "bytes": 12487,
+      "sha256": "429a70ef0312a84717193c982f328bda3937f8217a8b4daa9204fa5cb71370f4"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/mix.png",
+      "bytes": 14986,
+      "sha256": "62c5bcb6ed8865d8d1a67da8e1e905cfeb3a97aa6833d591a27d9652d161f12a"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/perform.png",
+      "bytes": 20170,
+      "sha256": "20de90a886c6cb9c559beed1e9e60131ef7a6c1d317ad1c6a5eb0dfb850ca1f0"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/power.png",
+      "bytes": 13669,
+      "sha256": "33c136552aa4eed8c82bbb85bdc6a541ffc0deb1f3f85b6599e52eb09962560a"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/presets.png",
+      "bytes": 14484,
+      "sha256": "0aa3e3c5ab78479bf6e1c5235b66778751127477e6713654559166d9fc16a2e4"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/projects.png",
+      "bytes": 15943,
+      "sha256": "2b30401afa8f57ac89c1ec6701371e092b68ecc75b25e1f56259be8bf0846810"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/record.png",
+      "bytes": 14998,
+      "sha256": "e9d9a2ef8c5675f30a83b8830a8f59a38e06f9513b8e54c1c1469f05b93f3903"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/seq.png",
+      "bytes": 14528,
+      "sha256": "df166c40444d9cfa71ba262e8f9f3eef23f72d1ef0a046a2a8661b8d6336f6c2"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/settings.png",
+      "bytes": 14541,
+      "sha256": "6a63d0d4a60b739649066a06a5c5f3190fff6c34644bfc04260da2adf64c048b"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/song.png",
+      "bytes": 14220,
+      "sha256": "ff1ff950b5186ab21e27a2a3458c10fd6c0a538a66ebc2dfd9b4e06f64fffd6f"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/sound-profile.png",
+      "bytes": 14897,
+      "sha256": "e0c981e4d89ff3018b48c4713b2136491e087c9863345a111b8cb443e2d2514c"
+    },
+    {
+      "path": "design/screenshots/640x480/game-boy/system.png",
+      "bytes": 13612,
+      "sha256": "2747674d4be5905975b7bdc3080193a6f8b07a6c983defa7c6d6937d195f950d"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/chop.png",
+      "bytes": 16582,
+      "sha256": "fb35677b138aaa02e850f124ee59d983b3533c030f0eb64b4e8b65d5e41fc2fa"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/file.png",
+      "bytes": 16124,
+      "sha256": "a0fe088d4ffbc79c27a8ee9d7cc216a057362b1344544be1a322d151bc97c575"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/fx.png",
+      "bytes": 14182,
+      "sha256": "fa7c51b69f4e9d42472f03ec4a5831a297617f507f543b436837af7fc2fbd789"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/groove.png",
+      "bytes": 15235,
+      "sha256": "eef3914555e90ba269a2c10c574b706e722cc7c9457522f6f4cf9c4135924742"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/midi.png",
+      "bytes": 12482,
+      "sha256": "c5480f65f7b9f4caad7693d27dcd6d5dc8a7c21a40f5bdd4fafa907d8e6e5ee7"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/mix.png",
+      "bytes": 14959,
+      "sha256": "e321e82dceb426b32cb1a7682278964734affb03e094154c0fc6fb9d3d5a9619"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/perform.png",
+      "bytes": 20223,
+      "sha256": "8aee1836e66abbc30ca56cd726ca33c5bb20cd777f2a037a8de7908238971b51"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/power.png",
+      "bytes": 13688,
+      "sha256": "b6725a5a61e532afe20db37379da8898c13a51432772200e1e3dd1fd2317bc49"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/presets.png",
+      "bytes": 14488,
+      "sha256": "c58dc26683d4d9d4f7ebc5de0ce1189672fc73963c254cc254fdd989ff2bccdc"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/projects.png",
+      "bytes": 15961,
+      "sha256": "3a436404f5ecdbb730fea6abcaecf30ff8f680cf796efbf505379f116a0c2286"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/record.png",
+      "bytes": 14974,
+      "sha256": "4ba4e658fb96e1743ceb8f267cb5bbf8414e540d6c744982ff0617e4036fcbb7"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/seq.png",
+      "bytes": 14483,
+      "sha256": "a6f223464ae7e24b4dec3a9fa616cfff6e4b693c0ea8278bafb60bba1d228380"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/settings.png",
+      "bytes": 14531,
+      "sha256": "8673ee50a2b3dd04eef683fcbe4be3f9537405b9ee117bd628d63eb6ef0e5653"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/song.png",
+      "bytes": 14264,
+      "sha256": "05214f5c4a19972431cdcc6406f1a3fdc93816ef83d4a8e1b52219fd2a0e2435"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/sound-profile.png",
+      "bytes": 14913,
+      "sha256": "76b990419d0df8817b8f2ca0ab5db6fe6e9d50050fec8091c44474bacca8b81c"
+    },
+    {
+      "path": "design/screenshots/640x480/midnight/system.png",
+      "bytes": 13622,
+      "sha256": "3ccfb8d6670f184b8546418c736d8143b2d972878f5d05d3b435b246afd13322"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/chop.png",
+      "bytes": 14787,
+      "sha256": "1ee57bbea914b9cdc6a88e8bd28c17cb869528fea5c8532d5215a56dc75301cd"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/file.png",
+      "bytes": 14251,
+      "sha256": "04f737227b4c0d42f08961c63c9a86e715f4524381bf08e151b8688e9d9690c8"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/fx.png",
+      "bytes": 12848,
+      "sha256": "fa1db910dbc276cdafe6a6d292a5d1869907f5e94c9201c61d3ee9172deae61d"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/groove.png",
+      "bytes": 13472,
+      "sha256": "1b6195dccd564d57a71e03f44f6d667372edbd23753a348b0d322db49c5fd541"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/midi.png",
+      "bytes": 11271,
+      "sha256": "574d75f6a06d0377df5a2005a4c8369f7847ee6d986afc382252c90bc94e4b57"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/mix.png",
+      "bytes": 13488,
+      "sha256": "caced9d76082a12793408b07cdb657f35a0f879e17afc3bdd9e11b4882bdc504"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/perform.png",
+      "bytes": 17857,
+      "sha256": "4727188245220e408798df53b5ba21081bd7b1580abab1256e59411b6355a0a4"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/power.png",
+      "bytes": 12225,
+      "sha256": "5adbb14aa23695bab2dbbfa23e8fe1aa7d293c415207c322255333321a2086ec"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/presets.png",
+      "bytes": 12895,
+      "sha256": "4a0b14fb40564130c6c8224f0680c7844e96934e6be168a661b9a07dbd47a157"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/projects.png",
+      "bytes": 14028,
+      "sha256": "1b0da122f7b8546c5266424add678c539f7715bfd0e3024e41f6175b1bc08244"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/record.png",
+      "bytes": 13507,
+      "sha256": "0bbe0bbf28f088cec2f1c80de280c341e3403265d29930efcb1b670dd1d66655"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/seq.png",
+      "bytes": 13033,
+      "sha256": "9c925a33c941d7061b8ec6ff00a7a48fcf98968138c68b525e408c40fb8476f3"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/settings.png",
+      "bytes": 12958,
+      "sha256": "36a9b738b7c75c444a439e4104300717e67dc1708b726a5dc32a5f81736ce5fc"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/song.png",
+      "bytes": 12714,
+      "sha256": "24a72e0cab3076e9a6ab9725c33000e9cbdcd8ad12b4f75380fa13a2d9b025da"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/sound-profile.png",
+      "bytes": 13213,
+      "sha256": "b4deea97ac5d1c9c3e765de42c7e45da7a26bbaf88bc26daec4565cb2f571ee1"
+    },
+    {
+      "path": "design/screenshots/640x480/monochrome/system.png",
+      "bytes": 12105,
+      "sha256": "b9e96165bec3f946384044fd5cc25449a4bb8ad8aef10fe2805e5a2bfe7f33ac"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/chop.png",
+      "bytes": 16626,
+      "sha256": "90a46f0af6e802c24dedf862aeb6ee575cf7eaa42162c1f47e3fff5d8589974c"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/file.png",
+      "bytes": 16040,
+      "sha256": "981c66a18439c88b1d4dbab2a3ad3c64b3468e9542394b45928950e69fe62f69"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/fx.png",
+      "bytes": 14204,
+      "sha256": "abd9f81eb0fc3df8870f7bd7eda68f38d833d4884b4a4e5a1a3c1b9e097defb6"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/groove.png",
+      "bytes": 15114,
+      "sha256": "b49f8657db94f969fb02cb1c53192efca3f8aeccfd5ed4784eab9ff13c70e72e"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/midi.png",
+      "bytes": 12451,
+      "sha256": "012055c658cb00deb4927e74ce07d2d68c13da8bd0114d70194959b6f2aeea5b"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/mix.png",
+      "bytes": 14969,
+      "sha256": "7970238e64f05a8dd36870e1ac55f4fded9b3ee3307eb4514e4bf6b9909b9fd6"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/perform.png",
+      "bytes": 20119,
+      "sha256": "71f44eaed4a3dcf9782f498a10b969edcd5b6d85a5f302612594b972428cc55c"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/power.png",
+      "bytes": 13647,
+      "sha256": "39a13e61aa38a8f1e121f7c066fc3750183ed3c2a13a3646646a5b0876395b75"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/presets.png",
+      "bytes": 14420,
+      "sha256": "0ff266ad9d56725f508e40e8ba475ae0673498c4c6d6baf16b450279ac19571c"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/projects.png",
+      "bytes": 15878,
+      "sha256": "6894dc084059b952414358d7115450b605f35ce3d90b975ca1c4964193539260"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/record.png",
+      "bytes": 15019,
+      "sha256": "733ec0b14cb555b6354900e95b6f2d40921cd2ee0521cc881821f25eab69757b"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/seq.png",
+      "bytes": 14477,
+      "sha256": "aaf71c15f08b7cd87a5caed66bcb4290f669b8e924e3aba2b75e21b7d2763d6a"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/settings.png",
+      "bytes": 14513,
+      "sha256": "337ad3838f42dcf7ca92556ef44a0811d2204449f4b7bab8f39f4fa4e1508f57"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/song.png",
+      "bytes": 14179,
+      "sha256": "74cd35390af4b46440c201a58ab7780b6e99e7d173391d613846e3ea9c87b186"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/sound-profile.png",
+      "bytes": 14856,
+      "sha256": "b9e7a241f827e51d417e206f26225157540e34d19f8eec7e0a180ecfbfbf99ff"
+    },
+    {
+      "path": "design/screenshots/640x480/ocean/system.png",
+      "bytes": 13599,
+      "sha256": "d80099c07e88eedeff0a2d87ed753355e6ed8f0d5e86ab9ab180b54fe7faf167"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/chop.png",
+      "bytes": 16589,
+      "sha256": "403d4e1351dad28deef3d08ac685d3b13bd498984717285a7c5fe4aa094565be"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/file.png",
+      "bytes": 15901,
+      "sha256": "f8fe68756d100b0dd9f1c94f3eaa4880ec3785bde8330bef655634baa8220937"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/fx.png",
+      "bytes": 14121,
+      "sha256": "243b4081a83dc068dee0b001f71eea896639733763e1a8602c7afe51d2c52f3c"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/groove.png",
+      "bytes": 15049,
+      "sha256": "29059a22e67d3e0ba332f469cea3697377d0fa94a4a4549c7e1ef502fa57347e"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/midi.png",
+      "bytes": 12349,
+      "sha256": "d8b689651288687e86ae8e6db9872691617a9eb6ebcd34884957c30450bdb391"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/mix.png",
+      "bytes": 14880,
+      "sha256": "b3fb5d95740befa33a35156e45733ba6822a97446d8dbf0d05f5bba806fd8fb6"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/perform.png",
+      "bytes": 19962,
+      "sha256": "f305168e9f33113ac0610aad91263b839de01d4516d2277382b52a65f2444fa0"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/power.png",
+      "bytes": 13545,
+      "sha256": "f07d77813b420b36c16a547700967c6fc36ee26beb903b9e2d2f3eb758d3a618"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/presets.png",
+      "bytes": 14321,
+      "sha256": "81ee15cf73aab731575c5f8f8ff8d64846656f3e7d57315a15c9556c50d54d5f"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/projects.png",
+      "bytes": 15761,
+      "sha256": "76a194d63011ff16dc69a4f71b07d8c16a0fd68b453b6cb6d6ae469754fd851c"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/record.png",
+      "bytes": 14920,
+      "sha256": "b05475fd4daf641862f8b1fd2a4876588720d13899ab3df4fc609be9189974bf"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/seq.png",
+      "bytes": 14446,
+      "sha256": "49c7887b827457811d006a1e31185d75e25b2f273a8b3c65a3220ba173d7a88c"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/settings.png",
+      "bytes": 14420,
+      "sha256": "3ad27387b445f5cb13037d07faf14ab4559a972f55a9353093c66e9b08488ce8"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/song.png",
+      "bytes": 14082,
+      "sha256": "d602259a32811784bb1e458d4a3c3d52ff9ebd5a5bdda32ec5124d5137d44b18"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/sound-profile.png",
+      "bytes": 14695,
+      "sha256": "9f36aad9cb78e55f33ad18a9ef2175b216149982ff2a8c56ba11fc78e0148389"
+    },
+    {
+      "path": "design/screenshots/640x480/vaporwave/system.png",
+      "bytes": 13443,
+      "sha256": "021e603afd39738210645471d29bca448497aec0c61d63bfcfcca3254903e459"
+    },
+    {
+      "path": "design/tokens/layout.json",
+      "bytes": 231,
+      "sha256": "95529b76f8fb240f00aa4f983052d33e9701ffbf26042dae427b8cafbe5de704"
+    },
+    {
+      "path": "docs/VISION.md",
+      "bytes": 956,
+      "sha256": "87cbcf587b91a9c6c4dc548bf1f8a0dbc7dfda485e59f822bf487011d2a1d247"
+    },
+    {
+      "path": "docs/architecture/REALTIME.md",
+      "bytes": 358,
+      "sha256": "a90409d111f312c386a04c52cf99a5e1fbbd88f3fba00631d1693dd68c323e37"
+    },
+    {
+      "path": "docs/architecture/SYSTEM.md",
+      "bytes": 2857,
+      "sha256": "317f18dd424236746590cc87d35a79ebeb63ba5f77de467fead8c728794fa83d"
+    },
+    {
+      "path": "docs/brand/BRAND_IDENTITY.md",
+      "bytes": 268,
+      "sha256": "f885620ba4f881a72fa62d86589684550c13301b36018cecf17aa43ba4772cb1"
+    },
+    {
+      "path": "docs/decisions/ADR-001.md",
+      "bytes": 444,
+      "sha256": "6edf6be6684a74cbeb93ea5429617e0548130ee229f06bc138db7f516cc02bf0"
+    },
+    {
+      "path": "docs/decisions/ADR-002.md",
+      "bytes": 439,
+      "sha256": "2425bca9e50af842e00e0ed3274fd8ddd680e8233139fa12006a87499a73d500"
+    },
+    {
+      "path": "docs/decisions/ADR-003.md",
+      "bytes": 443,
+      "sha256": "0c301efbcc0dcd5a71bcc695811acf393b11ff78ddc92e616550781220daf15b"
+    },
+    {
+      "path": "docs/decisions/ADR-004.md",
+      "bytes": 424,
+      "sha256": "90a539fc0c514ca528523742f20f7e3ff03b91c4995d956d0a8e26aa9480b0de"
+    },
+    {
+      "path": "docs/decisions/ADR-005.md",
+      "bytes": 417,
+      "sha256": "7d3605be832344fd39ea40c91f89d5526d654700d1c2c78424b47568e49f63c4"
+    },
+    {
+      "path": "docs/decisions/ADR-006.md",
+      "bytes": 436,
+      "sha256": "1e57ad39ba502e431578515f813856e68b0421c39b590aefa0f27ab1ea991f16"
+    },
+    {
+      "path": "docs/decisions/ADR-007.md",
+      "bytes": 422,
+      "sha256": "af4c4afa4cf5460a62a6219f7950267851eb229fb1ffbc6339ef1320a9077ae6"
+    },
+    {
+      "path": "docs/decisions/ADR-008.md",
+      "bytes": 431,
+      "sha256": "66791abe6535af1b0491621764995c04bbee27f016df82507a1ad8e1e9def1f0"
+    },
+    {
+      "path": "docs/decisions/ADR-009.md",
+      "bytes": 419,
+      "sha256": "1621044e30218c9c6af941dc50005391b72b15d612cb5f1b0937014fa77b35ec"
+    },
+    {
+      "path": "docs/decisions/ADR-010.md",
+      "bytes": 434,
+      "sha256": "edbcfee26e27172af7a0ca15ad89d03ffd2007afa08fa16903fac34dd54d5a66"
+    },
+    {
+      "path": "docs/decisions/ADR-011.md",
+      "bytes": 425,
+      "sha256": "cb1e0e97118db5507f5d9488711e4c662d06d6c571fcd5cedd835db3ddc970ba"
+    },
+    {
+      "path": "docs/decisions/ADR-012.md",
+      "bytes": 425,
+      "sha256": "934490094af88271b06095d2163d3243ce899f6dba07abae1271da8af6f1c0f0"
+    },
+    {
+      "path": "docs/decisions/ADR-013.md",
+      "bytes": 429,
+      "sha256": "f3d4e2738a9bd1018d4eadfeacc25de31cb960318736926cc26aa682766f85af"
+    },
+    {
+      "path": "docs/decisions/ADR-014.md",
+      "bytes": 432,
+      "sha256": "0e2ed1341a60b2ba3451a2589aaf7a751c24d3ccfb7eb0f86c4946077a61fb8f"
+    },
+    {
+      "path": "docs/decisions/ADR-015.md",
+      "bytes": 423,
+      "sha256": "4e595ff485c0cfc7ecc87ae243db2a223a031f08fd181ef8e9623339f8d03d07"
+    },
+    {
+      "path": "docs/decisions/ADR-016.md",
+      "bytes": 418,
+      "sha256": "0936056e17474effd4d874f7b98f6a62c8626f1dd1d650dbf60f68f44f0c4e4e"
+    },
+    {
+      "path": "docs/decisions/ADR-017.md",
+      "bytes": 431,
+      "sha256": "03b4cb2aae6d684563655608adfe618f299269ba77ded73db27db24e2f89dd14"
+    },
+    {
+      "path": "docs/decisions/ADR-018.md",
+      "bytes": 442,
+      "sha256": "94e6233bd9c1a5d9d37a166927caf0e9d0463119980c325b86880e8bd0ea0526"
+    },
+    {
+      "path": "docs/decisions/ADR-019.md",
+      "bytes": 187,
+      "sha256": "7715f995a4f723f204971e03c7c25de13aa0d498ea0a4d1caf1e9acc5216d1e9"
+    },
+    {
+      "path": "docs/decisions/README.md",
+      "bytes": 790,
+      "sha256": "cd5919b6064fb6c8714ac27cf758aa47f0fae3025c3bacedf0e52fe59d3dda52"
+    },
+    {
+      "path": "docs/deployment/DEPLOYMENT_SYSTEM.md",
+      "bytes": 435,
+      "sha256": "4bd7c65bda46e75a30c93fd5716d9d312d08bc80b8ae94194badfdf09a565f0b"
+    },
+    {
+      "path": "docs/development/AGENT_TASKS.md",
+      "bytes": 1042,
+      "sha256": "6631c13c6b7148b61c738f6a3a6f5a9ccb7cc292272ea22c42c53a22ad220c36"
+    },
+    {
+      "path": "docs/development/ROADMAP.md",
+      "bytes": 513,
+      "sha256": "db2c01ab42c81f0bde80633001228e4f9cec0286f2d079f2480e6cecfd041c24"
+    },
+    {
+      "path": "docs/development/SPRINT_0.md",
+      "bytes": 1369,
+      "sha256": "1ec262963a827541881242ff2dd5080ea411c280702cb6db82d2663ebf1912cb"
+    },
+    {
+      "path": "docs/development/TESTING.md",
+      "bytes": 966,
+      "sha256": "18fbb206ab55e6bfed2293547774eaab227e42491af63b57d799ea5f34de9ec9"
+    },
+    {
+      "path": "docs/engines/DSP.md",
+      "bytes": 1210,
+      "sha256": "3c45405f3b413334c0b0d08ff035faf4710f627d800e1c4cf726ebd0dddc2ae4"
+    },
+    {
+      "path": "docs/engines/INPUT_UI.md",
+      "bytes": 2148,
+      "sha256": "348846eec0e5d76af91a39ed203c9b9d9dcc37ab67cda63b3f7031bcd9428422"
+    },
+    {
+      "path": "docs/engines/MIXER.md",
+      "bytes": 1021,
+      "sha256": "c6b1150ebb9b679e53efb4dd4b87e6679238a79576477459f545ab18ce94857c"
+    },
+    {
+      "path": "docs/engines/PROJECT_FORMAT.md",
+      "bytes": 756,
+      "sha256": "5e3e90b29b0055742c5009456b18c4829b7ce831dafb516de2fa99f108bb32b2"
+    },
+    {
+      "path": "docs/engines/SAMPLER.md",
+      "bytes": 1266,
+      "sha256": "e7f32ec347a341223e05425310b8361ed61df6368f77fd99c23164d36ddc9732"
+    },
+    {
+      "path": "docs/engines/SEQUENCER.md",
+      "bytes": 1157,
+      "sha256": "74493ef522853485d8648444219a35aa0d8d0beb69a2ebce59e5573c59e10323"
+    },
+    {
+      "path": "docs/engines/STORAGE.md",
+      "bytes": 1938,
+      "sha256": "90582df2d1ae14ce0f034c75bd970b95c57c9091f84fe3d9ec71dfb6b7700aee"
+    },
+    {
+      "path": "docs/midi/MIDI_ENGINE.md",
+      "bytes": 663,
+      "sha256": "20843d1191176a7c7f9cab8346f2f1bfb71e23353601dd330cbc53888b1dbbb8"
+    },
+    {
+      "path": "docs/music-theory/GROOVE_AND_SOUND.md",
+      "bytes": 1265,
+      "sha256": "c3aa348196f54b8823e724cdff5c72f8667ce25d692fc3a8b276ee75684db638"
+    },
+    {
+      "path": "docs/music-theory/GROOVE_LIBRARY.md",
+      "bytes": 637,
+      "sha256": "82ac612522a56cd618dd2815398fe2056db6e12dd08f4fb33d47daca36d706c7"
+    },
+    {
+      "path": "docs/power/POWER_MANAGEMENT.md",
+      "bytes": 418,
+      "sha256": "5e9e7d437c9ff13121d19424e6d71f1cb775f293d65e0fba5fb52d69c684d9c9"
+    },
+    {
+      "path": "docs/recording/EXTERNAL_AUDIO_SAMPLING.md",
+      "bytes": 644,
+      "sha256": "49fcc0815d929321e3f2b4725cd70f492cb07d16d4638c10a7b5eb6431a2f114"
+    },
+    {
+      "path": "docs/research/REFERENCES.md",
+      "bytes": 2453,
+      "sha256": "2f9928480bc14efe574497433e29b44ecdb1a256d59778b1e02d5c857d297bf1"
+    },
+    {
+      "path": "docs/sound-design/DSP_DETAILS.md",
+      "bytes": 562,
+      "sha256": "d11c2e52310d7ba1a184a3d63c2ff18188de6eebe30051050f9e59ffd0c775fe"
+    },
+    {
+      "path": "docs/sound-design/FACTORY_LIBRARY.md",
+      "bytes": 534,
+      "sha256": "e80fa5527f9f997ae415a8c98bde13940ed43e333a4041deaa7bce72c16c78f5"
+    },
+    {
+      "path": "docs/sound-design/FACTORY_PRESETS.md",
+      "bytes": 461,
+      "sha256": "30c9bfb5ed1d126671647cf12b2b7470776d60c37f6e1344f9c84108414c6da0"
+    },
+    {
+      "path": "docs/sound-design/SOUND_PROFILES.md",
+      "bytes": 332,
+      "sha256": "784e4f6a22844f2c64574ae64eb4d60d38ff882dd3bc822b8424f16184aa07fe"
+    },
+    {
+      "path": "docs/testing/MUSICAL_TESTING_LAB.md",
+      "bytes": 486,
+      "sha256": "90e2e9cfe1c17ff281a992bc06b590fc46e00ea23d9a939f1c5e7966c03a7310"
+    },
+    {
+      "path": "docs/user-guide/MANUAL.md",
+      "bytes": 716,
+      "sha256": "46dfbd559de13394208877128b1bee7e0bb9b8930ae79b86f217ad1c5ae22cdc"
+    },
+    {
+      "path": "docs/user-guide/WORKFLOW.md",
+      "bytes": 413,
+      "sha256": "6d4e757d5dc911f56d3fed506412772693079977ad0cc9b2405bb8ee2e90606a"
+    },
+    {
+      "path": "docs/ux/DESIGN_SYSTEM.md",
+      "bytes": 348,
+      "sha256": "03da66532db6d87d6e13d1d6bfc9c99aa414fdc2c8d02c39b8522f1e89fb73f7"
+    },
+    {
+      "path": "docs/ux/ERROR_STATES.md",
+      "bytes": 322,
+      "sha256": "4d64b58579d7b7f75d32bda4f671b358f724501ac196bd39249c645ace426b59"
+    },
+    {
+      "path": "docs/ux/INTERACTION_RULES.md",
+      "bytes": 467,
+      "sha256": "f40774bb2d5a283a3e0beb34b1aa7d31ac083f9e0c1d669c325afe3174441782"
+    },
+    {
+      "path": "docs/ux/SCREEN_SPECIFICATIONS.md",
+      "bytes": 475,
+      "sha256": "55b6c9a21eebdf3002bff323865c75e26e83f6d081bbdbcaea7ce6ae093a713c"
+    },
+    {
+      "path": "integration/CLAUDE_PROMPT.md",
+      "bytes": 315,
+      "sha256": "92e35170d45cfc55340a6bcf967e6584d46bd25b24ceb37021c5877c98fc2803"
+    },
+    {
+      "path": "integration/CODEX_PROMPT.md",
+      "bytes": 314,
+      "sha256": "bfc2858aceaa76d38ba2ed3c1915c861723a58210e4e1cb6583faa93ecf4d5af"
+    },
+    {
+      "path": "integration/CONFLICT_RESOLUTION.md",
+      "bytes": 103,
+      "sha256": "cc6e2369549d7975a18ddf0e21f985dc0da57b2aafe16de171c7b1c91215b5d5"
+    },
+    {
+      "path": "integration/EXISTING_REPOSITORY_AUDIT.md",
+      "bytes": 179,
+      "sha256": "b87c857209bed41cc01c1cfb79b58cf6e20797d0a706f4f13172f94e1ee777cc"
+    },
+    {
+      "path": "integration/INTEGRATION_GUIDE.md",
+      "bytes": 809,
+      "sha256": "15f15072a3725a7166c291d734ce853bfcc37fecd9e75b0651b9ec94d531aac8"
+    },
+    {
+      "path": "legacy/.gitignore",
+      "bytes": 57,
+      "sha256": "90db9d2cec37c1c28ef357533b173a6a8397c302538fc18cf4e97755d9ac5169"
+    },
+    {
+      "path": "legacy/AGENTS.md",
+      "bytes": 2095,
+      "sha256": "ec3bdf63db30ecf084dff100bad8d17fb0f7460a8fbe73c464b74d582229777b"
+    },
+    {
+      "path": "legacy/CLAUDE.md",
+      "bytes": 350,
+      "sha256": "2eff513d59115d2cc71ac6cd388a1c25bd0cb9f471e3ae0f9ace8c9bd9e5553c"
+    },
+    {
+      "path": "legacy/README.md",
+      "bytes": 1038,
+      "sha256": "de8c709fb7a1b8006df1fb4502862a6ca7e610e6b8ef24f21ab95cdf6c6d7839"
+    },
+    {
+      "path": "legacy/assets/themes/akai-classic.json",
+      "bytes": 196,
+      "sha256": "99e349784ae4cdcefd0563e5e880a5666b8f8810bef81c1c9bd975aef34b9acb"
+    },
+    {
+      "path": "legacy/assets/themes/amber.json",
+      "bytes": 189,
+      "sha256": "97d1b432560e0c9cf6ced248e2493726e7ad4536b1dfb255c42b33d985c20ea0"
+    },
+    {
+      "path": "legacy/assets/themes/dusty-jazz.json",
+      "bytes": 194,
+      "sha256": "39b3a9dc62f86ee2b7414f7d8bd4707355568fdfe1df6fc07b87150541dd6b03"
+    },
+    {
+      "path": "legacy/assets/themes/game-boy.json",
+      "bytes": 192,
+      "sha256": "7a3a41e28eec6bd200a99d51280ec53b1ffb1335dbfbe914f8bec53e34a0bffe"
+    },
+    {
+      "path": "legacy/assets/themes/midnight.json",
+      "bytes": 192,
+      "sha256": "1ad7a6dc0355acb39aadaa509535b56c36e69d90112025b49960a985b796316e"
+    },
+    {
+      "path": "legacy/assets/themes/monochrome.json",
+      "bytes": 194,
+      "sha256": "ed930bdef6e77906a81e83da4291cd95e7c6804b8dae9b4c612ab69092da76d6"
+    },
+    {
+      "path": "legacy/assets/themes/ocean.json",
+      "bytes": 189,
+      "sha256": "442d1801f3ea599898c5db9aad0eda65a9af1ff3f84915be0a7125091242ea03"
+    },
+    {
+      "path": "legacy/assets/themes/vaporwave.json",
+      "bytes": 193,
+      "sha256": "dd7fc2e76939381e16ea17d99344a1c403b9386d364d1af3cb679e6c150be7f0"
+    },
+    {
+      "path": "legacy/config/defaults/settings.json",
+      "bytes": 163,
+      "sha256": "382100a3c8aaf82c4fc9015535a8b947448f0be5176dc728179ecb2043d4ef62"
+    },
+    {
+      "path": "legacy/config/devices/rg35xxpro.json",
+      "bytes": 389,
+      "sha256": "8c19fc7b2755cf08e273e7934e569141ffcb81cf4cd81746ddfa2ff579968052"
+    },
+    {
+      "path": "legacy/docs/VISION.md",
+      "bytes": 956,
+      "sha256": "87cbcf587b91a9c6c4dc548bf1f8a0dbc7dfda485e59f822bf487011d2a1d247"
+    },
+    {
+      "path": "legacy/docs/architecture/SYSTEM.md",
+      "bytes": 2857,
+      "sha256": "317f18dd424236746590cc87d35a79ebeb63ba5f77de467fead8c728794fa83d"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-001.md",
+      "bytes": 444,
+      "sha256": "6edf6be6684a74cbeb93ea5429617e0548130ee229f06bc138db7f516cc02bf0"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-002.md",
+      "bytes": 439,
+      "sha256": "2425bca9e50af842e00e0ed3274fd8ddd680e8233139fa12006a87499a73d500"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-003.md",
+      "bytes": 443,
+      "sha256": "0c301efbcc0dcd5a71bcc695811acf393b11ff78ddc92e616550781220daf15b"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-004.md",
+      "bytes": 424,
+      "sha256": "90a539fc0c514ca528523742f20f7e3ff03b91c4995d956d0a8e26aa9480b0de"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-005.md",
+      "bytes": 417,
+      "sha256": "7d3605be832344fd39ea40c91f89d5526d654700d1c2c78424b47568e49f63c4"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-006.md",
+      "bytes": 436,
+      "sha256": "1e57ad39ba502e431578515f813856e68b0421c39b590aefa0f27ab1ea991f16"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-007.md",
+      "bytes": 422,
+      "sha256": "af4c4afa4cf5460a62a6219f7950267851eb229fb1ffbc6339ef1320a9077ae6"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-008.md",
+      "bytes": 431,
+      "sha256": "66791abe6535af1b0491621764995c04bbee27f016df82507a1ad8e1e9def1f0"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-009.md",
+      "bytes": 419,
+      "sha256": "1621044e30218c9c6af941dc50005391b72b15d612cb5f1b0937014fa77b35ec"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-010.md",
+      "bytes": 434,
+      "sha256": "edbcfee26e27172af7a0ca15ad89d03ffd2007afa08fa16903fac34dd54d5a66"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-011.md",
+      "bytes": 425,
+      "sha256": "cb1e0e97118db5507f5d9488711e4c662d06d6c571fcd5cedd835db3ddc970ba"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-012.md",
+      "bytes": 425,
+      "sha256": "934490094af88271b06095d2163d3243ce899f6dba07abae1271da8af6f1c0f0"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-013.md",
+      "bytes": 429,
+      "sha256": "f3d4e2738a9bd1018d4eadfeacc25de31cb960318736926cc26aa682766f85af"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-014.md",
+      "bytes": 432,
+      "sha256": "0e2ed1341a60b2ba3451a2589aaf7a751c24d3ccfb7eb0f86c4946077a61fb8f"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-015.md",
+      "bytes": 423,
+      "sha256": "4e595ff485c0cfc7ecc87ae243db2a223a031f08fd181ef8e9623339f8d03d07"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-016.md",
+      "bytes": 418,
+      "sha256": "0936056e17474effd4d874f7b98f6a62c8626f1dd1d650dbf60f68f44f0c4e4e"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-017.md",
+      "bytes": 431,
+      "sha256": "03b4cb2aae6d684563655608adfe618f299269ba77ded73db27db24e2f89dd14"
+    },
+    {
+      "path": "legacy/docs/decisions/ADR-018.md",
+      "bytes": 442,
+      "sha256": "94e6233bd9c1a5d9d37a166927caf0e9d0463119980c325b86880e8bd0ea0526"
+    },
+    {
+      "path": "legacy/docs/decisions/README.md",
+      "bytes": 790,
+      "sha256": "cd5919b6064fb6c8714ac27cf758aa47f0fae3025c3bacedf0e52fe59d3dda52"
+    },
+    {
+      "path": "legacy/docs/development/AGENT_TASKS.md",
+      "bytes": 1042,
+      "sha256": "6631c13c6b7148b61c738f6a3a6f5a9ccb7cc292272ea22c42c53a22ad220c36"
+    },
+    {
+      "path": "legacy/docs/development/ROADMAP.md",
+      "bytes": 1107,
+      "sha256": "30b564f6abf4540c1673017e97b74c8558f94a1cf11ae495924d0c42d38e0226"
+    },
+    {
+      "path": "legacy/docs/development/SPRINT_0.md",
+      "bytes": 1369,
+      "sha256": "1ec262963a827541881242ff2dd5080ea411c280702cb6db82d2663ebf1912cb"
+    },
+    {
+      "path": "legacy/docs/development/TESTING.md",
+      "bytes": 966,
+      "sha256": "18fbb206ab55e6bfed2293547774eaab227e42491af63b57d799ea5f34de9ec9"
+    },
+    {
+      "path": "legacy/docs/engines/DSP.md",
+      "bytes": 1210,
+      "sha256": "3c45405f3b413334c0b0d08ff035faf4710f627d800e1c4cf726ebd0dddc2ae4"
+    },
+    {
+      "path": "legacy/docs/engines/INPUT_UI.md",
+      "bytes": 2148,
+      "sha256": "348846eec0e5d76af91a39ed203c9b9d9dcc37ab67cda63b3f7031bcd9428422"
+    },
+    {
+      "path": "legacy/docs/engines/MIXER.md",
+      "bytes": 1021,
+      "sha256": "c6b1150ebb9b679e53efb4dd4b87e6679238a79576477459f545ab18ce94857c"
+    },
+    {
+      "path": "legacy/docs/engines/PROJECT_FORMAT.md",
+      "bytes": 756,
+      "sha256": "5e3e90b29b0055742c5009456b18c4829b7ce831dafb516de2fa99f108bb32b2"
+    },
+    {
+      "path": "legacy/docs/engines/SAMPLER.md",
+      "bytes": 1266,
+      "sha256": "e7f32ec347a341223e05425310b8361ed61df6368f77fd99c23164d36ddc9732"
+    },
+    {
+      "path": "legacy/docs/engines/SEQUENCER.md",
+      "bytes": 1157,
+      "sha256": "74493ef522853485d8648444219a35aa0d8d0beb69a2ebce59e5573c59e10323"
+    },
+    {
+      "path": "legacy/docs/engines/STORAGE.md",
+      "bytes": 1938,
+      "sha256": "90582df2d1ae14ce0f034c75bd970b95c57c9091f84fe3d9ec71dfb6b7700aee"
+    },
+    {
+      "path": "legacy/docs/music-theory/GROOVE_AND_SOUND.md",
+      "bytes": 1265,
+      "sha256": "c3aa348196f54b8823e724cdff5c72f8667ce25d692fc3a8b276ee75684db638"
+    },
+    {
+      "path": "legacy/docs/research/REFERENCES.md",
+      "bytes": 2453,
+      "sha256": "2f9928480bc14efe574497433e29b44ecdb1a256d59778b1e02d5c857d297bf1"
+    },
+    {
+      "path": "legacy/docs/user-guide/WORKFLOW.md",
+      "bytes": 413,
+      "sha256": "6d4e757d5dc911f56d3fed506412772693079977ad0cc9b2405bb8ee2e90606a"
+    },
+    {
+      "path": "packaging/README.md",
+      "bytes": 146,
+      "sha256": "88454eb780707f2127d87b335f8ecd68003d48d1115d1deff608f57af51b4b4d"
+    },
+    {
+      "path": "schemas/arrangement.schema.json",
+      "bytes": 408,
+      "sha256": "7972ad61a4a9fc4066378a4a15d29c63c4efc49d036dd40f607779f1858b1c00"
+    },
+    {
+      "path": "schemas/controller.schema.json",
+      "bytes": 408,
+      "sha256": "fba6ac64694442fefc4ce732912ce25684b551a99c40eb4b81e62063b5002377"
+    },
+    {
+      "path": "schemas/effect-preset.schema.json",
+      "bytes": 499,
+      "sha256": "d5f6f1ab58367f9a3b0c4924c547a77e1614cbe73740661ac09e0bf44e3b5bb9"
+    },
+    {
+      "path": "schemas/effect.schema.json",
+      "bytes": 410,
+      "sha256": "2e99210209115c7783d02b57c482c66390f962a7ba1e5265a35b98ea135e0748"
+    },
+    {
+      "path": "schemas/groove.schema.json",
+      "bytes": 579,
+      "sha256": "7da115fde2df7f021bd88650ce0d0a4282851cca0f52282c2852003765081412"
+    },
+    {
+      "path": "schemas/kit.schema.json",
+      "bytes": 394,
+      "sha256": "dc85243c961094b21e289ceb1e6ebd9f5686518512b6baa791209c2e7c2102c0"
+    },
+    {
+      "path": "schemas/midi-profile.schema.json",
+      "bytes": 526,
+      "sha256": "e3bfa5075974c619b34752a288c494b12a67e081136d07299fcbb9463f9781e0"
+    },
+    {
+      "path": "schemas/mixer.schema.json",
+      "bytes": 387,
+      "sha256": "7989d4d9f747a0fabe5a5315143a22b02cbdeda2c397118f409263079bc1ee5b"
+    },
+    {
+      "path": "schemas/package-manifest.schema.json",
+      "bytes": 335,
+      "sha256": "195fec85fef5af0dcb7711edd346d77878a349051262aba44d7a2343d3aa8a11"
+    },
+    {
+      "path": "schemas/pad.schema.json",
+      "bytes": 757,
+      "sha256": "9b743833b5e72405227ec669a6f139b25c644268273c0adeb17a540db029dee3"
+    },
+    {
+      "path": "schemas/pattern.schema.json",
+      "bytes": 605,
+      "sha256": "df2e496dd2fca19fc05b067bc394bd43e51089e7856bb5bd2f90c3dd4a360d2f"
+    },
+    {
+      "path": "schemas/project.schema.json",
+      "bytes": 522,
+      "sha256": "8a048431616595d632ae746000a3a175fdb1786b8b890821e0dea033ce176408"
+    },
+    {
+      "path": "schemas/recording-preset.schema.json",
+      "bytes": 569,
+      "sha256": "3ccb8eec1515cd218b684a3f1f7de1d823294518f918a4e46907249b62a00d59"
+    },
+    {
+      "path": "schemas/sample.schema.json",
+      "bytes": 715,
+      "sha256": "2d2cd39a9742cd9ecedce281a80c94c61406e8a352aed64542743792fb89bb2c"
+    },
+    {
+      "path": "schemas/settings.schema.json",
+      "bytes": 408,
+      "sha256": "4bbeb2a9203b6d0a9559689e5505cdfd42399b1c3352931bdbbe8de9bae27068"
+    },
+    {
+      "path": "schemas/sound-pack.schema.json",
+      "bytes": 407,
+      "sha256": "4e64150eb0f59473033aeca0797d1856b28b49518e6a01335f8c4e96a556a2fb"
+    },
+    {
+      "path": "schemas/sound-profile.schema.json",
+      "bytes": 417,
+      "sha256": "813b5de7649a150bdbb4a03bae0c29ea4872f24304ce31c9fa9676ad04521d66"
+    },
+    {
+      "path": "schemas/theme.schema.json",
+      "bytes": 1069,
+      "sha256": "9189ddc23df6b523f39a4f953ef5262487adaedbfd842cbcdb5228e737baaeec"
+    },
+    {
+      "path": "scripts/diagnostics/platform-probe.sh",
+      "bytes": 298,
+      "sha256": "3f77186e2eba19d3d287ed2916284905dc5372ba6c95c86332604dabf3296527"
+    },
+    {
+      "path": "tests/ACCEPTANCE.md",
+      "bytes": 633,
+      "sha256": "4ddc5884d7170a92b58fbbbda5bd80b8ed2857051c399845b7fb3f32a0073d64"
+    },
+    {
+      "path": "tests/fixtures-index.json",
+      "bytes": 3897,
+      "sha256": "faf18ba442369d3a5ccb9c756489ff87294ca5201339fd65dfed7e23d328c562"
+    },
+    {
+      "path": "tools/sound-generator/generate.py",
+      "bytes": 900,
+      "sha256": "3ae05f88190276f81623b9a16a525f1c5ad6111fb8f5b8d76483a0cd7cec7e43"
+    },
+    {
+      "path": "tools/validate.py",
+      "bytes": 1239,
+      "sha256": "3f4c0f4efd0edc4b397155bde18b8e5e888aa92d8cab2fe6b404c66a4beb57cc"
+    }
+  ]
+}

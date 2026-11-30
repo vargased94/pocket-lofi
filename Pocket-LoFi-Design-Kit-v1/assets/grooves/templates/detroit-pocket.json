@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "detroit-pocket",
+  "ppqn": 960,
+  "swing": 0.6,
+  "referenceBpm": 85,
+  "quantization": 0.35,
+  "trackOffsetsTicks": {
+    "kick": -10,
+    "snare": 30,
+    "closedHat": 12
+  }
+}

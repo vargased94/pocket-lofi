@@ -52,7 +52,8 @@ void Diagnostics::openFirst() {
     }
     if (joystick_) {
         instance_ = SDL_JoystickInstanceID(joystick_);
-        SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joystick_), guid_.data(), guid_.size());
+        SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joystick_), guid_.data(),
+                                  static_cast<int>(guid_.size()));
         std::printf("Joystick connected: %s GUID=%s mode=%s\n", name().data(), guid_.data(),
                     mapped() ? "GameController" : "raw");
         if (controller_) {

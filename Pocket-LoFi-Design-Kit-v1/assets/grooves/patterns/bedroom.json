@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "id": "bedroom",
+  "bpm": 75,
+  "swing": 0.58,
+  "bars": 1,
+  "ppqn": 960,
+  "tracks": [
+    {
+      "role": "kick",
+      "events": [
+        {
+          "positionTicks": 0,
+          "velocity": 100
+        },
+        {
+          "positionTicks": 1680,
+          "velocity": 75
+        },
+        {
+          "positionTicks": 2400,
+          "velocity": 100
+        }
+      ]
+    },
+    {
+      "role": "snare",
+      "events": [
+        {
+          "positionTicks": 960,
+          "velocity": 100
+        },
+        {
+          "positionTicks": 2880,
+          "velocity": 75
+        }
+      ]
+    },
+    {
+      "role": "closedHat",
+      "events": [
+        {
+          "positionTicks": 0,
+          "velocity": 100
+        },
+        {
+          "positionTicks": 480,
+          "velocity": 75
+        },
+        {
+          "positionTicks": 1440,
+          "velocity": 100
+        },
+        {
+          "positionTicks": 1920,
+          "velocity": 75
+        },
+        {
+          "positionTicks": 2400,
+          "velocity": 100
+        },
+        {
+          "positionTicks": 3360,
+          "velocity": 75
+        }
+      ]
+    }
+  ]
+}

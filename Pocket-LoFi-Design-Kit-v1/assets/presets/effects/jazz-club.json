@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "jazz-club",
+  "effect": "reverb",
+  "parameters": {
+    "decayMs": 900,
+    "preDelayMs": 12,
+    "mix": 0.25
+  }
+}

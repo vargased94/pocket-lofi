@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "clean-pressing",
+  "effect": "vinyl-simulator",
+  "parameters": {
+    "compression": 0.2,
+    "driveDb": 1,
+    "lowPassHz": 18000,
+    "noiseEnabled": false,
+    "mix": 1
+  }
+}

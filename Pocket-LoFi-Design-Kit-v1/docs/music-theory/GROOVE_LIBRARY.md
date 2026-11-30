@@ -1,0 +1,3 @@
+# GROOVE LIBRARY
+
+128 patrones originales, 32 familias A main B variation C breakdown D fill, 32 templates. Packs Dusty24 Detroit16 Midnight16 Bedroom16 Underground16 Sunday16 Broken16 Experimental8. 960PPQN; 240 ticks sixteenth,3840 bar. Swing delay T(2s−1); 85BPM 60% =35.29ms. Quant t′=t+q(g−t). Pipeline original→quant→swing→template accents/offset→microtiming→humanization→prob/ratchets→frames. Humanizer fixed/evolving seeded, commit undoable; no doble swing live. Roles independientes del kit. Song repeats 1–4 bar patterns; chain128 posiciones propuesta. Groove morph continuo, reglas discretas pendientes.

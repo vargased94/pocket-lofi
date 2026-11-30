@@ -1,0 +1,17 @@
+{
+  "width": 320,
+  "height": 240,
+  "scale": 2,
+  "grid": 4,
+  "headerHeight": 24,
+  "footerY": 210,
+  "navY": 225,
+  "pad": {
+    "x": 7,
+    "y": 93,
+    "width": 72,
+    "height": 24,
+    "strideX": 77,
+    "strideY": 28
+  }
+}

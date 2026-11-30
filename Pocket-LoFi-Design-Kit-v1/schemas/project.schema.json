@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "project — initial contract",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tempo": {
+      "type": "number",
+      "minimum": 30,
+      "maximum": 300
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "tempo"
+  ],
+  "additionalProperties": true
+}

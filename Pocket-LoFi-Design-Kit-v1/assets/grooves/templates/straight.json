@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "straight",
+  "ppqn": 960,
+  "swing": 0.5,
+  "referenceBpm": 85,
+  "quantization": 1,
+  "trackOffsetsTicks": {
+    "kick": 0,
+    "snare": 0,
+    "closedHat": 0
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sample — initial contract",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sampleRate": {
+      "const": 48000
+    },
+    "bitDepth": {
+      "const": 24
+    },
+    "channels": {
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id",
+    "file",
+    "sampleRate",
+    "bitDepth",
+    "channels",
+    "license"
+  ],
+  "additionalProperties": true
+}

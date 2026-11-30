@@ -1,0 +1,11 @@
+# Resoluciones aprobadas
+- SELECT+X CHOP y SELECT+A FX globales; búsqueda FILE por menú contextual. Mixer A mute, B solo, X route, Y reset (sustituye mapa histórico).
+- Hombro activa grupo inmediatamente; tap fija, hold/chord restaura. 200ms inicial; release conserva identidad. Umbral y hombros simultáneos pendientes de pruebas.
+- 512 frames Balanced; 128 experimental. Interpolación según perfil.
+- Warm Tape perfil separado de Tape Saturation efecto; racks deben usar IDs de efectos, no perfiles.
+- Factory/user separados; Essentials 32 samples únicos; kits referencian archivos sin duplicar.
+- Guardado básico v0.1; avanzado v0.6. Patrones 1–4 compases; canciones por repeticiones.
+- Parámetros físicos canónicos; porcentajes UI convertidos. Regiones [start,end), ticks firmados para offset, Hz, ms, dB, mix/prob 0..1, pan −1..1, velocity 1..127.
+- USB condicional. Mockups V3 reconstruidos; variantes no sustituyen referencias sin aprobación.
+- Licencias preliminares, versiones exactas pendientes. MIT código propuesto, no copiar GPL o DSP propietario.
+- Decisiones nuevas de empaquetado: fixtures sintéticos CC0, esquemas iniciales parciales, prototipo HTML sin audio, no sobrescribir repositorio. No representan implementación.

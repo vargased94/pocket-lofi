@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "drum-hit",
+  "mode": "threshold",
+  "channels": 1,
+  "thresholdDbFS": -30,
+  "preRollMs": 50,
+  "silenceDurationMs": 500,
+  "monitoring": false
+}

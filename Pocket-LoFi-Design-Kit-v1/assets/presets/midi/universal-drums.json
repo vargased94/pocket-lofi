@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "universal-drums",
+  "protocol": "midi1",
+  "inputChannel": 10,
+  "baseNote": 36,
+  "mappingMode": "active-bank",
+  "padCount": 16,
+  "midiThru": false
+}

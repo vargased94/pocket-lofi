@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "id": "dusty",
+  "bpm": 90,
+  "swing": 0.57,
+  "bars": 1,
+  "ppqn": 960,
+  "tracks": [
+    {
+      "role": "kick",
+      "events": [
+        {
+          "positionTicks": 0,
+          "velocity": 100
+        },
+        {
+          "positionTicks": 720,
+          "velocity": 75
+        },
+        {
+          "positionTicks": 1440,
+          "velocity": 100
+        },
+        {
+          "positionTicks": 2400,
+          "velocity": 75
+        },
+        {
+          "positionTicks": 3360,
+          "velocity": 100
+        }
+      ]
+    },
+    {
+      "role": "snare",
+      "events": [
+        {
+          "positionTicks": 960,
+          "velocity": 100
+        },
+        {
+          "positionTicks": 2880,
+          "velocity": 75
+        }
+      ]
+    },
+    {
+      "role": "closedHat",
+      "events": [
+        {
+          "positionTicks": 0,
+          "velocity": 100
+        },
+        {
+          "positionTicks": 480,
+          "velocity": 75
+        },
+        {
+          "positionTicks": 960,
+          "velocity": 100
+        },
+        {
+          "positionTicks": 1440,
+          "velocity": 75
+        },
+        {
+          "positionTicks": 1920,
+          "velocity": 100
+        },
+        {
+          "positionTicks": 2400,
+          "velocity": 75
+        },
+        {
+          "positionTicks": 2880,
+          "velocity": 100
+        },
+        {
+          "positionTicks": 3360,
+          "velocity": 75
+        }
+      ]
+    }
+  ]
+}

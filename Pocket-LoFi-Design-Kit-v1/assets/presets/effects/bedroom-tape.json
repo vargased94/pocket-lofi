@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "bedroom-tape",
+  "effect": "cassette-simulator",
+  "parameters": {
+    "driveDb": 7,
+    "wowCents": 9,
+    "flutterCents": 1.5,
+    "noiseDbFS": -65
+  }
+}

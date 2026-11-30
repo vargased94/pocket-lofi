@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "id": "development",
+  "pads": [
+    {
+      "padId": "A01",
+      "sampleId": "plf-01"
+    },
+    {
+      "padId": "A02",
+      "sampleId": "plf-02"
+    },
+    {
+      "padId": "A03",
+      "sampleId": "plf-03"
+    },
+    {
+      "padId": "A04",
+      "sampleId": "plf-04"
+    },
+    {
+      "padId": "A05",
+      "sampleId": "plf-05"
+    },
+    {
+      "padId": "A06",
+      "sampleId": "plf-06"
+    },
+    {
+      "padId": "A07",
+      "sampleId": "plf-07"
+    },
+    {
+      "padId": "A08",
+      "sampleId": "plf-08"
+    },
+    {
+      "padId": "A09",
+      "sampleId": "plf-09"
+    },
+    {
+      "padId": "A10",
+      "sampleId": "plf-10"
+    },
+    {
+      "padId": "A11",
+      "sampleId": "plf-11"
+    },
+    {
+      "padId": "A12",
+      "sampleId": "plf-12"
+    },
+    {
+      "padId": "A13",
+      "sampleId": "plf-13"
+    },
+    {
+      "padId": "A14",
+      "sampleId": "plf-14"
+    },
+    {
+      "padId": "A15",
+      "sampleId": "plf-15"
+    },
+    {
+      "padId": "A16",
+      "sampleId": "plf-16"
+    }
+  ]
+}

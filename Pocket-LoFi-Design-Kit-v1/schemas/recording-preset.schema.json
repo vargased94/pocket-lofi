@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "recording-preset — initial contract",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mode": {
+      "enum": [
+        "manual",
+        "threshold",
+        "sync",
+        "skipback"
+      ]
+    },
+    "channels": {
+      "enum": [
+        1,
+        2
+      ]
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id",
+    "mode",
+    "channels"
+  ],
+  "additionalProperties": true
+}

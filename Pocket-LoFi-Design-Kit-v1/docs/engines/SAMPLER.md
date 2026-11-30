@@ -1,0 +1,6 @@
+# Hybrid Sampling
+64 pads A01–D16; pool de assets inmutables, regiones [startFrame,endFrame) en frames de fuente. WAV PCM16/24 y float32 mono/estéreo; validar cabecera, límites, tamaño y canales. Decodificar fuera de audio. Pitch ratio 2^(semitonos/12) × sourceRate/outputRate. Varispeed altera duración; stretch independiente posterior. One-shot, gate, loop, reverse, trim, gain, pan, envelope, choke. Identificador por trigger para release aunque cambie banco. 32 voces objetivo; libre > release > menor nivel > antigua, fundido acotado preasignado. No leer fuera de región al interpolar; tratar loops y reverse explícitamente.
+
+Chopping manual y equidistante inicial, transientes posterior. Asignar regiones sin copiar WAV; preescucha, zoom, ajuste fino, undo. No modificar original. Perfiles seleccionables: limpio, vintage/digital/analógico como familias propuestas; parámetros versionados de interpolación, cuantización, reducción de tasa y coloración; nombres/valores exactos pendientes. Separar carácter por voz de FX por bus. No afirmar emulación exacta.
+
+Pruebas: impulso, seno pitch, región de un frame, reverse, loop, gate/release tras cambio de banco, choke, stealing sin clic excesivo, WAV inválido, pool compartido y retiro seguro.

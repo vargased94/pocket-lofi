@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "id": "clean",
+  "parameters": {
+    "rateHz": 48000
+  }
+}

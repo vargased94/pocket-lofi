@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "boom-bap-punch",
+  "effect": "dusty-compressor",
+  "parameters": {
+    "thresholdDbFS": -24,
+    "ratio": 4,
+    "attackMs": 10,
+    "releaseMs": 150,
+    "makeupDb": 6,
+    "kneeDb": 6,
+    "mix": 0.85
+  }
+}

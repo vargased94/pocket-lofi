@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "global": {
+    "Start": "transport.toggle",
+    "Select+Start": "sequencer.record",
+    "Select+Y": "screen.perform",
+    "Select+X": "screen.chop",
+    "Select+B": "screen.seq",
+    "Select+A": "screen.fx",
+    "Select+L1": "screen.mix",
+    "Select+L2": "screen.file",
+    "Select+R1": "screen.projects",
+    "Select+R2": "screen.settings",
+    "Select+Up": "undo",
+    "Select+Down": "redo",
+    "Select+Left": "bank.prev",
+    "Select+Right": "bank.next"
+  },
+  "perform": {
+    "faceOrder": [
+      "Y",
+      "X",
+      "B",
+      "A"
+    ],
+    "groups": [
+      "L1",
+      "L2",
+      "R1",
+      "R2"
+    ],
+    "holdMs": 200
+  },
+  "mix": {
+    "A": "mute",
+    "B": "solo",
+    "X": "route",
+    "Y": "reset"
+  },
+  "deadzone": 0.12
+}

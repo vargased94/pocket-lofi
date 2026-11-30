@@ -1,0 +1,6 @@
+# Hybrid FX
+DSP original inspirado en vinilo/cassette y performance SP-404. Interfaz prepare(rate,maxBlock), reset, process(L,R,n), setParameter(id,value), latencyFrames. Prepare fuera de audio; process y parámetros noexcept, acotados, sin heap. Suavizado, bypass sin clic, protección NaN/Inf, estados por instancia, semilla de ruido controlable para pruebas.
+
+Vinyl: HP/LP, saturación suave, compresión envelope attack/release, modulación de delay fraccionario wow/flutter, ruido y pops filtrados, mezcla y nivel. Cassette: hiss, saturación, pérdida de agudos, modulación. Compresor: threshold, ratio, attack/release, knee, makeup. Filtro resonante: cutoff/Q acotados; bitcrusher: cuantización y sample hold; delay: feedback estable y mezcla; reverb ligera; DJFX: ring buffer preasignado, retrigger/reverse. Isolator y limiter. Orden, rangos y presets exactos pendientes de pruebas auditivas. No copiar algoritmos Roland. Time stretch posterior.
+
+Pruebas: impulso, seno, respuesta de filtro, curva compresor, feedback extremo, bypass, silencio, ruido determinista, bloques variables, latencia declarada, CPU por efecto. Comparar auditivamente con referencias legales, no exigir igualdad propietaria.
