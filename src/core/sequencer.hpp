@@ -250,6 +250,12 @@ struct QuantizedHit {
     return {static_cast<std::uint32_t>(wrapped) * stepTicks, static_cast<std::int16_t>(micro)};
 }
 
+// Session-only song: one full turn per entry, including repeated slots.
+struct PatternChain {
+    std::array<std::uint8_t, maxPatterns> slots{};
+    std::size_t count = 0;
+};
+
 // Audio-thread transport. Frame positions come from an anchor with integer
 // math, frames = time * rate * 60 / (bpm * ppq * 100) rounded down, so they are
 // recomputed rather than accumulated and never drift (SEQUENCER). A tempo change
@@ -266,6 +272,7 @@ public:
         frame_ = 0;
         anchorFrame_ = 0;
         anchorTime_ = 0;
+        anchorFraction_ = 0;
         bpm_ = static_cast<std::uint64_t>(pattern.bpm);
         sortPlayback(pattern);
         locate(pattern);
@@ -281,6 +288,7 @@ public:
         if (playing_ && bpm != bpm_) {
             anchorTime_ = timeAt(frame_);
             anchorFrame_ = frame_;
+            anchorFraction_ = 0;
         }
         bpm_ = bpm;
         sortPlayback(pattern);
@@ -331,16 +339,29 @@ public:
     void switchTo(const Pattern& pattern) noexcept {
         anchorFrame_ = frame_;
         anchorTime_ = 0;
+        anchorFraction_ = 0;
         bpm_ = static_cast<std::uint64_t>(pattern.bpm);
         sortPlayback(pattern);
         locate(pattern);
     }
 
+    // Called at the end of one full chain entry. Keep the sub-frame
+    // remainder across entries even when their tempos differ (Q32 frames).
+    void advanceChain(const Pattern& previous, const Pattern& next) noexcept {
+        const auto numerator = static_cast<std::uint64_t>(previous.lengthTicks()) * timeScale * rate_ * 60;
+        const auto denominator = bpm_ * sequencePpq * timeScale;
+        const auto fraction = anchorFraction_ + fractionalFrames(numerator, denominator);
+        switchTo(next);
+        anchorFraction_ = fraction & 0xffffffffULL;
+    }
+
     // Straight musical time inside the pattern at the current frame, in hundredths
-    // of a tick: where a pad applied at this block start falls when recording.
-    [[nodiscard]] std::uint64_t position(const Pattern& pattern) const noexcept {
+    // of a tick. Recording can look backward within the current tempo/pattern
+    // segment. A normal loop wraps; starting or re-anchoring clamps the lookback.
+    [[nodiscard]] std::uint64_t position(const Pattern& pattern, std::uint32_t lookbackFrames = 0) const noexcept {
         const auto length = static_cast<std::uint64_t>(pattern.lengthTicks()) * timeScale;
-        return length == 0 ? 0 : timeAt(frame_) % length;
+        const auto frame = frame_ - std::min<std::uint64_t>(lookbackFrames, frame_ - anchorFrame_);
+        return length == 0 ? 0 : timeAt(frame) % length;
     }
 
     // Sixteenth under the playhead, for display; patternSteps * bars when stopped.
@@ -361,10 +382,21 @@ public:
         if (time <= anchorTime_ || rate_ == 0) {
             return anchorFrame_;
         }
-        return anchorFrame_ + (time - anchorTime_) * rate_ * 60 / (bpm_ * sequencePpq * timeScale);
+        const auto numerator = (time - anchorTime_) * rate_ * 60;
+        const auto denominator = bpm_ * sequencePpq * timeScale;
+        const auto carry = anchorFraction_ == 0 ? 0 :
+            (anchorFraction_ + fractionalFrames(numerator, denominator)) >> 32;
+        return anchorFrame_ + numerator / denominator + carry;
     }
 
 private:
+    [[nodiscard]] static std::uint64_t fractionalFrames(std::uint64_t numerator,
+                                                       std::uint64_t denominator) noexcept {
+        // Round upward below one Q32 unit, so an exact whole-frame sum
+        // does not land a frame early after accumulating remainders.
+        return (((numerator % denominator) << 32) + denominator - 1) / denominator;
+    }
+
     [[nodiscard]] std::uint64_t timeAt(std::uint64_t frame) const noexcept {
         if (rate_ == 0) {
             return anchorTime_;
@@ -400,6 +432,7 @@ private:
     std::uint64_t frame_ = 0;
     std::uint64_t anchorFrame_ = 0;
     std::uint64_t anchorTime_ = 0;
+    std::uint64_t anchorFraction_ = 0;
     std::uint64_t loop_ = 0;
     // Playback order: indices sorted by playback time, then pad. Sorting is
     // bounded (n <= maxPatternEvents) and allocation-free; it runs when a

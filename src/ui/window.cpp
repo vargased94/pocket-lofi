@@ -7,6 +7,8 @@
 #include "ui/workspace_navigation.hpp"
 #include "ui/chop_input.hpp"
 #include "ui/seq_input.hpp"
+#include "song_input.hpp"
+#include "latency_probe.hpp"
 #include "ui/workspace_controller.hpp"
 #include "ui/virtual_keyboard.hpp"
 #include "ui/desktop_library.hpp"
@@ -357,7 +359,7 @@ bool drawSeq(SDL_Renderer* renderer, const Palette& palette, const PerformFont& 
         }
     }
     // Playhead: a bar above the playing column when its bar is the visible one.
-    if (seq.playing && seq.playStep / patternSteps == seq.cursor.bar &&
+    if (seq.playing && seq.playingPattern == seq.cursor.pattern && seq.playStep / patternSteps == seq.cursor.bar &&
         !fill(renderer, palette.accent, {seqCellX(seq.playStep % patternSteps), seqTop - 4, seqCell, 2})) {
         return false;
     }
@@ -587,7 +589,6 @@ bool drawWorkspacePreview(SDL_Renderer* renderer, const Palette& palette, Worksp
     constexpr std::array<std::string_view, 6> settings{
         "APPEARANCE", "AUDIO", "CONTROLLER", "STORAGE", "PERFORMANCE", "SYSTEM"
     };
-    constexpr std::array<std::string_view, 5> song{"INTRO", "VERSE", "HOOK", "BREAK", "OUTRO"};
     constexpr std::array<std::string_view, 5> presets{
         "DUSTY SOUL", "CLEAN PRESSING", "BEDROOM TAPE", "BOOM BAP PUNCH", "JAZZ ECHO"
     };
@@ -600,7 +601,6 @@ bool drawWorkspacePreview(SDL_Renderer* renderer, const Palette& palette, Worksp
     };
     switch (page) {
         case WorkspacePage::Settings: rows = settings; break;
-        case WorkspacePage::Song: rows = song; break;
         case WorkspacePage::Presets: rows = presets; break;
         case WorkspacePage::System: rows = system; break;
         case WorkspacePage::Groove: rows = groove; break;
@@ -619,11 +619,41 @@ bool drawWorkspacePreview(SDL_Renderer* renderer, const Palette& palette, Worksp
     return true;
 }
 
+bool drawSong(SDL_Renderer* renderer, const Palette& palette, const PerformFont& font,
+              const SongEditor& song, const std::optional<audio::AudioOutput::ChainPlayback>& playback) {
+    std::array<char, 36> line{};
+    if (playback) {
+        std::snprintf(line.data(), line.size(), "PLAY %02u  PTN%02u  %d BPM",
+                      static_cast<unsigned>(playback->entry + 1), static_cast<unsigned>(playback->slot + 1),
+                      playback->bpm);
+        if (!font.draw(renderer, line.data(), 74, 37, palette.accent, 8)) {
+            return false;
+        }
+    }
+    if (song.chain.count == 0) {
+        return font.draw(renderer, "CHAIN EMPTY", 12, 62, palette.foreground, 9);
+    }
+    constexpr std::size_t visible = 9;
+    const auto first = song.selected < visible ? 0 : song.selected - visible + 1;
+    const auto end = std::min(song.chain.count, first + visible);
+    for (auto i = first; i < end; ++i) {
+        const auto baseline = 60 + static_cast<int>(i - first) * 15;
+        const bool selected = i == song.selected;
+        std::snprintf(line.data(), line.size(), "%s %02u   PTN%02u", selected ? ">" : " ",
+                      static_cast<unsigned>(i + 1), static_cast<unsigned>(song.chain.slots[i] + 1));
+        if (!font.draw(renderer, line.data(), 12, baseline, selected ? palette.accent : palette.foreground, 9)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage page,
                    const PerformPadInput& padInput, const audio::AudioOutput& audioOutput,
                    const Waveform& fallback, const PerformFont& font,
                    const VirtualKeyboard& keyboard, const BrowserState& browser, const ChopEditor& chop,
-                   const SeqView& seq) {
+                   const SeqView& seq, const SongEditor& song,
+                   const std::optional<audio::AudioOutput::ChainPlayback>& chainPlayback) {
     const auto label = [&](std::string_view text, float x, int baseline, std::uint32_t color, int size) {
         return font.draw(renderer, text, x, baseline, color, size);
     };
@@ -649,7 +679,10 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
     }
     // PTN of the edited pattern; "PTN01>02" while a switch waits for the next bar.
     std::array<char, 16> patternLabel{};
-    if (seq.playingPattern != seq.cursor.pattern) {
+    if (chainPlayback) {
+        std::snprintf(patternLabel.data(), patternLabel.size(), "SONG PTN%02u",
+                      static_cast<unsigned>(chainPlayback->slot + 1));
+    } else if (seq.playingPattern != seq.cursor.pattern) {
         std::snprintf(patternLabel.data(), patternLabel.size(), "%sPTN%02u>%02u",
                       seq.cursor.field == SeqField::Pattern ? ">" : "", static_cast<unsigned>(seq.playingPattern + 1),
                       static_cast<unsigned>(seq.cursor.pattern + 1));
@@ -708,6 +741,7 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
         : !kit[selected] ? (page == WorkspacePage::Chop ? emptyWaveform : fallback)
         : page == WorkspacePage::Chop ? kit[selected].asset->waveform : kit[selected].waveform();
     if (perform ? !drawPerform(renderer, palette, padInput, paths, waveform, font)
+                : page == WorkspacePage::Song ? !drawSong(renderer, palette, font, song, chainPlayback)
                 : !drawWorkspacePreview(renderer, palette, page, font, paths, selected, waveform, keyboard,
                                         browser, chop, seq)) {
         return false;
@@ -733,12 +767,46 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
         }
     }
 
+    std::array<char, 68> operationPrompt{};
+    if (seqPage) {
+        const auto source = static_cast<unsigned>(seq.cursor.pattern + 1);
+        const auto target = static_cast<unsigned>(seq.cursor.copyTarget + 1);
+        const auto* confirm = browser.controller ? "A CONFIRM   B CANCEL" : "L CONFIRM   K CANCEL";
+        switch (seq.cursor.dialog) {
+            case SeqDialog::CopyTarget:
+                std::snprintf(operationPrompt.data(), operationPrompt.size(), "COPY PTN%02u TO PTN%02u   %s",
+                              source, target, browser.controller ? "DPAD   A OK   B CANCEL" : "ARROWS   L OK   K CANCEL");
+                break;
+            case SeqDialog::Replace:
+                std::snprintf(operationPrompt.data(), operationPrompt.size(), "REPLACE PTN%02u?   %s", target, confirm);
+                break;
+            case SeqDialog::Clear:
+                std::snprintf(operationPrompt.data(), operationPrompt.size(), "CLEAR PTN%02u?   %s", source, confirm);
+                break;
+            case SeqDialog::None: break;
+        }
+    }
+    if (page == WorkspacePage::Song && song.confirmingDelete) {
+        std::snprintf(operationPrompt.data(), operationPrompt.size(), "DELETE ENTRY %02u?   %s",
+                      static_cast<unsigned>(song.selected + 1),
+                      browser.controller ? "A CONFIRM   B CANCEL" : "L CONFIRM   K CANCEL");
+    }
     const auto hint = perform ? (browser.controller ? "DPAD PAD   SEL + L2 LOAD WAV"
                                                    : "ARROWS PAD / BANK   SHIFT + 2 LOAD WAV")
         : page == WorkspacePage::Keyboard ? "ARROWS MOVE   L KEY   I DEL   J SPACE"
         : isWavBrowser(page) ? (browser.controller ? "DPAD BROWSE   A OPEN / ASSIGN   B BACK"
                                                           : "ARROWS BROWSE   ENTER ASSIGN   K BACK")
         : page == WorkspacePage::Projects ? "ARROWS BROWSE   ENTER OPEN   F1 NAME   F2 SAVE"
+        : page == WorkspacePage::Song
+            ? (browser.controller ? "DPAD EDIT  A ADD  X DEL  B BACK  START PLAY/STOP"
+                                  : "ARROWS EDIT  L ADD  I DEL  K BACK  SPACE PLAY/STOP")
+        : seqPage && seq.cursor.field == SeqField::Pattern
+            ? (browser.controller ? "DPAD PATTERN   X NEXT   Y SONG   B DONE"
+                                  : "ARROWS PATTERN   I NEXT   J SONG   K DONE")
+        : seqPage && seq.cursor.field == SeqField::Copy
+            ? (browser.controller ? "A COPY PATTERN   X NEXT   B DONE" : "L COPY PATTERN   I NEXT   K DONE")
+        : seqPage && seq.cursor.field == SeqField::Clear
+            ? (browser.controller ? "A CLEAR PATTERN   X NEXT   B DONE" : "L CLEAR PATTERN   I NEXT   K DONE")
         : page == WorkspacePage::Seq && seq.cursor.field != SeqField::None
             ? (browser.controller ? "DPAD CHANGE   X NEXT   B DONE" : "ARROWS CHANGE   I NEXT   K DONE")
         : page == WorkspacePage::Seq
@@ -756,7 +824,8 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
         : workspaceParent(page) == page ? "PREVIEW   TAB NEXT   SHIFT TAB BACK   ESC PERFORM"
         : "PREVIEW   TAB NEXT   ESC BACK";
     if (!fill(renderer, palette.surface, {0, 210, width, 14}) ||
-        !label(browser.status.empty() ? std::string_view{hint} :
+        !label(operationPrompt[0] != '\0' ? std::string_view{operationPrompt.data()} :
+                   browser.status.empty() ? std::string_view{hint} :
                    std::string_view{browser.status}.substr(0, 67), 7, 219, palette.foreground, 7)) {
         return false;
     }
@@ -826,7 +895,7 @@ bool verifyFrame(SDL_Renderer* renderer, const Palette& palette, bool perform) {
 
 int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
               bool performDevelopment, const PerformWavPaths& padWavPaths, const PerformWavPaths& padLabels, const char* dataRoot,
-              const char* startupKit) {
+              const char* startupKit, bool latencyProbe) {
     SDL_SetMainReady();
     // The diagnostic should show controller activity even before the window has focus.
     SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1", SDL_HINT_DEFAULT);
@@ -965,23 +1034,33 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     // one (ADR-023, ADR-024). seqCursor.pattern is the edited pattern.
     std::vector<Pattern> patterns = startupPatterns;
     SeqCursor seqCursor;
+    SongEditor song;
     bool patternDirty = patterns.front().count != 0;
+    std::uint64_t patternGeneration = 0;
+    const auto editedPatternIdentity = [&] {
+        return patternGeneration * maxPatterns + seqCursor.pattern;
+    };
     std::size_t playingPattern = 0;
     bool switchQueued = false;   // the next submit is a switch at the next bar
     bool awaitingSwitch = false; // submitted; audio switches on the bar line
     std::size_t awaitedPattern = 0;
     // Play waits until the latest edit is published, so it never starts on a stale tempo.
     bool playRequested = false;
+    bool startingTransport = false; // protects the active slot until audio acknowledges Play
+    std::optional<std::size_t> drawnChainEntry;
     std::uint32_t drawnStep = patternSteps;
     const audio::PerformAsset* chopAsset = nullptr;
     browser.files.folder = sampleRoot;
     browser.controller = inputs.mapped();
     browser.kits.folder = kitFolder;
     const auto drawFrame = [&] {
+        const auto playback = audioOutput.chainPlayback();
         return performDevelopment ? drawWorkspace(renderer.get(), palette, page, padInput, audioOutput, fallback, *performFont, keyboard, browser, chop,
                                                   SeqView{patterns[seqCursor.pattern], seqCursor, padInput.bank(), audioOutput.playStep(),
-                                                          audioOutput.playing(), audioOutput.recording(), playingPattern,
-                                                          patterns[playingPattern].bpm}) :
+                                                          audioOutput.playing(), audioOutput.recording() && !audioOutput.chainBusy(),
+                                                          playback ? playback->slot : playingPattern,
+                                                          playback ? playback->bpm : patterns[playingPattern].bpm},
+                                                  song, playback) :
                                     drawDiagnostics(renderer.get(), palette, inputs, audioOutput);
     };
     if (!renderer || SDL_RenderSetLogicalSize(renderer.get(), width, height) != 0 ||
@@ -1056,6 +1135,8 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     const auto navigate = [&](WorkspacePage destination) {
         if (page != destination) {
             padInput.cancelHeld();
+            seqCursor.dialog = SeqDialog::None;
+            song.confirmingDelete = false;
             page = destination;
             if (page == WorkspacePage::Chop) {
                 beginChop();
@@ -1179,10 +1260,13 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                     browser.status = "AUDIO BUSY / KIT UNCHANGED";
                 } else if (result->action == LibraryAction::Open) {
                     patterns = result->patterns;
+                    ++patternGeneration;
+                    song = {};
                     seqCursor.pattern = 0;
                     seqCursor.bar = 0;
                     playingPattern = 0;
                     switchQueued = awaitingSwitch = false;
+                    startingTransport = false;
                     patternDirty = true;
                 }
             }
@@ -1291,17 +1375,26 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         });
     };
 
+    auto probe = latencyProbe ? std::make_unique<LatencyProbe>(audioOutput) : nullptr;
     SDL_Event event{};
     while (true) {
         // A held Start needs a wake-up to fire the panic before it is released; a
         // pending pattern needs retries, and playback redraws the playhead.
         const bool waitingForWork = library.busy() || browser.pendingAudio || startHold.down() || patternDirty ||
-                                    playRequested || awaitingSwitch || audioOutput.playing();
-        const int received = waitingForWork ? SDL_WaitEventTimeout(&event, 16) : SDL_WaitEvent(&event);
-        if (received != 1 && !waitingForWork) {
+                                    playRequested || awaitingSwitch || audioOutput.playing() || audioOutput.chainBusy();
+        const bool probeWaiting = probe && probe->waiting();
+        const int received = probeWaiting ? SDL_WaitEventTimeout(&event, 1)
+                           : waitingForWork ? SDL_WaitEventTimeout(&event, 16) : SDL_WaitEvent(&event);
+        const auto inputCounter = probe && received == 1 && page == WorkspacePage::Perform
+            ? SDL_GetPerformanceCounter() : 0;
+        if (probe) {
+            probe->collect();
+        }
+        if (received != 1 && !waitingForWork && !probeWaiting) {
             break;
         }
         bool redraw = completeFileWork();
+        bool patternOperation = false;
         if (received == 1 && (event.type == SDL_QUIT ||
             (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE))) {
             savePosition(window.get(), placementFile);
@@ -1322,6 +1415,8 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             if (inputs.handle(event)) {
                 if (event.type == SDL_JOYDEVICEREMOVED) {
                     padInput.cancelHeld();
+                    seqCursor.dialog = SeqDialog::None;
+                    song.confirmingDelete = false;
                     redraw = true;
                 } else {
                     const bool select = inputs.active(input::Action::Select);
@@ -1368,8 +1463,12 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             if (space && !startKey) {
                 // Select+Start arms or disarms overdub recording.
                 if (event.type == SDL_KEYDOWN && event.key.repeat == 0 && audioOutput.available()) {
-                    audioOutput.setRecording(!audioOutput.recording());
-                    browser.status = audioOutput.recording() ? "REC ARMED / START TO PLAY" : "REC OFF";
+                    if (audioOutput.chainBusy()) {
+                        browser.status = "REC SUSPENDED IN SONG";
+                    } else {
+                        audioOutput.setRecording(!audioOutput.recording());
+                        browser.status = audioOutput.recording() ? "REC ARMED / START TO PLAY" : "REC OFF";
+                    }
                     redraw = true;
                 }
             } else if (startKey) {
@@ -1379,9 +1478,18 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                         audioOutput.panic();
                         browser.status = "PANIC / ALL VOICES STOPPED";
                     } else if (startHold.release() && audioOutput.available()) {
-                        if (audioOutput.playing()) {
+                        if (audioOutput.chainBusy() || audioOutput.playing()) {
                             audioOutput.stopTransport();
                             browser.status = "STOP";
+                        } else if (page == WorkspacePage::Song) {
+                            if (song.chain.count == 0) {
+                                browser.status = "ADD A PATTERN FIRST";
+                            } else if (!startingTransport && !playRequested &&
+                                       audioOutput.playChain(song.chain, patterns)) {
+                                browser.status.clear();
+                            } else {
+                                browser.status = "AUDIO BUSY / TRY AGAIN";
+                            }
                         } else {
                             // Stopped: the edited pattern is the one that plays.
                             if (playingPattern != seqCursor.pattern && !awaitingSwitch) {
@@ -1389,7 +1497,8 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                                 switchQueued = false;
                                 patternDirty = true;
                             }
-                            if (patternDirty && audioOutput.submitPattern(patterns[seqCursor.pattern])) {
+                            if (patternDirty && audioOutput.submitPattern(
+                                    patterns[seqCursor.pattern], false, editedPatternIdentity())) {
                                 patternDirty = false;
                             }
                             playRequested = true;
@@ -1404,6 +1513,8 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             } else if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                 startHold.cancel();
                 padInput.cancelHeld();
+                seqCursor.dialog = SeqDialog::None;
+                song.confirmingDelete = false;
                 redraw = true;
             } else if (confirmName || cancelName) {
                 if (confirmName) {
@@ -1427,8 +1538,24 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 redraw = handleBrowser(event) || redraw;
             } else if (page == WorkspacePage::Chop) {
                 redraw = handleChop(event) || redraw;
+            } else if (page == WorkspacePage::Song) {
+                const auto outcome = handleSongEvent(song, event);
+                if (outcome != SongInput::None) {
+                    browser.status = outcome == SongInput::Full ? "CHAIN FULL / 16 ENTRIES" : "";
+                    if (outcome == SongInput::Back) navigate(WorkspacePage::Seq);
+                    redraw = true;
+                }
+            } else if (page == WorkspacePage::Seq && seqCursor.field == SeqField::Pattern && key &&
+                       event.key.keysym.scancode == SDL_SCANCODE_J) {
+                browser.status.clear();
+                navigate(WorkspacePage::Song);
+                redraw = true;
             } else if (page == WorkspacePage::Seq) {
-                const auto outcome = handleSeqEvent(seqCursor, patterns[seqCursor.pattern], padInput.bank(), event);
+                patternOperation = seqCursor.dialog != SeqDialog::None ||
+                    ((seqCursor.field == SeqField::Copy || seqCursor.field == SeqField::Clear) &&
+                     event.type == SDL_KEYDOWN && event.key.keysym.scancode == SDL_SCANCODE_L);
+                const auto outcome = patternOperation ? SeqOutcome{} :
+                    handleSeqEvent(seqCursor, patterns[seqCursor.pattern], padInput.bank(), event);
                 if (outcome.command != SeqCommand::None) {
                     browser.status = outcome.status;
                     redraw = true;
@@ -1436,7 +1563,9 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 if (outcome.command == SeqCommand::PatternSelected) {
                     // Playing: switch on the next bar of the current pattern. Stopped: at once.
                     seqCursor.bar = std::min(seqCursor.bar, patterns[seqCursor.pattern].bars - 1);
-                    if (audioOutput.playing()) {
+                    if (audioOutput.chainBusy()) {
+                        switchQueued = false;
+                    } else if (audioOutput.playing()) {
                         switchQueued = seqCursor.pattern != playingPattern;
                     } else {
                         playingPattern = seqCursor.pattern;
@@ -1454,7 +1583,10 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 std::optional<std::size_t> trigger;
                 redraw = padInput.handle(event, trigger, controllerEvent) || redraw;
                 if (trigger) {
-                    heldTriggers[*trigger] = audioOutput.triggerPad(*trigger);
+                    heldTriggers[*trigger] = audioOutput.triggerPad(*trigger, inputCounter);
+                    if (probe && inputCounter != 0) {
+                        probe->trigger(heldTriggers[*trigger], controllerEvent);
+                    }
                     if (heldTriggers[*trigger] == 0 && audioOutput.available()) {
                         browser.status = "AUDIO QUEUE FULL / PAD SKIPPED";
                     }
@@ -1465,17 +1597,37 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         }
         if (performDevelopment) {
             flushReleases();
+            const bool running = audioOutput.playing();
+            if (running) {
+                startingTransport = false;
+            }
             // Recorded hits come back from audio; quantize them into main's pattern.
             audio::AudioOutput::RecordedHit hit;
             while (audioOutput.popRecorded(hit)) {
-                // Hits belong to the pattern that is sounding.
-                auto& target = patterns[playingPattern];
+                // The callback identifies the snapshot that actually received
+                // the hit, even if main has yet to acknowledge a bar switch.
+                if (hit.patternIdentity / maxPatterns != patternGeneration) {
+                    continue;
+                }
+                const auto slot = static_cast<std::size_t>(hit.patternIdentity % maxPatterns);
+                auto& target = patterns[slot];
                 const auto placed = quantizeHit(hit.time, seqCursor.quantize, target.lengthTicks(), target.swing);
                 if (target.insert({placed.tick, hit.pad, defaultVelocity, placed.micro})) {
-                    patternDirty = patternDirty || playingPattern == seqCursor.pattern;
+                    patternDirty = patternDirty || slot == seqCursor.pattern;
                     redraw = redraw || page == WorkspacePage::Seq;
                 } else if (target.count == maxPatternEvents) {
                     browser.status = "PATTERN FULL / HIT NOT RECORDED";
+                }
+            }
+            if (patternOperation) {
+                const auto active = !audioOutput.chainBusy() && (running || startingTransport || playRequested)
+                    ? playingPattern : maxPatterns;
+                const auto pending = awaitingSwitch ? awaitedPattern : switchQueued ? seqCursor.pattern : maxPatterns;
+                const auto outcome = handlePatternOperation(seqCursor, patterns, event, active, pending);
+                if (outcome.command != SeqCommand::None) {
+                    browser.status = outcome.status;
+                    patternDirty = patternDirty || outcome.command == SeqCommand::PatternChanged;
+                    redraw = true;
                 }
             }
             // Without an audio device main's copy is all there is to save.
@@ -1492,8 +1644,10 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 }
                 redraw = redraw || page == WorkspacePage::Seq;
             }
-            if (patternDirty && !awaitingSwitch && (playingPattern == seqCursor.pattern || switchQueued) &&
-                (!audioOutput.available() || audioOutput.submitPattern(patterns[seqCursor.pattern], switchQueued))) {
+            if (patternDirty && !audioOutput.chainBusy() && !awaitingSwitch &&
+                (playingPattern == seqCursor.pattern || switchQueued) &&
+                (!audioOutput.available() ||
+                 audioOutput.submitPattern(patterns[seqCursor.pattern], switchQueued, editedPatternIdentity()))) {
                 patternDirty = false;
                 awaitingSwitch = switchQueued && audioOutput.available();
                 awaitedPattern = seqCursor.pattern;
@@ -1506,7 +1660,14 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             }
             if (playRequested && !patternDirty) {
                 audioOutput.play();
+                startingTransport = audioOutput.available();
                 playRequested = false;
+            }
+            const auto chainPlayback = audioOutput.chainPlayback();
+            const auto entry = chainPlayback ? std::optional{chainPlayback->entry} : std::nullopt;
+            if (entry != drawnChainEntry) {
+                drawnChainEntry = entry;
+                redraw = redraw || page == WorkspacePage::Song || page == WorkspacePage::Seq;
             }
             // The playhead is redrawn only when its step changes.
             const auto step = audioOutput.playing() ? audioOutput.playStep() : patternSteps;

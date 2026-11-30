@@ -23,6 +23,7 @@ int main(int argc, char* argv[]) {
         const char* saveKit = nullptr;
         const char* dataRoot = nullptr;
         bool smokeTest = false;
+        bool latencyProbe = false;
         bool valid = true;
         int arg = 2;
         while (arg < argc) {
@@ -30,6 +31,11 @@ int main(int argc, char* argv[]) {
             if (option == "--smoke-test" && arg == argc) {
                 smokeTest = true;
                 break;
+            }
+
+            if (option == "--latency-probe" && !latencyProbe) {
+                latencyProbe = true;
+                continue;
             }
 
             if (option == "--theme" && arg < argc && !hasTheme) {
@@ -70,7 +76,8 @@ int main(int argc, char* argv[]) {
             }
             paths[index] = argv[arg++];
         }
-        if (valid && !(saveKit != nullptr && (smokeTest || hasTheme || dataRoot != nullptr))) {
+        if (valid && !(latencyProbe && (smokeTest || saveKit != nullptr)) &&
+            !(saveKit != nullptr && (smokeTest || hasTheme || dataRoot != nullptr))) {
             std::string error;
             if (dataRoot != nullptr) {
                 const auto folders = pocket_lofi::ui::prepareDataFolders(dataRoot, error);
@@ -125,7 +132,7 @@ int main(int argc, char* argv[]) {
                 std::printf("Saved Perform kit: %s\n", saveKit);
                 return 0;
             }
-            return pocket_lofi::ui::runWindow(theme, smokeTest, false, true, paths, {}, dataRoot, loadKit);
+            return pocket_lofi::ui::runWindow(theme, smokeTest, false, true, paths, {}, dataRoot, loadKit, latencyProbe);
         }
     }
     if (argc == 2 && std::string_view{argv[1]} == "--smoke-test") {
@@ -140,6 +147,6 @@ int main(int argc, char* argv[]) {
         return pocket_lofi::ui::runWindow("amber", argc == 3, true);
     }
 
-    std::fputs("Usage: pocket-lofi [--version | --theme ID | --smoke-test | --anbernic-dev | --perform-dev [--wav FILE] [--pad ID FILE]... [--theme ID] [--kit DIR] [--save-kit DIR] [--data-root DIR]]\n", stderr);
+    std::fputs("Usage: pocket-lofi [--version | --theme ID | --smoke-test | --anbernic-dev | --perform-dev [--wav FILE] [--pad ID FILE]... [--theme ID] [--kit DIR] [--save-kit DIR] [--data-root DIR] [--latency-probe]]\n", stderr);
     return 2;
 }

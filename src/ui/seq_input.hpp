@@ -5,6 +5,7 @@
 #include <SDL.h>
 
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 namespace pocket_lofi::ui {
@@ -19,7 +20,8 @@ inline constexpr std::size_t seqVisibleRows = 8;
     return seqLeft + static_cast<int>(step) * 33 / 2;
 }
 
-enum class SeqField : std::uint8_t { None, Bpm, Swing, Quantize, Bars, Nudge, Pattern };
+enum class SeqField : std::uint8_t { None, Bpm, Swing, Quantize, Bars, Nudge, Pattern, Copy, Clear };
+enum class SeqDialog : std::uint8_t { None, CopyTarget, Replace, Clear };
 enum class SeqCommand : std::uint8_t { None, Redraw, PatternChanged, Preview, PatternSelected };
 
 struct SeqOutcome {
@@ -37,6 +39,8 @@ struct SeqCursor {
     std::size_t pattern = 0; // PTN01..PTN16 being edited (ADR-024)
     std::size_t firstRow = 0;
     SeqField field = SeqField::None;
+    SeqDialog dialog = SeqDialog::None;
+    std::size_t copyTarget = 0;
     int quantize = maxQuantize; // recording setting for this session, percent
 
     [[nodiscard]] std::uint32_t absoluteStep() const noexcept { return bar * patternSteps + step; }
@@ -55,7 +59,7 @@ struct SeqCursor {
 //   D-pad          move the cursor, or change BPM/swing while editing
 //   A (L)          insert a step          B (K)  delete a step, or leave editing
 //   X (I)          edit BPM, swing, quantize, bars, the cursor cell's nudge and
-//                  the pattern number, then back to the grid
+//                  the pattern number, copy and clear, then back to the grid
 //   Y (J)          preview the row's pad
 //   L1/R1 (1/3)    previous / next bar       L2/R2 (2/4)  velocity -5 / +5
 [[nodiscard]] inline SeqOutcome handleSeqEvent(SeqCursor& cursor, Pattern& pattern, std::size_t bank,
@@ -113,7 +117,7 @@ struct SeqCursor {
             cursor.quantize = next;
             return {SeqCommand::Redraw, pad, {}};
         }
-        if (delta != 0) {
+        if (delta != 0 && (cursor.field == SeqField::Bpm || cursor.field == SeqField::Swing)) {
             int& value = cursor.field == SeqField::Bpm ? pattern.bpm : pattern.swing;
             const int low = cursor.field == SeqField::Bpm ? minBpm : minSwing;
             const int high = cursor.field == SeqField::Bpm ? maxBpm : maxSwing;
@@ -129,6 +133,8 @@ struct SeqCursor {
                          : cursor.field == SeqField::Quantize ? SeqField::Bars
                          : cursor.field == SeqField::Bars     ? SeqField::Nudge
                          : cursor.field == SeqField::Nudge    ? SeqField::Pattern
+                         : cursor.field == SeqField::Pattern  ? SeqField::Copy
+                         : cursor.field == SeqField::Copy     ? SeqField::Clear
                                                               : SeqField::None;
             return {SeqCommand::Redraw, pad, {}};
         }
@@ -188,4 +194,66 @@ struct SeqCursor {
         default: return {};
     }
 }
+
+[[nodiscard]] inline SeqOutcome handlePatternOperation(SeqCursor& cursor, std::span<Pattern> patterns,
+                                                       const SDL_Event& event, std::size_t active,
+                                                       std::size_t pending) noexcept {
+    if (event.type != SDL_KEYDOWN || (event.key.keysym.mod & KMOD_SHIFT) != 0) {
+        return {};
+    }
+    const auto code = event.key.keysym.scancode;
+    const SeqOutcome redraw{SeqCommand::Redraw, 0, {}};
+    if (cursor.dialog == SeqDialog::CopyTarget) {
+        const int delta = code == SDL_SCANCODE_RIGHT || code == SDL_SCANCODE_UP ? 1
+                        : code == SDL_SCANCODE_LEFT || code == SDL_SCANCODE_DOWN ? -1 : 0;
+        if (delta != 0) {
+            cursor.copyTarget = static_cast<std::size_t>((static_cast<int>(cursor.copyTarget + maxPatterns) + delta) %
+                                                         static_cast<int>(maxPatterns));
+            return redraw;
+        }
+    }
+    if (event.key.repeat != 0) {
+        return {};
+    }
+    if (code == SDL_SCANCODE_K && cursor.dialog != SeqDialog::None) {
+        cursor.dialog = SeqDialog::None;
+        return redraw;
+    }
+    if (code != SDL_SCANCODE_L) {
+        return {};
+    }
+
+    const bool copying = cursor.field == SeqField::Copy;
+    if (copying && cursor.dialog == SeqDialog::None) {
+        cursor.copyTarget = (cursor.pattern + 1) % maxPatterns;
+        cursor.dialog = SeqDialog::CopyTarget;
+        return redraw;
+    }
+    const auto target = copying ? cursor.copyTarget : cursor.pattern;
+    if (copying && target == cursor.pattern) {
+        cursor.dialog = SeqDialog::None;
+        return {SeqCommand::Redraw, 0, "CHOOSE A DIFFERENT PATTERN"};
+    }
+    if (target == active || target == pending) {
+        cursor.dialog = SeqDialog::None;
+        return {SeqCommand::Redraw, 0, "STOP TRANSPORT FIRST"};
+    }
+    if (!copying && cursor.dialog == SeqDialog::None) {
+        cursor.dialog = SeqDialog::Clear;
+        return redraw;
+    }
+    if (cursor.dialog == SeqDialog::CopyTarget && patterns[target].count != 0) {
+        cursor.dialog = SeqDialog::Replace;
+        return redraw;
+    }
+
+    cursor.dialog = SeqDialog::None;
+    if (copying) {
+        patterns[target] = patterns[cursor.pattern];
+        return {SeqCommand::Redraw, 0, "PATTERN COPIED"};
+    }
+    patterns[target].count = 0;
+    return {SeqCommand::PatternChanged, 0, "PATTERN CLEARED"};
+}
+
 }

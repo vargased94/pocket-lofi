@@ -80,3 +80,9 @@
 - DESK-30 añade microtiming de ±119 ticks con NUDGE, y grabación que lo conserva según Q y cuantiza hacia el paso con swing (ADR-024, `pocket-lofi-pattern 2`).
 - DESK-31 añade 16 patrones con cambio en el compás siguiente y archivos `pattern-02`…`pattern-16`. Corrige el cambio que se saltaba los compases alineados al bloque y la cabecera, que mostraba el tempo del patrón editado.
 - Chop muestra la onda vacía en un pad sin WAV. Con el paso de un frame o en regiones menores de 1 ms, las posiciones se indican en frames.
+
+- DESK-32 añade COPY y CLEAR en SEQ con confirmaciones y protección de ranuras activas o en cola. Pruebas añadidas, pendientes de ejecutar.
+- DESK-33 añade una cadena temporal en SONG con hasta 16 entradas y transiciones al frame. Pruebas de C++ añadidas, pendientes de ejecutar.
+- DESK-34 incorpora un analizador de latencia de contacto a salida a partir de WAV estéreo. Cuatro pruebas sintéticas pasaron. Las mediciones físicas siguen pendientes.
+- DESK-34 añade `--latency-probe` para registrar el frame de aplicación y la cota del trayecto desde main hasta el acuse de audio. Build y medición pendientes.
+- DESK-35 añade el cálculo de compensación antes de cuantizar REC y conserva la identidad del patrón en cada golpe grabado. El ajuste de sesión queda pendiente de calibración.

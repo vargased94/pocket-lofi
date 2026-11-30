@@ -22,9 +22,9 @@ namespace pocket_lofi::ui {
         if (action == Action::North) code = SDL_SCANCODE_F1;
         if (action == Action::West) code = SDL_SCANCODE_F2;
     }
-    // Chop and Seq keep B for stop/cancel/delete; Select chords leave the page.
+    // Chop, Seq and Song keep B for local stop/cancel/delete.
     if (!select && page != WorkspacePage::Perform && page != WorkspacePage::Keyboard &&
-        page != WorkspacePage::Chop && page != WorkspacePage::Seq && !isWavBrowser(page) &&
+        page != WorkspacePage::Chop && page != WorkspacePage::Seq && page != WorkspacePage::Song && !isWavBrowser(page) &&
         action == Action::South) {
         code = SDL_SCANCODE_ESCAPE;
     }

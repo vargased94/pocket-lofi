@@ -223,3 +223,25 @@ Prueba manual agrupada en la Mac (Dusty Jazz, `userdata/desktop-test`):
 - La ventana guarda 16 patrones (`patterns`, `playingPattern`, `switchQueued`, `awaitingSwitch`). `loadKitPatterns` y `savePerformAssets` leen y escriben `pattern` y `pattern-NN`.
 - `SeqField::Nudge`/`Pattern` en X EDIT. La cabecera muestra el tempo del patrón que suena y `PTNaa>bb` mientras espera el cambio.
 - Prueba manual: en SEQ pon golpes en PTN01, sube el swing y mueve uno con NUDGE. Con X hasta PTN pasa a PTN02, pon otros golpes y cambia el BPM. Vuelve a PTN01, dale play y elige PTN02 a mitad de compás: debe entrar al empezar el siguiente. Graba con Q 50 %, guarda y reabre. El harness (`harness_ptn.py` y `ptn/analyze.py` en el scratchpad de la sesión) es descartable.
+
+### DESK-32 · Copiar y vaciar patrones
+
+En SEQ, pulsa I/X hasta COPY. Con L/A abre el destino, elige otra ranura y confirma. Prueba cancelar con K/B sobre un destino ocupado y confirma que sus golpes se conservan. Repite, acepta el reemplazo y comprueba tempo, swing, compases, velocity y NUDGE. En CLEAR, prueba cancelar y luego confirmar. Comprueba que la ranura conserva BPM, swing y compases hasta reabrir. Con el transporte en marcha, CLEAR sobre la ranura activa y COPY hacia una ranura activa o en cola deben mostrar STOP TRANSPORT FIRST. Guarda un kit nuevo, reábrelo y verifica la copia y la ranura vacía.
+
+Verificación de esta sesión: `git diff --check`. Build y CTest de los tres presets, escucha y consola pendientes. Siguiente hito propuesto: ADR-026.
+
+### DESK-33 · Cadena temporal en SONG
+
+Prepara dos patrones con golpes y distinto tempo. En SEQ abre SONG con F1 o con J/Y desde PTN. Añade una cadena PTN01, PTN02, PTN01 y pulsa Start. Comprueba que cada entrada dura todos sus compases, que el orden se repite y que puedes detener la cadena desde Perform. Añade una ranura vacía, cancela un borrado, confirma otro y comprueba que una edición durante play se oye en el siguiente arranque. Al abrir otro kit, SONG debe quedar vacío.
+
+`git diff --check` pasó y Python verificó 110 fronteras de compás a 110 BPM. Build y CTest pendientes. El protocolo de medición de latencia del siguiente hito está en SEQUENCER.
+
+### DESK-34 · Analizador de latencia
+
+Preparar un WAV PCM16 estéreo según SEQUENCER y ejecutar `python3 tools/measure_latency.py captura.wav`. Conservar la configuración, los umbrales y el informe por dispositivo. Pruebas sintéticas y negativas 4/4 con `python3 -B -m unittest discover -s tools -p test_measure_latency.py`. Falta la captura física en reloj común y separar el retraso del software.
+
+La sonda de software se habilita con `--perform-dev --latency-probe`. Al cerrar imprime backend, bloque, frames, cota de espera y descartes. El comando y el método de interpretación están en SEQUENCER. El build, CTest y mediciones de la sonda están pendientes. El siguiente cambio se propuso en ADR-027.
+
+### DESK-35 · Compensación de posición de REC
+
+El callback entrega la posición corregida antes de Q y la identidad del snapshot que recibió cada disparo. La compensación de la aplicación sigue en cero hasta calibrar. Pendientes build, CTest y mediciones con referencia musical a Q 0 %. Siguiente propuesta: guardar y reabrir la cadena de SONG en ADR-028.

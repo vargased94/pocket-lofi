@@ -25,3 +25,7 @@ Filosofías híbridas aprobadas por usuario; detalles técnicos candidatos, no t
 - [ADR-022: Gate, choke y pánico](ADR-022.md) · aprobada
 - [ADR-023: Patrón de pasos en el kit](ADR-023.md) · aprobada
 - [ADR-024: Microtiming y 16 patrones](ADR-024.md) · aprobada
+- [ADR-025: Copiar y vaciar patrones](ADR-025.md) · aprobada
+- [ADR-026: Cadenas de patrones](ADR-026.md) · aprobada
+- [ADR-027: Compensación de latencia al grabar](ADR-027.md) · aprobada
+- [ADR-028: Guardar la cadena de SONG con el kit](ADR-028.md) · propuesta

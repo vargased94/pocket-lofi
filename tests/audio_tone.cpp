@@ -870,7 +870,7 @@ bool sequencedRender() {
     bars.bars = pocket_lofi::maxBars + 1;
     if (output.submitPattern(pattern) || !output.open(paths, AudioOutput::Mode::Perform) ||
         output.submitPattern(invalid) || output.submitPattern(slow) || output.submitPattern(bars) ||
-        !output.submitPattern(pattern)) {
+        !output.submitPattern(pattern, false, 5)) {
         return false;
     }
     // Hits while stopped or disarmed are not recorded.
@@ -898,6 +898,7 @@ bool sequencedRender() {
     const auto length = static_cast<std::uint64_t>(pocket_lofi::barTicks) * pocket_lofi::timeScale;
     const bool recorded = hits.size() == 3 && hits[0].pad == 3 && hits[1].pad == 17 && hits[2].pad == 3 &&
                           hits[0].time < length && hits[1].time < length && hits[0].time < hits[2].time &&
+                          hits[0].patternIdentity == 5 && hits[1].patternIdentity == 5 && hits[2].patternIdentity == 5 &&
                           output.droppedRecords() == 0;
     output.setRecording(false);
     static_cast<void>(output.triggerPad(5));
@@ -920,7 +921,7 @@ bool sequencedRender() {
     }
     Pattern other = fast;
     static_cast<void>(other.setStep(5, 3, true));
-    const bool queued = output.submitPattern(other, true) && output.patternPending();
+    const bool queued = output.submitPattern(other, true, 9) && output.patternPending();
     SDL_Delay(5);
     const bool stillQueued = output.patternPending() && !output.submitPattern(fast);
     for (int i = 0; output.patternPending() && i < 2000; ++i) {
@@ -932,13 +933,135 @@ bool sequencedRender() {
         output.close();
         return false;
     }
+    output.setRecording(true);
+    if (output.setRecordingCompensation(~std::uint32_t{0}) || !output.setRecordingCompensation(10)) {
+        return false;
+    }
+    const auto probeTrigger = output.triggerPad(0, 1);
+    bool compensatedReceipt = false;
+    AudioOutput::TriggerReceipt receipt{};
+    for (int i = 0; i < 200 && !compensatedReceipt; ++i) {
+        compensatedReceipt = output.popTriggerReceipt(receipt);
+        if (!compensatedReceipt) SDL_Delay(1);
+    }
+    bool compensatedRecord = false;
+    for (int i = 0; i < 200 && !compensatedRecord; ++i) {
+        compensatedRecord = output.popRecorded(hit);
+        if (!compensatedRecord) SDL_Delay(1);
+    }
+    if (!compensatedReceipt || !compensatedRecord || receipt.trigger != probeTrigger ||
+        hit.patternIdentity != 9 || hit.pad != 0 || hit.time >= length || !output.setRecordingCompensation(0)) {
+        return false;
+    }
     output.stopTransport();
     for (int i = 0; output.playing() && i < 200; ++i) {
         SDL_Delay(1);
     }
     const bool stopped = !output.playing() && output.playStep() == pocket_lofi::patternSteps;
+    using pocket_lofi::PatternChain;
+    std::vector<Pattern> chainPatterns(pocket_lofi::maxPatterns);
+    chainPatterns[0] = fast;
+    PatternChain chain{};
+    if (!stopped || output.playChain(chain, chainPatterns)) {
+        return false;
+    }
+    chain = PatternChain{{static_cast<std::uint8_t>(pocket_lofi::maxPatterns)}, 1};
+    if (output.playChain(chain, chainPatterns)) {
+        return false;
+    }
+    chain = PatternChain{{0}, 1};
+    output.setRecording(true);
+    if (!output.playChain(chain, chainPatterns) || output.submitPattern(fast)) {
+        return false;
+    }
+    chainPatterns[0].bpm = 75;
+    for (int i = 0; !output.chainPlayback() && i < 200; ++i) {
+        SDL_Delay(1);
+    }
+    const auto chainState = output.chainPlayback();
+    static_cast<void>(output.triggerPad(0));
+    SDL_Delay(30);
+    const bool recordingSuspended = !output.popRecorded(hit);
+    output.stopTransport();
+    for (int i = 0; output.chainBusy() && i < 200; ++i) {
+        SDL_Delay(1);
+    }
+    const bool retired = !output.chainBusy() && !output.playing() && output.submitPattern(fast);
     output.close();
-    return started && stopped && !output.playing();
+    return started && stopped && chainState && chainState->entry == 0 && chainState->bpm == 300 &&
+           recordingSuspended && retired && !output.playing();
+}
+
+bool chainRender() {
+    using namespace pocket_lofi;
+    using namespace audio;
+    WavClip pulse;
+    if (!pulse.loadPcm16(monoWav48k({0.5F}), 48000)) {
+        return false;
+    }
+    PadVoices::Views views{};
+    views[0] = {&pulse, 0, 1};
+    std::vector<Pattern> patterns(maxPatterns);
+    patterns[0].bpm = 300;
+    patterns[1].bpm = 110;
+    patterns[1].bars = 2;
+    patterns[2].bpm = 300;
+    if (!patterns[0].setStep(0, 0, true) || !patterns[1].setStep(0, 0, true) ||
+        !patterns[1].setStep(0, patternSteps, true)) {
+        return false;
+    }
+    // Slot 2 is silent, and slot 0 occurs twice in every loop.
+    PatternChain chain{{0, 1, 2, 0}, 4};
+    constexpr std::size_t bar300 = 38400;
+    constexpr std::size_t bar110 = 48000 * 60 * 4 / 110;
+    constexpr std::size_t wrap = 3 * bar300 + 48000 * 60 * 8 / 110;
+    constexpr std::size_t frames = wrap + 1;
+    constexpr std::array<std::size_t, 5> attacks{0, bar300, bar300 + bar110, wrap - bar300, wrap};
+    std::vector<float> mix(frames * 2, 1.0F);
+    SequencerClock clock;
+    clock.configure(48000);
+    clock.start(patterns[0]);
+    PadVoices voices;
+    std::size_t entry = 0;
+    bool aligned = false;
+    heapOperations.store(0, std::memory_order_relaxed);
+    watchHeap.store(true, std::memory_order_relaxed);
+    for (std::size_t first = 0; first < frames; first += 128) {
+        const auto block = std::min<std::size_t>(128, frames - first);
+        renderChain(voices, clock, chain, patterns, entry, mix.data() + first * 2, block, views, pulse);
+        if (first + block == bar300) {
+            aligned = entry == 1;
+        }
+    }
+    clock.stop();
+    std::array<float, 2> stopped{1.0F, 1.0F};
+    renderChain(voices, clock, chain, patterns, entry, stopped.data(), 1, views, pulse);
+    watchHeap.store(false, std::memory_order_relaxed);
+    if (!aligned || entry != 0 || stopped[0] != 0.0F || stopped[1] != 0.0F ||
+        heapOperations.load(std::memory_order_relaxed) != 0) {
+        return false;
+    }
+    for (std::size_t frame = 0; frame < frames; ++frame) {
+        const auto expected = std::find(attacks.begin(), attacks.end(), frame) != attacks.end() ? 0.25F : 0.0F;
+        if (mix[frame * 2] != expected || mix[frame * 2 + 1] != expected) {
+            std::fprintf(stderr, "Chain waveform mismatch at frame %zu\n", frame);
+            return false;
+        }
+    }
+
+    // Repeating a fractional-length bar must retain its remainder at wraps.
+    patterns[1].bars = 1;
+    clock.start(patterns[1]);
+    for (std::uint64_t bar = 1; bar <= 110; ++bar) {
+        const auto boundary = clock.frameOf(static_cast<std::uint64_t>(barTicks) * timeScale);
+        if (boundary != bar * 48000 * 60 * 4 / 110) {
+            return false;
+        }
+        clock.advance(static_cast<std::uint32_t>(boundary - clock.frame()), patterns[1],
+                      [](std::uint32_t, const SequenceEvent&) {});
+        clock.advanceChain(patterns[1], patterns[1]);
+    }
+    return true;
 }
 
 bool commandQueueLimits() {
@@ -967,11 +1090,11 @@ bool commandQueueLimits() {
     std::uint32_t last = 0;
     bool increasing = true;
     for (int i = 0; i < 192; ++i) {
-        const auto id = output.triggerPad(static_cast<std::size_t>(i % 64));
+        const auto id = output.triggerPad(static_cast<std::size_t>(i % 64), static_cast<std::uint64_t>(1000 + i));
         increasing = increasing && id == last + 1;
         last = id;
     }
-    const bool rejected = output.triggerPad(0) == 0 && output.rejectedTriggers() == 1 &&
+    const bool rejected = output.triggerPad(0, 9999) == 0 && output.rejectedTriggers() == 1 &&
                           output.triggerPad(pocket_lofi::performPadCount) == 0;
     for (int i = 0; i < 64; ++i) {
         output.releasePad(static_cast<std::size_t>(i), last);
@@ -981,12 +1104,27 @@ bool commandQueueLimits() {
     output.releasePad(4, last);
     output.releasePad(0, 0); // identifier 0 means no trigger and is ignored
     const bool fellBack = output.fallbackReleases() == 2;
+    AudioOutput::TriggerReceipt receipt{};
+    const bool emptyWhilePaused = !output.popTriggerReceipt(receipt);
     SDL_PauseAudioDevice(output.device(), 0);
     output.panic();
-    SDL_Delay(50);
+    std::size_t received = 0;
+    std::uint64_t firstFrame = 0;
+    bool receiptsMatch = true;
+    for (int retry = 0; retry < 2000 && received < 192; ++retry) {
+        while (output.popTriggerReceipt(receipt)) {
+            if (received == 0) firstFrame = receipt.frame;
+            receiptsMatch = receiptsMatch && receipt.frame == firstFrame && receipt.trigger == received + 1 &&
+                            receipt.inputCounter == 1000 + received && receipt.pad == received % 64;
+            ++received;
+        }
+        if (received < 192) SDL_Delay(1);
+    }
     const bool drained = output.triggerPad(0) != 0;
+    const bool traceComplete = received == 192 && receiptsMatch && output.droppedTriggerReceipts() == 0;
     output.close();
-    return increasing && last == 192 && rejected && reserveUsed && fellBack && drained;
+    return increasing && last == 192 && rejected && reserveUsed && fellBack && drained &&
+           emptyWhilePaused && traceComplete;
 }
 
 bool chopRegionsShareClips() {
@@ -1231,7 +1369,10 @@ bool chopRegionsShareClips() {
     // PTN01..PTN16: one file per pattern with hits (ADR-024).
     std::vector<pocket_lofi::Pattern> sixteen(pocket_lofi::maxPatterns);
     sixteen[0] = beat;
+    sixteen[1] = nudged;
+    sixteen[1].count = 0; // cleared: no payload or metadata is written
     sixteen[2] = nudged;
+    sixteen[3] = nudged; // copied to an independent slot
     sixteen[15] = long4;
     const auto withSixteen = fs::path{scratch} / "with-sixteen";
     std::vector<pocket_lofi::Pattern> reopenedSixteen(pocket_lofi::maxPatterns);
@@ -1242,7 +1383,10 @@ bool chopRegionsShareClips() {
         !fs::exists(withSixteen / "generation-1" / "pattern-16") ||
         !loadKitPatterns(withSixteen.string().c_str(), reopenedSixteen, error) ||
         reopenedSixteen[0].events != beat.events || reopenedSixteen[1].count != 0 ||
-        reopenedSixteen[2].events != nudged.events || reopenedSixteen[15].bars != 4 ||
+        reopenedSixteen[1].bpm != pocket_lofi::defaultBpm ||
+        reopenedSixteen[1].swing != pocket_lofi::minSwing || reopenedSixteen[1].bars != 1 ||
+        reopenedSixteen[2].events != nudged.events ||
+        formatPattern(reopenedSixteen[3]) != formatPattern(nudged) || reopenedSixteen[15].bars != 4 ||
         loadKitPatterns(withSixteen.string().c_str(), wrongSize, error)) {
         std::fprintf(stderr, "Sixteen patterns failed: %s\n", error.c_str());
         return false;
@@ -1692,7 +1836,7 @@ int main() {
     const bool workflowPassed = desktopKitWorkflow();
     const bool lifecyclePassed = outputLifecycle();
     const bool chopPassed = chopRegionsShareClips() && pitchedVoices() && reverseAndLoopVoices() &&
-                            gateChokeAndPanic() && commandQueueLimits() && sequencedRender();
+                            gateChokeAndPanic() && commandQueueLimits() && sequencedRender() && chainRender();
     const bool chopOutputPassed = chopOutput();
     const bool kitFormatPassed = regionKitRejectsInvalidInput();
     if (!validationPassed || !callbackPassed || !wavPassed || !padsPassed || !kitPassed || !workflowPassed ||

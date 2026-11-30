@@ -96,7 +96,16 @@ Chop sigue abierto para cortar otra región. **Shift+J** (Select+Y) o Esc vuelve
 7. En I/X, después de BARS, **NUDGE** adelanta o retrasa los golpes de la celda: izquierda/derecha ±5 ticks, arriba/abajo ±1, hasta ±119.
 8. Después de NUDGE, **PTN** elige uno de los 16 patrones. Parado, el elegido es el que suena al dar play; sonando, entra al empezar el compás siguiente (la cabecera muestra `PTN01>02` mientras espera).
 
-Los patrones se guardan con el kit desde Projects y vuelven al reabrirlo.
+9. Después de PTN, **COPY** copia el patrón completo. Pulsa **L** (A), elige destino con las flechas y confirma con **L**. Si el destino tiene golpes, confirma de nuevo. **K** (B) cancela.
+10. Después de COPY, **CLEAR** elimina todos los golpes del patrón seleccionado. Pulsa **L** (A) para abrir la confirmación y otra vez para vaciarlo, o **K** (B) para cancelar. Si la ranura que quieres modificar está sonando o en cola, para el transporte primero.
+
+Al guardar un kit desde Projects, se conservan los patrones con golpes. Al reabrir, una ranura vacía usa los valores por defecto. Durante la sesión, CLEAR conserva el BPM, el swing y los compases.
+
+### Reproducir una cadena en SONG
+
+En SEQ, abre SONG con **F1** o pulsa **J** (Y) mientras editas PTN. Arriba/abajo eligen una entrada, izquierda/derecha cambian su patrón, **L** (A) añade y **I** (X) abre la confirmación para borrar. **K** (B) cancela o vuelve a SEQ.
+
+**Espacio** corto (Start) en SONG inicia la cadena desde su primera entrada. Cada entrada dura una vuelta completa y la lista se repite. Start detiene la cadena desde cualquier pantalla. Mientras suena, REC se suspende y las ediciones quedan para la siguiente reproducción. La cadena se conserva en la sesión hasta abrir otro kit.
 
 ### Vistas secundarias
 

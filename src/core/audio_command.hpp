@@ -14,6 +14,7 @@ struct AudioCommand {
     AudioCommandType type = AudioCommandType::Trigger;
     std::uint8_t pad = 0;
     std::uint32_t trigger = 0;
+    std::uint64_t inputCounter = 0; // optional main-thread diagnostic, 0 disables tracing
 };
 
 // Bounded single-producer single-consumer ring. The producer (main) and the

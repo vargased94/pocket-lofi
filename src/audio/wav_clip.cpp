@@ -411,6 +411,30 @@ bool renderSequenced(PadVoices& voices, SequencerClock& clock, const Pattern& pa
     return switched;
 }
 
+void renderChain(PadVoices& voices, SequencerClock& clock, const PatternChain& chain,
+                 std::span<const Pattern> patterns, std::size_t& entry, float* output,
+                 std::size_t frames, const PadVoices::Views& views, const WavClip& fallback) noexcept {
+    if (!clock.playing() || chain.count == 0) {
+        voices.render(output, frames, 0, views, fallback);
+        return;
+    }
+    // Every entry lasts at least one 4/4 bar. Each iteration consumes frames
+    // from this block, and a boundary at its end belongs to the next entry.
+    while (frames != 0) {
+        const auto& pattern = patterns[chain.slots[entry]];
+        const auto boundary = clock.frameOf(static_cast<std::uint64_t>(pattern.lengthTicks()) * timeScale);
+        const auto remaining = boundary - clock.frame();
+        const auto segment = static_cast<std::size_t>(std::min<std::uint64_t>(frames, remaining));
+        renderSequenced(voices, clock, pattern, output, segment, views, fallback);
+        output += segment * 2;
+        frames -= segment;
+        if (segment == remaining) {
+            entry = (entry + 1) % chain.count;
+            clock.advanceChain(pattern, patterns[chain.slots[entry]]);
+        }
+    }
+}
+
 void PadVoices::panic() noexcept {
     for (auto& voice : voices_) {
         if (voice.active && voice.fade == 0) {

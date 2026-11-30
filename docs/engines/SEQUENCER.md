@@ -71,6 +71,47 @@ Probado:
 - traza aislada de cambio de tempo seguido de cambio en compás: 0 de 45 atascos (antes 5–6 de 15);
 - flujo SDL con audio capturado, en Release y ASan: PTN01 a 120 BPM con swing 60 % y NUDGE −5/+13, PTN02 a 100 BPM, cambio pedido a mitad de compás y grabación a Q 50 %. Todas las capturas coinciden muestra a muestra con un modelo independiente, antes y después de reabrir, y los golpes grabados guardan el tick y el desplazamiento que predice el modelo.
 
-Pendientes: cadenas de patrones, canción, copiar/vaciar patrones, compensación de la latencia de entrada y escucha humana.
+DESK-32 añade COPY y CLEAR según [ADR-025](../decisions/ADR-025.md). Ambas operaciones se aplican en main. El destino activo o en cola se protege durante el transporte. CLEAR guarda los parámetros de la ranura en memoria durante la sesión. El kit sigue omitiendo ranuras vacías.
+
+## Cadena temporal (DESK-33)
+
+SONG edita hasta 16 referencias según [ADR-026](../decisions/ADR-026.md). Cada entrada dura una vuelta completa, incluso si la ranura está vacía. La reproducción vuelve a la primera entrada. Main prepara un snapshot de capacidad fija, publica el comienzo y solo puede reutilizarlo después de que audio publique el estado inactivo. Una segunda publicación mientras está ocupado se rechaza. El callback cambia de entrada al final de la vuelta y conserva la fracción de frame en Q32 entre tempos. La cadena se descarta al abrir otro kit.
+
+Pendientes: arreglo persistente, compensación de la latencia de entrada y escucha humana.
+
+## Protocolo de medición de latencia (DESK-34)
+
+- Registrar equipo, firmware o sistema operativo, backend SDL2, frecuencia y tamaño de bloque negociados, ruta de salida y dispositivo de entrada. Medir teclado y controles integrados por separado.
+- Para latencia física, grabar en el mismo reloj una señal del contacto del botón y la salida de audio de un pad con ataque conocido. Registrar al menos 30 pulsaciones por configuración, en reposo y con SEQ/UI activos. Reportar mediana, p95 y rango en frames y milisegundos. Si falta la señal de contacto, dejar la medición física pendiente.
+- Para acotar el retraso de software, usa la sonda en Perform. Correlaciona cada evento leído por main con el identificador del disparo y el frame absoluto de aplicación. Registra el tamaño de bloque negociado y repite las mediciones para las configuraciones disponibles.
+- Comparar el golpe grabado con Q 0 % frente a la referencia. Separar el retraso de entrada hasta la aplicación del trigger del retraso posterior de salida. Usar la evidencia para proponer compensación únicamente en la posición musical grabada. Incluir pruebas de vuelta del patrón, Q 0/50/100 y de cero compensación antes de activar cualquier ajuste.
+
+### Analizar una captura de latencia física
+
+Graba un WAV PCM16 estéreo con ambos canales en el mismo reloj. Coloca el contacto del botón en el canal izquierdo y la salida del pad en el derecho. Usa un sonido corto con ataque definido, sin secuencia de fondo. Deja silencio al inicio y al final, y separa las pulsaciones por más que la ventana de búsqueda. Con los valores por defecto, deja más de 100 ms entre pulsaciones y después de la última.
+
+```sh
+python3 tools/measure_latency.py captura.wav
+```
+
+El analizador detecta el primer cruce de umbral de cada canal tras un intervalo por debajo de la mitad de ese umbral. Por defecto, exige 5 ms de reposo y busca el ataque desde el frame del contacto hasta 100 ms después. `--contact-level` y `--audio-level` permiten fijar umbrales como fracciones de la escala completa. Registra los umbrales usados con cada captura. `--quiet-ms` y `--max-ms` ajustan el reposo y la ventana.
+
+El informe muestra cada par, la mediana, el p95 por rango más próximo y el mínimo y máximo en frames y milisegundos. Un ataque sin pareja, una ventana incompleta o ambigua, o menos de 30 pares se reportan con estado de salida 1. Las estadísticas de una captura rechazada solo describen el subconjunto válido. Un archivo inválido da estado 2. `--min-hits` permite analizar capturas cortas de ensayo; el protocolo de medición sigue pidiendo al menos 30 pulsaciones.
+
+### Medir el trayecto de software
+
+```sh
+./build/desktop-release/pocket-lofi --perform-dev --latency-probe 2> latencia-software.txt
+```
+
+Realiza una sesión por dispositivo y condición. Dispara desde Perform y cierra la ventana tras la última pulsación. El reporte incluye backend, frecuencia, bloque, fuente, ID y frame absoluto de aplicación. `observed_upper_ms` mide desde que main lee el evento SDL hasta que lee el acuse del callback. Es una cota superior del tramo entre ambos hilos. Incluye la espera hasta que main vuelve a consultar la cola, cuyo sondeo solicita 1 ms cuando hay acuses pendientes. El tiempo previo al evento SDL y la salida del dispositivo se miden con la captura física.
+
+El callback registra solo disparos marcados y usa una cola SPSC de 256 entradas. La cola llena descarta el acuse y lo cuenta. Main reserva 1 024 resultados y escribe al cerrar. Repite la sesión si hay descartes, acuses sin observar o disparos rechazados.
+
+## Compensación de posición de REC (DESK-35)
+
+El motor aplica el ajuste de [ADR-027](../decisions/ADR-027.md) antes de cuantizar. Convierte un ajuste de sesión en milisegundos a frames usando la frecuencia negociada. El reloj consulta ese frame anterior dentro del tramo de tempo y patrón vigente. Una vuelta normal se puede cruzar; un cambio de ancla acota el retroceso. Cada golpe lleva la ranura y la generación del kit que recibió el evento. Main descarta acuses de generaciones anteriores al abrir otro kit.
+
+El ajuste permanece en cero en la aplicación. El valor configurable y su rango quedan pendientes de calibración.
 
 Pruebas: una hora sin deriva superior a un frame respecto a referencia a tempo fijo, eventos en límites de bloque, swing 50/57/60%, cuantización 0/50/100%, loop y offsets negativos, cambio de tempo/patrón, simultaneidad y grabación. Definir política de eventos tardíos y compensación de entrada medida.

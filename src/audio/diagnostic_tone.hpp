@@ -59,7 +59,19 @@ public:
     [[nodiscard]] bool playPad(std::size_t pad) noexcept { return triggerPad(pad) != 0; }
     // Queues a trigger and returns its identifier, or 0 when it is rejected because
     // only the capacity reserved for releases is left.
-    [[nodiscard]] std::uint32_t triggerPad(std::size_t pad) noexcept;
+    [[nodiscard]] std::uint32_t triggerPad(std::size_t pad, std::uint64_t inputCounter = 0) noexcept;
+    struct TriggerReceipt {
+        std::uint64_t inputCounter;
+        std::uint64_t frame;
+        std::uint32_t trigger;
+        std::uint8_t pad;
+    };
+    [[nodiscard]] bool popTriggerReceipt(TriggerReceipt& receipt) noexcept {
+        return triggerReceipts_.pop(receipt);
+    }
+    [[nodiscard]] std::uint32_t droppedTriggerReceipts() const noexcept {
+        return droppedTriggerReceipts_.load(std::memory_order_relaxed);
+    }
     // Queues the release of one trigger. If the queue is full the release goes to
     // a per-pad atomic fallback, so it is never lost (ADR-022).
     void releasePad(std::size_t pad, std::uint32_t trigger) noexcept;
@@ -70,17 +82,32 @@ public:
     // with kits; it fails while the previous snapshot is still pending.
     // atNextBar queues a different pattern: while playing it starts on the next
     // bar line of the current one (ADR-024); stopped, it applies at once.
-    [[nodiscard]] bool submitPattern(const Pattern& pattern, bool atNextBar = false) noexcept;
+    [[nodiscard]] bool submitPattern(const Pattern& pattern, bool atNextBar = false,
+                                     std::uint64_t identity = 0) noexcept;
     [[nodiscard]] bool patternPending() const noexcept { return pendingPattern_.load(std::memory_order_acquire) >= 0; }
     void play() noexcept;
     void stopTransport() noexcept;
+    // Main prepares the full snapshot. Audio owns read access from publication
+    // to the release of the idle marker after its last render.
+    [[nodiscard]] bool playChain(const PatternChain& chain, std::span<const Pattern> patterns) noexcept;
+    [[nodiscard]] bool chainBusy() const noexcept { return chainPosition_.load(std::memory_order_acquire) != chainIdle; }
+    struct ChainPlayback {
+        std::size_t entry;
+        std::size_t slot;
+        int bpm;
+    };
+    [[nodiscard]] std::optional<ChainPlayback> chainPlayback() const noexcept; // main only
     // Overdub (DESK-28): while armed and playing, each pad trigger the callback
     // applies returns its pad and straight musical position through a second SPSC
     // queue (audio produces, main consumes). A full queue drops and counts the hit.
     struct RecordedHit {
         std::uint8_t pad = 0;
         std::uint64_t time = 0; // hundredths of a tick inside the pattern
+        std::uint64_t patternIdentity = 0; // main's project generation + pattern slot
     };
+    // Main only. Zero keeps the existing recording position. The caller will
+    // supply the calibrated range before exposing this setting to the session.
+    [[nodiscard]] bool setRecordingCompensation(std::uint32_t milliseconds) noexcept;
     void setRecording(bool armed) noexcept;
     [[nodiscard]] bool recording() const noexcept { return recordArmed_.load(std::memory_order_relaxed); }
     [[nodiscard]] bool popRecorded(RecordedHit& hit) noexcept;
@@ -134,21 +161,33 @@ private:
     static constexpr std::size_t releaseReserve = 64;
     // Single producer (main), single consumer (callback), drained at each block start.
     SpscQueue<AudioCommand, commandCapacity> commands_{};
+    // Opt-in trace, audio produces and main consumes. Overflow drops only the
+    // receipt. The device owns the frame counter until close joins the callback.
+    SpscQueue<TriggerReceipt, 256> triggerReceipts_{};
+    std::atomic<std::uint32_t> droppedTriggerReceipts_{0};
+    std::uint64_t callbackFrame_ = 0;
     // Releases that did not fit: trigger identifier per pad plus a mask of pending pads.
     std::array<std::atomic<std::uint32_t>, performPadCount> fallbackRelease_{};
     std::atomic<std::uint64_t> fallbackMask_{0};
     std::atomic<bool> panic_{false};
     // Pattern slots: main writes the inactive one; audio reads only the active one.
     std::array<Pattern, 2> patterns_{};
+    std::array<std::uint64_t, 2> patternIdentities_{};
     std::atomic<int> activePattern_{0};
     std::atomic<int> pendingPattern_{-1};
     std::atomic<bool> pendingAtBar_{false}; // written before pendingPattern_
     enum class Transport : int { None, Play, Stop };
     std::atomic<Transport> transport_{Transport::None};
+    static constexpr int chainIdle = -1;
+    static constexpr int chainStarting = -2;
+    std::atomic<int> chainPosition_{chainIdle};
+    PatternChain chain_{};
+    std::array<Pattern, maxPatterns> chainPatterns_{};
     SequencerClock clock_{};
     std::atomic<bool> playing_{false};
     SpscQueue<RecordedHit, 256> recorded_{};
     std::atomic<bool> recordArmed_{false};
+    std::atomic<std::uint32_t> recordingLookback_{0};
     std::atomic<std::uint32_t> droppedRecords_{0};
     // Audio only: frame until which sequencer hits of a pad just recorded live are skipped.
     std::array<std::uint64_t, performPadCount> liveUntil_{};

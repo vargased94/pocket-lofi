@@ -42,6 +42,8 @@ En SEQ, las filas son los 16 pads del banco activo, con 8 visibles, y las column
 - A inserta un paso y B lo borra;
 - Y preescucha el pad de la fila;
 - X edita el BPM, después el swing, después la cuantización de grabación (Q, 0–100 % en pasos de 5), después los compases (BARS 1–4), después NUDGE y después PTN, y vuelve a la cuadrícula; mientras edita, la cruceta cambia el valor y B termina. En NUDGE, izquierda/derecha mueven ±5 ticks y arriba/abajo ±1 los golpes de la celda (−119 a +119). En PTN, la cruceta elige PTN01–PTN16; si suena otro, el cambio entra en el compás siguiente y la cabecera muestra `PTN01>02` mientras espera.
+- Después de PTN, X ofrece COPY y CLEAR. A abre el diálogo, la cruceta elige el destino de COPY, A confirma y B cancela. Reemplazar un patrón con golpes pide una segunda confirmación.
+- Desde el campo PTN, Y abre SONG, igual que F1 en escritorio. En SONG, cruceta arriba/abajo elige la entrada, izquierda/derecha cambia PTN, A añade, X pide confirmar el borrado y B cancela o vuelve a SEQ. Start corto inicia la cadena o detiene el transporte.
 - L1/R1 cambian el compás visible y L2/R2 bajan o suben 5 la velocity del golpe bajo el cursor. La cabecera muestra VEL, MT (microtiming), BAR n/m y el banco.
 
 En escritorio se usan flechas, L, K, J e I. Con el mando, B se queda en SEQ en lugar de salir. El cabezal es una barra sobre la columna que suena, y la cabecera muestra el BPM del patrón que suena, el patrón (PTN01 o PTN01>02) y PLAY/STOP. En escritorio se usan flechas, L, K, I, J y 1–4, y un clic en la onda mueve el cursor. Select+Y vuelve a Perform y, en teclado, también Esc. Los acordes Select siguen siendo globales.

@@ -348,3 +348,21 @@ Las expectativas anteriores se cambiaron solo por contratos aprobados: el ciclo 
 Debug, Release y ASan/UBSan: 12/12, sin warnings. Release repetido: 0 fallos en 30 corridas de audio.tone y en 20 de audio.tone con core.sequencer; ASan/UBSan, 0 en 10. Traza aislada: 0 atascos en 45. El flujo SDL con audio capturado, en Release y ASan, usó PTN01 a 120 BPM con swing 60 % y NUDGE −5/+13, y PTN02 a 100 BPM. El cambio se pidió a mitad de compás, se grabó con Q 50 % y después se guardó y reabrió. Todas las capturas coinciden muestra a muestra con un modelo independiente: el cambio cae en +96 000 frames (y en +192 000 tras reabrir), y cada golpe grabado guarda el tick y el desplazamiento que predice el modelo. ASan/UBSan no informó de errores.
 
 Pendientes: cadenas de patrones y canción, copiar/vaciar patrones, compensación de la latencia de entrada, escucha humana y prueba en consola.
+
+## DESK-32 · Copiar y vaciar patrones
+
+Implementado según ADR-025. Se añadieron pruebas para la edición y la persistencia con el formato vigente. Build, CTest y validación manual pendientes. DESK-33 se implementó según ADR-026.
+
+## DESK-33 · Cadena temporal de patrones
+
+Implementado según ADR-026 con snapshot acotado, transiciones al frame, transporte y editor SONG. El cálculo independiente en Python coincidió con la referencia racional en 110 fronteras a 110 BPM. `git diff --check` pasó. Build, CTest, escucha, coste del callback con patrones llenos y consola pendientes. Para DESK-34 se preparó el protocolo de medición en SEQUENCER.
+
+## DESK-34 · Medición de latencia de entrada
+
+El analizador local `tools/measure_latency.py` empareja contacto y salida en un WAV estéreo con reloj común y reporta latencia por pulsación, mediana, p95 y rango. `python3 -B -m unittest discover -s tools -p test_measure_latency.py` pasó 4/4. La prueba sintética recuperó retardos conocidos de 240 y 241 frames a 48 kHz. Pendientes: captura física y aislamiento del retraso de software antes de elegir una compensación de REC.
+
+DESK-34 incorpora la sonda optativa `--latency-probe`. Se añadieron comprobaciones de acuses FIFO y rechazo en el test de audio. Build y CTest siguen pendientes, y el test Python del analizador volvió a pasar 4/4. Falta medir con dispositivo físico y confirmar la calibración antes de aplicar ADR-027.
+
+## DESK-35 · Compensación de posición de REC
+
+Motor implementado según ADR-027. El valor predeterminado sigue en cero. Una referencia independiente en Python coincidió con los 10 casos esperados de posición, tempo y fronteras. Las 4 pruebas Python del analizador pasaron y `git diff --check` pasó. Se añadieron pruebas de C++ del reloj y de identidad de patrón, pendientes de build y CTest. Falta medir y fijar el rango configurable. Se preparó ADR-028 para DESK-36.

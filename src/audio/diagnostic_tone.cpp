@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <numbers>
 
 namespace pocket_lofi::audio {
@@ -82,6 +83,7 @@ void DiagnosticTone::callback(void* userdata, Uint8* stream, int length) noexcep
     const auto frameBytes = static_cast<std::size_t>(callbackChannels) * sizeof(float);
     const auto frames = byteCount / frameBytes;
     tone->render(reinterpret_cast<float*>(stream), frames);
+    output->callbackFrame_ += frames;
     const auto renderedBytes = frames * frameBytes;
     if (renderedBytes < byteCount) {
         std::memset(stream + renderedBytes, 0, byteCount - renderedBytes);
@@ -244,14 +246,20 @@ void AudioOutput::close() noexcept {
     playback_ = Request::None;
     clipCursor_ = 0;
     commands_.reset();
+    triggerReceipts_.reset();
+    droppedTriggerReceipts_.store(0, std::memory_order_relaxed);
+    callbackFrame_ = 0;
     recorded_.reset();
     recordArmed_.store(false, std::memory_order_relaxed);
+    recordingLookback_.store(0, std::memory_order_relaxed);
     droppedRecords_.store(0, std::memory_order_relaxed);
     liveUntil_ = {};
     pendingPattern_.store(-1, std::memory_order_relaxed);
     activePattern_.store(0, std::memory_order_relaxed);
     patterns_ = {};
+    patternIdentities_ = {};
     transport_.store(Transport::None, std::memory_order_relaxed);
+    chainPosition_.store(chainIdle, std::memory_order_relaxed);
     clock_ = {};
     playing_.store(false, std::memory_order_relaxed);
     playStep_.store(0, std::memory_order_relaxed);
@@ -289,14 +297,14 @@ bool AudioOutput::playTestClip() noexcept {
     return true;
 }
 
-std::uint32_t AudioOutput::triggerPad(std::size_t pad) noexcept {
+std::uint32_t AudioOutput::triggerPad(std::size_t pad, std::uint64_t inputCounter) noexcept {
     if (device_ == 0 || pad >= performPadCount) {
         return 0;
     }
     if (++nextTrigger_ == 0) {
         nextTrigger_ = 1; // 0 means "no trigger"
     }
-    const AudioCommand command{AudioCommandType::Trigger, static_cast<std::uint8_t>(pad), nextTrigger_};
+    const AudioCommand command{AudioCommandType::Trigger, static_cast<std::uint8_t>(pad), nextTrigger_, inputCounter};
     if (!commands_.push(command, releaseReserve)) {
         ++rejectedTriggers_;
         return 0;
@@ -322,16 +330,71 @@ void AudioOutput::panic() noexcept {
     }
 }
 
-bool AudioOutput::submitPattern(const Pattern& pattern, bool atNextBar) noexcept {
-    if (device_ == 0 || patternPending() || pattern.bpm < minBpm || pattern.bpm > maxBpm ||
+bool AudioOutput::submitPattern(const Pattern& pattern, bool atNextBar, std::uint64_t identity) noexcept {
+    if (device_ == 0 || chainBusy() || patternPending() || pattern.bpm < minBpm || pattern.bpm > maxBpm ||
         pattern.swing < minSwing || pattern.swing > maxSwing || pattern.count > maxPatternEvents ||
         pattern.bars < 1 || pattern.bars > maxBars) {
         return false;
     }
     const int slot = 1 - activePattern_.load(std::memory_order_acquire);
     patterns_[slot] = pattern;
+    patternIdentities_[slot] = identity;
     pendingAtBar_.store(atNextBar, std::memory_order_relaxed);
     pendingPattern_.store(slot, std::memory_order_release);
+    return true;
+}
+
+bool AudioOutput::playChain(const PatternChain& chain, std::span<const Pattern> patterns) noexcept {
+    if (device_ == 0 || chainBusy() || playing() || kitPending() || patternPending() ||
+        chain.count == 0 || chain.count > chain.slots.size() || patterns.size() != maxPatterns ||
+        transport_.load(std::memory_order_acquire) != Transport::None) {
+        return false;
+    }
+    for (std::size_t entry = 0; entry < chain.count; ++entry) {
+        const auto slot = chain.slots[entry];
+        if (slot >= patterns.size()) {
+            return false;
+        }
+        const auto& pattern = patterns[slot];
+        if (pattern.bpm < minBpm || pattern.bpm > maxBpm || pattern.swing < minSwing ||
+            pattern.swing > maxSwing || pattern.bars < 1 || pattern.bars > maxBars ||
+            pattern.count > maxPatternEvents) {
+            return false;
+        }
+        for (std::size_t i = 0; i < pattern.count; ++i) {
+            const auto& hit = pattern.events[i];
+            if (hit.pad >= performPadCount || hit.tick >= pattern.lengthTicks() ||
+                hit.velocity == 0 || hit.velocity > maxVelocity || hit.micro < -maxMicro || hit.micro > maxMicro) {
+                return false;
+            }
+        }
+    }
+    std::copy(patterns.begin(), patterns.end(), chainPatterns_.begin());
+    chain_ = chain;
+    chainPosition_.store(chainStarting, std::memory_order_release);
+    return true;
+}
+
+std::optional<AudioOutput::ChainPlayback> AudioOutput::chainPlayback() const noexcept {
+    const auto position = chainPosition_.load(std::memory_order_acquire);
+    if (position < 0) {
+        return std::nullopt;
+    }
+    const auto entry = static_cast<std::size_t>(position);
+    const auto slot = chain_.slots[entry];
+    return ChainPlayback{entry, slot, chainPatterns_[slot].bpm};
+}
+
+bool AudioOutput::setRecordingCompensation(std::uint32_t milliseconds) noexcept {
+    if (obtained_.freq <= 0) {
+        return false;
+    }
+    const auto frames = (static_cast<std::uint64_t>(milliseconds) * static_cast<std::uint64_t>(obtained_.freq) +
+                         500) / 1000;
+    if (frames > std::numeric_limits<std::uint32_t>::max()) {
+        return false;
+    }
+    recordingLookback_.store(static_cast<std::uint32_t>(frames), std::memory_order_relaxed);
     return true;
 }
 
@@ -344,7 +407,7 @@ bool AudioOutput::popRecorded(RecordedHit& hit) noexcept {
 }
 
 void AudioOutput::play() noexcept {
-    if (device_ != 0) {
+    if (device_ != 0 && !chainBusy()) {
         transport_.store(Transport::Play, std::memory_order_release);
     }
 }
@@ -451,6 +514,7 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
     // The transport is read first: main publishes the pattern before Play, so
     // acquiring Play makes that pattern visible to the check below.
     const auto transport = output->transport_.exchange(Transport::None, std::memory_order_acquire);
+    const auto chainPosition = output->chainPosition_.load(std::memory_order_acquire);
     int patternSlot = output->activePattern_.load(std::memory_order_relaxed);
     const int pendingPattern = output->pendingPattern_.load(std::memory_order_acquire);
     // A pattern queued for the next bar waits while playing; renderSequenced
@@ -464,14 +528,20 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
         output->clock_.update(output->patterns_[patternSlot]);
     }
     const auto& pattern = output->patterns_[patternSlot];
-    if (transport == Transport::Play) {
-        output->clock_.start(pattern);
-    } else if (transport == Transport::Stop) {
+    bool chaining = chainPosition != chainIdle;
+    auto chainEntry = chainPosition >= 0 ? static_cast<std::size_t>(chainPosition) : 0;
+    if (transport == Transport::Stop || (chaining && pending >= 0)) {
         output->clock_.stop();
+        chaining = false;
+    } else if (chainPosition == chainStarting) {
+        output->clock_.start(output->chainPatterns_[output->chain_.slots[0]]);
+        output->playback_ = Request::None;
+    } else if (transport == Transport::Play) {
+        output->clock_.start(pattern);
     }
 
     const auto request = output->pending_.exchange(Request::None, std::memory_order_acquire);
-    const bool recording = output->recordArmed_.load(std::memory_order_relaxed) && output->clock_.playing();
+    const bool recording = !chaining && output->recordArmed_.load(std::memory_order_relaxed) && output->clock_.playing();
     // Commands in FIFO order, then fallback releases (newer than the queue), then
     // the panic. All loops are bounded by the queue capacity and the pad count.
     bool padActivity = false;
@@ -481,9 +551,16 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
         padActivity = true;
         if (command.type == AudioCommandType::Trigger) {
             output->padVoices_.trigger(command.pad, command.trigger, views);
+            if (command.inputCounter != 0 &&
+                !output->triggerReceipts_.push({command.inputCounter, output->callbackFrame_,
+                                                command.trigger, command.pad})) {
+                output->droppedTriggerReceipts_.fetch_add(1, std::memory_order_relaxed);
+            }
             // Overdub: main quantizes and stores it; a full return queue drops it and counts.
             if (recording) {
-                if (!output->recorded_.push({command.pad, output->clock_.position(pattern)})) {
+                const auto lookback = output->recordingLookback_.load(std::memory_order_relaxed);
+                const auto time = output->clock_.position(pattern, lookback);
+                if (!output->recorded_.push({command.pad, time, output->patternIdentities_[patternSlot]})) {
                     output->droppedRecords_.fetch_add(1, std::memory_order_relaxed);
                 }
                 // The hit may be quantized forward; skip the same pad if the sequencer
@@ -518,7 +595,10 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
     constexpr auto frameBytes = static_cast<std::size_t>(callbackChannels) * sizeof(float);
     const auto frames = byteCount / frameBytes;
     auto* samples = reinterpret_cast<float*>(stream);
-    if (output->playback_ == Request::Tone) {
+    if (chaining) {
+        renderChain(output->padVoices_, output->clock_, output->chain_, output->chainPatterns_, chainEntry,
+                    samples, frames, views, output->clip_);
+    } else if (output->playback_ == Request::Tone) {
         output->tone_.render(samples, frames);
     } else if (output->playback_ == Request::Wav) {
         output->clip_.render(samples, frames, output->clipCursor_);
@@ -531,7 +611,13 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
         }
     }
     output->playing_.store(output->clock_.playing(), std::memory_order_relaxed);
-    output->playStep_.store(output->clock_.step(output->patterns_[patternSlot]), std::memory_order_relaxed);
+    const auto& current = chaining ? output->chainPatterns_[output->chain_.slots[chainEntry]]
+                                   : output->patterns_[patternSlot];
+    output->playStep_.store(output->clock_.step(current), std::memory_order_relaxed);
+    if (chainPosition != chainIdle) {
+        output->chainPosition_.store(chaining ? static_cast<int>(chainEntry) : chainIdle, std::memory_order_release);
+    }
+    output->callbackFrame_ += frames;
     const auto renderedBytes = frames * frameBytes;
     if (renderedBytes < byteCount) {
         std::memset(stream + renderedBytes, 0, byteCount - renderedBytes);

@@ -185,4 +185,9 @@ inline constexpr std::size_t maxPerformKitBytes = 120U * 1024U * 1024U;
 [[nodiscard]] std::vector<Uint8> readWavFile(const char* path) noexcept;
 [[nodiscard]] std::vector<Uint8> makeSyntheticPcm16Wav();
 
+// Renders a snapshot of the session chain. entry is audio-owned.
+void renderChain(PadVoices& voices, SequencerClock& clock, const PatternChain& chain,
+                 std::span<const Pattern> patterns, std::size_t& entry, float* output,
+                 std::size_t frames, const PadVoices::Views& views, const WavClip& fallback) noexcept;
+
 } // namespace pocket_lofi::audio

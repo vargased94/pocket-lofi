@@ -57,6 +57,48 @@ bool patternEditing() {
     return full.count == maxPatternEvents && !full.insert({1, 0, 100});
 }
 
+bool recordingCompensation() {
+    Pattern pattern;
+    pattern.bpm = 120;
+    SequencerClock clock;
+    clock.configure(48000);
+    clock.start(pattern);
+    const auto advance = [&](std::uint32_t frames) {
+        clock.advance(frames, pattern, [](std::uint32_t, const SequenceEvent&) {});
+    };
+    advance(7500);
+    const auto corrected = clock.position(pattern, 500);
+    if (clock.frame() != 7500 || clock.position(pattern) != 30000 || corrected != 28000 ||
+        clock.position(pattern, 7501) != 0 ||
+        quantizeHit(corrected, 0, barTicks, 50).micro != 40 ||
+        quantizeHit(corrected, 50, barTicks, 50).micro != 20 ||
+        quantizeHit(corrected, 100, barTicks, 50).micro != 0) {
+        return false;
+    }
+    // One 120 BPM bar is 96000 frames; a lookback may cross its regular wrap.
+    advance(96250 - 7500);
+    if (clock.position(pattern) != 1000 || clock.position(pattern, 500) != 383000) {
+        return false;
+    }
+    // Tempo changes preserve musical time at their anchor without looking
+    // into the previous tempo segment.
+    pattern.bpm = 60;
+    clock.update(pattern);
+    advance(750);
+    if (clock.position(pattern) != 2500 || clock.position(pattern, 500) != 1500 ||
+        clock.position(pattern, 1000) != 1000) {
+        return false;
+    }
+    pattern.bpm = 90;
+    clock.switchTo(pattern);
+    advance(600);
+    if (clock.position(pattern, 500) != 300 || clock.position(pattern, 601) != 0) {
+        return false;
+    }
+    clock.start(pattern);
+    return clock.position(pattern, 500) == 0 && clock.frame() == 0;
+}
+
 bool quantizeAndRecordPosition() {
     constexpr auto length = barTicks;
     const auto at = [](std::uint64_t time, int q, std::uint32_t len = barTicks, int swing = 50) {
@@ -453,7 +495,7 @@ int main() {
                        patternSwitchAtBar() && patternSwitchOnBlockStart();
     const bool boundaries = eventsOnBlockBoundaries();
     const bool drift = oneHourWithoutDrift();
-    const bool changes = tempoAndPatternChanges();
+    const bool changes = tempoAndPatternChanges() && recordingCompensation();
     const bool transport = transportAndOrder();
     if (!editing || !swing || !boundaries || !drift || !changes || !transport) {
         std::fprintf(stderr, "Sequencer: editing=%d swing=%d boundaries=%d drift=%d changes=%d transport=%d\n",

@@ -3,6 +3,7 @@
 #include "ui/workspace_controller.hpp"
 #include "ui/virtual_keyboard.hpp"
 #include "ui/seq_input.hpp"
+#include "ui/song_input.hpp"
 
 #include <array>
 #include <cstdio>
@@ -300,6 +301,8 @@ bool seqEditing() {
         key(SDL_SCANCODE_RIGHT).command != SeqCommand::PatternChanged || pattern.bars != 3 ||
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Nudge ||
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Pattern ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Copy ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Clear ||
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::None ||
         key(SDL_SCANCODE_1).status != "NO MORE BARS" || key(SDL_SCANCODE_3).command != SeqCommand::Redraw ||
         key(SDL_SCANCODE_3).command != SeqCommand::Redraw || cursor.bar != 2 || key(SDL_SCANCODE_3).status != "NO MORE BARS") {
@@ -371,7 +374,9 @@ bool seqEditing() {
         return false;
     }
     cursor.pattern = 0;
-    if (key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::None ||
+    if (key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Copy ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Clear ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::None ||
         key(SDL_SCANCODE_K).command != SeqCommand::PatternChanged) {
         return false;
     }
@@ -385,6 +390,96 @@ bool seqEditing() {
     // On the controller, B deletes in SEQ instead of leaving the page.
     const auto south = workspaceControllerEvent(input::Action::South, true, false, WorkspacePage::Seq, 1);
     return south && south->key.keysym.scancode == SDL_SCANCODE_K && pattern.hasStep(*parsePadId("B16"), 15);
+}
+
+bool patternOperations() {
+    using namespace pocket_lofi;
+    using namespace ui;
+    std::vector<Pattern> patterns(maxPatterns);
+    auto& source = patterns.back();
+    source.bpm = 123;
+    source.swing = 61;
+    source.bars = 4;
+    if (!source.insert({3 * barTicks, 5, 73, -17}) || !patterns[0].setStep(0, 0, true)) {
+        return false;
+    }
+    SeqCursor cursor;
+    cursor.pattern = maxPatterns - 1;
+    cursor.field = SeqField::Copy;
+    const auto press = [&](SDL_Scancode code, std::size_t active = maxPatterns,
+                           std::size_t pending = maxPatterns, Uint16 mod = KMOD_NONE) {
+        SDL_Event event{};
+        event.type = SDL_KEYDOWN;
+        event.key.keysym.scancode = code;
+        event.key.keysym.mod = mod;
+        return handlePatternOperation(cursor, patterns, event, active, pending);
+    };
+    if (press(SDL_SCANCODE_L, maxPatterns, maxPatterns, KMOD_SHIFT).command != SeqCommand::None ||
+        press(SDL_SCANCODE_L).command != SeqCommand::Redraw || cursor.dialog != SeqDialog::CopyTarget ||
+        cursor.copyTarget != 0 || press(SDL_SCANCODE_LEFT).command != SeqCommand::Redraw ||
+        press(SDL_SCANCODE_L).status != "CHOOSE A DIFFERENT PATTERN") {
+        return false;
+    }
+    const auto startReplace = [&] {
+        return press(SDL_SCANCODE_L).command == SeqCommand::Redraw &&
+               press(SDL_SCANCODE_L).command == SeqCommand::Redraw && cursor.dialog == SeqDialog::Replace;
+    };
+    if (!startReplace() || press(SDL_SCANCODE_K).command != SeqCommand::Redraw ||
+        cursor.dialog != SeqDialog::None || !patterns[0].hasStep(0, 0) ||
+        !startReplace() || press(SDL_SCANCODE_L, maxPatterns, 0).status != "STOP TRANSPORT FIRST" ||
+        !patterns[0].hasStep(0, 0) || !startReplace() || press(SDL_SCANCODE_L, cursor.pattern).status != "PATTERN COPIED" ||
+        cursor.pattern != maxPatterns - 1 || patterns[0].events != source.events || patterns[0].count != source.count ||
+        patterns[0].bpm != 123 || patterns[0].swing != 61 || patterns[0].bars != 4) {
+        return false;
+    }
+    // A controller A opens and confirms CLEAR using the same SEQ input path.
+    cursor.field = SeqField::Clear;
+    const auto east = workspaceControllerEvent(input::Action::East, true, false, WorkspacePage::Seq, 1);
+    if (!east || handlePatternOperation(cursor, patterns, *east, cursor.pattern, maxPatterns).status !=
+                     "STOP TRANSPORT FIRST" ||
+        handlePatternOperation(cursor, patterns, *east, maxPatterns, maxPatterns).command != SeqCommand::Redraw ||
+        cursor.dialog != SeqDialog::Clear || press(SDL_SCANCODE_K).command != SeqCommand::Redraw ||
+        source.count != 1 || press(SDL_SCANCODE_L).command != SeqCommand::Redraw ||
+        handlePatternOperation(cursor, patterns, *east, maxPatterns, maxPatterns).command != SeqCommand::PatternChanged) {
+        return false;
+    }
+    return cursor.dialog == SeqDialog::None && source.count == 0 && source.bpm == 123 &&
+           source.swing == 61 && source.bars == 4 && patterns[0].count == 1 &&
+           patterns[0].events[0].micro == -17;
+}
+
+bool songEditing() {
+    using namespace pocket_lofi;
+    using namespace ui;
+    SongEditor song;
+    const auto key = [&](SDL_Scancode code, Uint16 mod = KMOD_NONE) {
+        SDL_Event event{};
+        event.type = SDL_KEYDOWN;
+        event.key.keysym.scancode = code;
+        event.key.keysym.mod = mod;
+        return handleSongEvent(song, event);
+    };
+    if (key(SDL_SCANCODE_I) != SongInput::None || key(SDL_SCANCODE_L, KMOD_SHIFT) != SongInput::None ||
+        key(SDL_SCANCODE_L) != SongInput::Redraw || key(SDL_SCANCODE_RIGHT) != SongInput::Redraw ||
+        key(SDL_SCANCODE_L) != SongInput::Redraw || song.chain.count != 2 ||
+        song.chain.slots[0] != 1 || song.chain.slots[1] != 1 || song.selected != 1) {
+        return false;
+    }
+    for (std::size_t i = 2; i < maxPatterns; ++i) {
+        if (key(SDL_SCANCODE_L) != SongInput::Redraw) {
+            return false;
+        }
+    }
+    const auto south = workspaceControllerEvent(input::Action::South, true, false, WorkspacePage::Song, 1);
+    if (!south || key(SDL_SCANCODE_L) != SongInput::Full || song.chain.count != maxPatterns ||
+        key(SDL_SCANCODE_I) != SongInput::Redraw || !song.confirmingDelete ||
+        handleSongEvent(song, *south) != SongInput::Redraw || song.confirmingDelete ||
+        song.chain.count != maxPatterns || key(SDL_SCANCODE_I) != SongInput::Redraw ||
+        key(SDL_SCANCODE_L) != SongInput::Redraw || song.chain.count != maxPatterns - 1 ||
+        song.selected != maxPatterns - 2) {
+        return false;
+    }
+    return handleSongEvent(song, *south) == SongInput::Back;
 }
 
 bool virtualKeyboardDraft() {
@@ -433,7 +528,7 @@ int main() {
     const bool banksPassed = bankSwitchPreservesHeldPad();
     const bool navigationPassed = workspaceNavigation();
     const bool controllerPassed = controllerQuickWavRoute();
-    const bool keyboardPassed = virtualKeyboardDraft() && releasesKeepPadIdentity() && seqEditing();
+    const bool keyboardPassed = virtualKeyboardDraft() && releasesKeepPadIdentity() && seqEditing() && patternOperations() && songEditing();
     if (!mappingPassed || !filteringPassed || !groupsPassed || !banksPassed || !navigationPassed || !controllerPassed || !keyboardPassed) {
         std::fprintf(stderr, "Perform pad input: mapping=%d filtering=%d groups=%d banks=%d navigation=%d controller=%d keyboard=%d\n",
                      mappingPassed, filteringPassed, groupsPassed, banksPassed, navigationPassed, controllerPassed, keyboardPassed);
