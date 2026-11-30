@@ -4,3 +4,7 @@
 Chopping manual y equidistante inicial, transientes posterior. Asignar regiones sin copiar WAV; preescucha, zoom, ajuste fino, undo. No modificar original. Perfiles seleccionables: limpio, vintage/digital/analógico como familias propuestas; parámetros versionados de interpolación, cuantización, reducción de tasa y coloración; nombres/valores exactos pendientes. Separar carácter por voz de FX por bus. No afirmar emulación exacta.
 
 Pruebas: impulso, seno pitch, región de un frame, reverse, loop, gate/release tras cambio de banco, choke, stealing sin clic excesivo, WAV inválido, pool compartido y retiro seguro.
+
+## Perform de escritorio
+
+A01–D16 tienen cursores one-shot independientes. Cambiar de banco solo cambia la selección de UI. Un worker prepara el WAV y la forma de onda; main publica una instantánea inmutable por bloque. Dos slots acotados permiten retirar el anterior tras confirmación del callback, con un único cambio pendiente. El callback usa punteros prestados y reinicia las voces de pads sustituidos. Los demás cursores se conservan y la destrucción de recursos ocurre fuera de audio. Los disparos distintos se conservan en una máscara de 64 bits; los duplicados del mismo pad dentro de un bloque se coalescen. El kit preparado se limita a 120 MiB de WAV y PCM, con dos kits durante una sustitución completa. Validar este presupuesto y la carga con 64 voces en la consola.

@@ -14,7 +14,25 @@ Sprint 0 definido en [SPRINT_0.md](docs/development/SPRINT_0.md). P0 indica trab
 | S0-07 | Pendiente | P0 | S0-01, S0-06 | Fijar toolchain y sysroot acordes al firmware. Verificar ELF, intérprete y bibliotecas. Registrar compilación reproducible y arranque real con display, input y audio. | Sol High, Astra High ante incompatibilidad de ABI o enlazado sin resolver |
 | S0-08 | Pendiente | P0 | S0-07 | Ejecutar 30 min con carga de UI. Registrar p50/p99/máximo de callback, deadlines, RSS y FPS; medir latencia física si hay equipo y registrar método. Objetivos p99 <50% del bloque y cero deadlines perdidos. | Sol High para analizar mediciones, Astra High ante regresiones sin explicar |
 | DESK-01 | Completada | P1 | S0-06 | Abrir pantalla Perform experimental de escritorio; mostrar A01–A04 y dispararlos con J/I/K/L (Y/X/B/A), sin interferir con el modo de diagnóstico. Por ahora comparten el clip sintético y una voz; pruebas de mapping y smoke UI. | Sol Medium |
-| DESK-02 | Pendiente | P1 | DESK-01 | Cargar un WAV local validado fuera del callback y asignarlo a un pad; mantener edición no destructiva y añadir pruebas de formatos y entradas negativas antes de ampliar bancos/voz. | Sol High |
+| DESK-02 | Completada en macOS | P1 | DESK-01 | Cargar un WAV local validado fuera del callback y asignarlo a un pad; mantener edición no destructiva y añadir pruebas de formatos y entradas negativas antes de ampliar bancos/voz. | Sol High |
+| DESK-03 | Completada en macOS | P1 | DESK-02 | Asignar archivos PCM16 independientes a los cuatro pads de Perform, validar argumentos y preparar los clips antes de audio. | Sol High |
+| DESK-04 | Completada en macOS | P1 | DESK-03 | Mezclar cuatro one-shots simultáneos, reiniciar por pad y verificar límites y silencio final. | Sol High |
+| DESK-05 | Completada en macOS | P1 | DESK-04 | Banco A de 16 pads con cuatro grupos, selección tap/hold, asignación por pad y temas en Perform. | Sol High |
+| DESK-06 | Completada en macOS | P1 | DESK-05 | Reducir el bloque de Perform y verificar el formato SDL negociado. Medición física y estrés pendientes. | Sol High |
+| DESK-07 | Completada en macOS | P1 | DESK-06 | Guardar y reabrir kits locales de Perform con copia WAV, validación y publicación atómica del directorio. | Sol High |
+| DESK-08 | Completada en macOS | P1 | DESK-07 | Implementar UI pixel art de Perform con cuadrícula 4×4, forma de onda real y selección silenciosa por flechas. | Sol Medium |
+| DESK-09 | Completada en macOS | P1 | DESK-08 | Alinear geometría, tipografía, estados y pie de Perform con el mockup Dusty Jazz. | Sol Medium |
+| DESK-10 | Completada en macOS | P1 | DESK-09 | Reproducir el peso, métricas y alineación del texto del mockup. | Sol Medium |
+| DESK-11 | Completada en macOS | P1 | DESK-10 | Simular la salida de 640 × 480 de la consola y rasterizar la tipografía a resolución nativa. | Sol Medium |
+| DESK-12 | Completada en macOS | P1 | DESK-11 | Maquetar las ocho pantallas principales y conectar pestañas y atajos sin interrumpir las voces. | Sol Medium |
+| DESK-13 | Completada en macOS | P1 | DESK-12 | Completar ocho vistas secundarias, teclado virtual y directorio editable de los mockups. | Sol Medium |
+| DESK-14 | Completada en macOS | P1 | DESK-13 | Importar WAV desde FILE, publicarlos sin bloquear el callback y conservar la asignación ante un rechazo. | Sol High |
+| DESK-15 | Completada en macOS | P1 | DESK-14 | Nombrar, guardar y reabrir kits desde Projects. Reinicio verificado con dos procesos y audio SDL nativo en macOS. | Sol High |
+| DESK-16 | Completada en macOS | P1 | DESK-15 | Bancos A–D de 16 pads, voces continuas entre bancos y flujo integrado. Continuidad audible confirmada por el usuario en macOS. | Sol High |
+| DESK-17 | Completada en macOS | P1 | DESK-16 | Abrir FILE con Select+L2 sobre el pad actual y asignar sin ratón con un controlador SDL mapeado. | Sol Medium |
+| DESK-18 | Completada en macOS | P1 | DESK-17 | Abrir el selector dedicado de WAV desde Perform, conservar FILE general y mantener la asignación al pad fijado. | Sol Medium |
+| DESK-19 | Completada en macOS | P1 | DESK-18 | Centralizar samples y kits en una raíz configurable, limitar navegación y preparar WAV de prueba. | Sol Medium |
+| DESK-20 | Completada en macOS | P1 | DESK-19 | Refrescar WAV al reabrir el selector y verificar con un archivo añadido después del primer escaneo. | Sol Medium |
 | KIT-01 | Pendiente | P1 | S0-04 | Tras resolver el diagnóstico físico del control, revisar y trasladar de forma completa la información útil del Design Kit v1 al proyecto. Comparar especificaciones, docs, arte, mockups, muestras, presets y esquemas con las fuentes vigentes; resolver conflictos y registrar qué queda adoptado, experimental o histórico. | Sol Medium; Sol High si aparecen conflictos de contrato |
 
 S0-02 tiene historial Git nuevo y los tres presets verificados en macOS arm64. S0-01 puede avanzar en paralelo al trabajo desktop cuando haya consola. Para el audio usar 48 kHz/512 frames como punto de partida y 256 como prueba posterior. Confirmar política de negociación antes de fijar el comportamiento de S0-05. Registrar método y configuración según [TESTING](docs/development/TESTING.md).

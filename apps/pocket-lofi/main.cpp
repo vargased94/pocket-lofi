@@ -1,6 +1,9 @@
 #include "ui/window.hpp"
+#include "ui/desktop_library.hpp"
+#include "storage/perform_kit.hpp"
 
 #include <cstdio>
+#include <optional>
 #include <string_view>
 
 int main(int argc, char* argv[]) {
@@ -11,12 +14,114 @@ int main(int argc, char* argv[]) {
         std::puts("Pocket Lo-Fi " POCKET_LOFI_VERSION);
         return 0;
     }
-    if (argc == 2 && std::string_view{argv[1]} == "--perform-dev") {
-        return pocket_lofi::ui::runWindow("amber", false, false, true);
-    }
-    if (argc == 3 && std::string_view{argv[1]} == "--perform-dev" &&
-        std::string_view{argv[2]} == "--smoke-test") {
-        return pocket_lofi::ui::runWindow("amber", true, false, true);
+    if (std::string_view{argv[1]} == "--perform-dev") {
+        pocket_lofi::PerformWavPaths paths{};
+        std::string_view theme = "amber";
+        bool hasTheme = false;
+        const char* loadKit = nullptr;
+        const char* saveKit = nullptr;
+        const char* dataRoot = nullptr;
+        bool smokeTest = false;
+        bool valid = true;
+        int arg = 2;
+        while (arg < argc) {
+            const std::string_view option{argv[arg++]};
+            if (option == "--smoke-test" && arg == argc) {
+                smokeTest = true;
+                break;
+            }
+
+            if (option == "--theme" && arg < argc && !hasTheme) {
+                theme = argv[arg++];
+                hasTheme = true;
+                continue;
+            }
+
+            if (option == "--kit" && arg < argc && loadKit == nullptr) {
+                loadKit = argv[arg++];
+                continue;
+            }
+            if (option == "--save-kit" && arg < argc && saveKit == nullptr) {
+                saveKit = argv[arg++];
+                continue;
+            }
+
+            if (option == "--data-root" && arg < argc && dataRoot == nullptr) {
+                dataRoot = argv[arg++];
+                continue;
+            }
+
+            std::optional<std::size_t> pad = 0;
+            if (option == "--pad" && arg < argc) {
+                pad = pocket_lofi::parsePadId(argv[arg++]);
+            } else if (option != "--wav") {
+                valid = false;
+                break;
+            }
+            if (!pad || arg == argc) {
+                valid = false;
+                break;
+            }
+            const auto index = *pad;
+            if (paths[index] != nullptr) {
+                valid = false;
+                break;
+            }
+            paths[index] = argv[arg++];
+        }
+        if (valid && !(saveKit != nullptr && (smokeTest || hasTheme || dataRoot != nullptr))) {
+            pocket_lofi::storage::KitPaths kitPaths{};
+            pocket_lofi::storage::KitNames kitNames{};
+            pocket_lofi::PerformWavPaths labels{};
+            std::string error;
+            if (dataRoot != nullptr) {
+                const auto folders = pocket_lofi::ui::prepareDataFolders(dataRoot, error);
+                if (!folders) {
+                    std::fprintf(stderr, "%s\n", error.c_str());
+                    return 1;
+                }
+                for (const auto* path : paths) {
+                    if (path != nullptr && !pocket_lofi::ui::resolveInside(folders->samples, path)) {
+                        std::fputs("Startup WAV must be inside the data samples folder\n", stderr);
+                        return 1;
+                    }
+                }
+                if (loadKit != nullptr) {
+                    const auto kit = pocket_lofi::ui::resolveInside(folders->kits, loadKit);
+                    if (!kit || kit->parent_path() != folders->kits) {
+                        std::fputs("Startup kit must be inside the data kits folder\n", stderr);
+                        return 1;
+                    }
+                }
+            }
+            if (loadKit != nullptr) {
+                if (!pocket_lofi::storage::loadPerformKit(loadKit, kitPaths, error, &kitNames)) {
+                    std::fprintf(stderr, "%s\n", error.c_str());
+                    return 1;
+                }
+                for (std::size_t pad = 0; pad < paths.size(); ++pad) {
+                    if (paths[pad] == nullptr && !kitPaths[pad].empty()) {
+                        paths[pad] = kitPaths[pad].c_str();
+                        if (!kitNames[pad].empty()) {
+                            labels[pad] = kitNames[pad].c_str();
+                        }
+                    } else {
+                        kitNames[pad].clear();
+                    }
+                }
+            }
+            if (saveKit != nullptr) {
+                pocket_lofi::audio::KitAssets assets;
+                if (!pocket_lofi::storage::preparePerformKit(paths, 48000, assets, error, &kitNames) ||
+                    !pocket_lofi::storage::savePerformAssets(saveKit, assets, error)) {
+                    std::fprintf(stderr, "%s\n", error.c_str());
+                    return 1;
+                }
+                std::printf("Saved Perform kit: %s\n", saveKit);
+                return 0;
+            }
+            return pocket_lofi::ui::runWindow(theme, smokeTest, false, true, paths, labels, dataRoot);
+        }
     }
     if (argc == 2 && std::string_view{argv[1]} == "--smoke-test") {
         return pocket_lofi::ui::runWindow("amber", true);
@@ -30,6 +135,6 @@ int main(int argc, char* argv[]) {
         return pocket_lofi::ui::runWindow("amber", argc == 3, true);
     }
 
-    std::fputs("Usage: pocket-lofi [--version | --theme ID | --smoke-test | --anbernic-dev | --perform-dev]\n", stderr);
+    std::fputs("Usage: pocket-lofi [--version | --theme ID | --smoke-test | --anbernic-dev | --perform-dev [--wav FILE] [--pad ID FILE]... [--theme ID] [--kit DIR] [--save-kit DIR] [--data-root DIR]]\n", stderr);
     return 2;
 }

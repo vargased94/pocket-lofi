@@ -75,3 +75,65 @@ S0-07 (firmware, ABI, libc y SDL2 de RG35XX Pro) sigue pendiente de consola. En 
 ### DESK-01 — primera pantalla Perform (2026-11-30)
 
 Se añadió `--perform-dev`: pantalla pixel art con pads A01–A04; J/I/K/L los disparan como Y/X/B/A, sin interferir con el diagnóstico. Los pads comparten el clip sintético y una sola voz, y la UI lo indica. CTest de mapping y smoke UI incluido. Próximo incremento desktop: cargar un WAV local en un pad fuera del callback; no prometer todavía bancos, voces independientes ni guardado.
+
+### DESK-02 y consola (2026-11-30)
+
+En la Mac mini, `./build/desktop-release/pocket-lofi --perform-dev --wav build/perform-a01.wav` carga el WAV de prueba local en A01. A02–A04 conservan el clip sintético; los cuatro usan una voz. Los presets de este workspace tienen configurado el SDL2 exacto en la caché de CMake. Pasaron 9/9 pruebas en cada preset y el smoke con y sin archivo válido. El usuario confirmó reproducción audible al pulsar las teclas de Perform en la Mac mini el 30 de noviembre.
+
+Las capturas de la consola confirman MustardOS 2606.0 Andromeda, build `db2a3bd0`, Linux 4.9.170, `aarch64` y pantalla 640 × 480. Para S0-01 y S0-07 falta extraer o inspeccionar el userspace de esa versión. Si hay terminal o SSH en la consola, recoger primero esta información de solo lectura:
+
+```sh
+uname -m
+command -v getconf >/dev/null && getconf LONG_BIT
+command -v getconf >/dev/null && getconf GNU_LIBC_VERSION
+ls -l /lib/ld* /lib64/ld* /lib/libc.so* /usr/lib/libSDL2* /lib/libSDL2* 2>/dev/null
+ls /dev/dri /dev/input /dev/snd 2>/dev/null
+```
+
+Registrar después la clase, máquina e intérprete ELF de un ejecutable del firmware y los símbolos requeridos por el build ARM. El frontend oficial usa una cadena `aarch64-buildroot-linux-gnu` para Cortex-A53. Falta conseguir un sysroot compatible y verificar SDL2 contra él. El ejecutable generado en la Mac es Mach-O; aún no hay paquete para consola. [Frontend de MustardOS](https://github.com/MustardOS/frontend/blob/main/README.md).
+
+### Prioridad de trabajo
+
+Desarrollo y verificación de la beta local en la Mac. La RG35XX Pro queda para la sesión nocturna. DESK-03 permite repetir `--pad A01 FILE` a `--pad A04 FILE` al abrir Perform. Se mantiene una voz y las asignaciones duran la sesión. El siguiente incremento de escritorio es añadir voces independientes para que los clips puedan solaparse.
+
+DESK-04 completado en macOS. Perform reproduce hasta cuatro one-shots simultáneos. Verificar en una sola sesión J/I/K/L, disparos dobles y repetición de un pad mientras otro suena. Debug, Release y ASan/UBSan pasaron 9/9 por preset. Pendiente escuchar la mezcla de la nueva versión.
+
+### DESK-05
+
+El usuario confirmó la versión de cuatro voces y pidió agrupar las pruebas manuales. Se añadió el banco A de 16 pads, grupos por tap/hold, selector de tema al iniciar y salida con Esc. El kit sintético local está en `build/perform-kit` y cubre percusión, bajos, acordes y texturas. Prueba manual conjunta pendiente para el banco completo.
+
+El usuario confirmó el banco de 16 pads y reportó retardo percibido. Perform abre ahora con un bloque menor. En la Mac mini, SDL negoció 48 kHz, float32, estéreo y 128 frames con el kit completo. La evaluación audible del cambio queda para la siguiente prueba conjunta.
+
+### DESK-07
+
+El usuario confirmó la mejora de respuesta con el bloque de 128 frames. Pidió cerrar cada instancia de prueba al confirmar su funcionamiento, antes de abrir una siguiente. En la comprobación de procesos de la Mac no aparecieron instancias activas de Pocket Lo-Fi.
+
+Guardar con `--perform-dev --pad A01 archivo.wav --save-kit DIR` y reabrir con `--perform-dev --kit DIR`. El kit de 16 pads guardado en `build/dusty-perform-kit` pasó la comprobación de arranque con audio y video dummy. Se verificó que la copia de A16 coincide byte por byte con el original. La comprobación audible de reapertura se reserva para el siguiente bloque manual.
+
+### DESK-08
+
+Perform tiene una primera interfaz basada en el Design Kit. Muestra los 16 pads, el grupo activo y la forma de onda real del seleccionado. Las flechas izquierda y derecha cambian la selección sin reproducir. La prueba manual conjunta incluye el kit reabierto y estas interacciones.
+
+DESK-09 aproxima Perform al mockup Dusty Jazz. La captura del render SDL con los WAV de prueba está en `build/perform-preview/perform.png`. La cabecera usa datos reales de audio y grupo; las pestañas futuras aparecen atenuadas.
+
+DESK-10 identificó la rasterización de DejaVu Sans Mono 2.37 del mockup. Perform usa su atlas local en tamaños 6–10 px, con soporte de medio píxel para centrado. La captura actualizada está en `build/perform-preview/perform.png`.
+
+DESK-11 mantiene la geometría lógica de Perform y renderiza su tipografía en la salida física de 640 × 480. La ventana nativa de la Mac confirmó `PERFORM VIDEO 640 x 480`. Queda pendiente comparar en la pantalla física de la consola.
+
+DESK-12 añade navegación entre Perform, Chop, Seq, FX, Mix, File, Projects y Settings. Se entra con clic, Tab/Shift+Tab o acordes Shift. Solo Perform tiene motor conectado. Chop reutiliza la onda del pad seleccionado. La lámina de capturas SDL está en `build/perform-preview/workspace.png`.
+
+DESK-13 completa las 16 vistas del kit y el teclado virtual. Mockups editables en `design/mockups/`, con 128 SVG copiados byte por byte de las ocho paletas y una propuesta de teclado. Motores de vistas secundarias pendientes. Referencia visual renderizada en `build/perform-preview/secondary-screens.png`.
+
+### DESK-14 a DESK-16 · flujo de escritorio
+
+Seleccionar pad en Perform, abrir FILE, elegir WAV, tocar y cambiar de banco. En Projects, F1 abre el teclado virtual, Enter confirma el nombre y F2 guarda. Volver a abrir desde la lista y comprobar que se restauran nombres y sonidos. El usuario hará una sola prueba manual del bloque. Las generaciones anteriores de 16 pads se siguen leyendo desde el arranque.
+
+DESK-17 conecta Select+L2 con la asignación WAV al pad seleccionado. En la Mac se prueba con Shift+2, flechas, Enter y K. La compilación usa las posiciones normalizadas SDL para el mando; su equivalencia física queda pendiente en la RG35XX Pro.
+
+DESK-18 cambia la entrada rápida desde Perform a SELECT WAV, con el pad de destino fijado, confirmación por Enter/A y regreso a Perform. La pestaña FILE sigue disponible. Se repitió la prueba sintética de importación y reapertura desde el atajo.
+
+DESK-19 añade `--data-root`, inicia SELECT WAV y FILE en `samples/` y guarda en `kits/`. La Mac de prueba usa `userdata/desktop-test` con 16 WAV. El lanzador RG35XX Pro debe proporcionar la raíz de la tarjeta después de validar montaje.
+
+DESK-20 refresca la lista al volver a abrir SELECT WAV. Para la prueba manual de bancos, `userdata/desktop-test/samples/BANK SWITCH 6S.wav` dura seis segundos. La ventana ya abierta se conserva para proteger sus asignaciones.
+
+Prueba manual en la Mac mini confirmada por el usuario el 30 de noviembre. El WAV sintético de seis segundos en A01 siguió sonando al cambiar al banco B y disparar otro pad. La persistencia quedó verificada el mismo día con eventos SDL automatizados en dos procesos y una carpeta descartable. El primero importó B02 y D16, nombró el kit en el teclado virtual y lo guardó desde Projects junto con A01. El segundo arrancó sin WAV asignados, abrió el kit desde Projects, confirmó los tres nombres y solicitó reproducir A01 y B02. Los tres WAV guardados conservaron los bytes originales. Pasó con SDL dummy y con el backend nativo macOS a 48 kHz, estéreo, float32 y 128 frames. Queda pendiente el gate físico de la RG35XX Pro.

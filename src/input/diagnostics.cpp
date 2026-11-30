@@ -33,7 +33,7 @@ static_assert(actionNames.size() == index(Action::Count));
 static_assert(controllerButtons.size() == index(Action::Count));
 }
 
-Diagnostics::Diagnostics(Profile profile) : profile_(profile) {
+Diagnostics::Diagnostics(Profile profile, bool trace) : profile_(profile), trace_(trace) {
     SDL_SetHintWithPriority(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0", SDL_HINT_OVERRIDE);
     openFirst();
 }
@@ -54,20 +54,22 @@ void Diagnostics::openFirst() {
         instance_ = SDL_JoystickInstanceID(joystick_);
         SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joystick_), guid_.data(),
                                   static_cast<int>(guid_.size()));
-        std::printf("Joystick connected: %s GUID=%s mode=%s\n", name().data(), guid_.data(),
-                    mapped() ? "GameController" : "raw");
-        if (controller_) {
-            std::printf("SDL mapped: start=%d back=%d shoulders=%d/%d triggers=%d/%d sticks=%d%d/%d%d\n",
-                        SDL_GameControllerHasButton(controller_, SDL_CONTROLLER_BUTTON_START),
-                        SDL_GameControllerHasButton(controller_, SDL_CONTROLLER_BUTTON_BACK),
-                        SDL_GameControllerHasButton(controller_, SDL_CONTROLLER_BUTTON_LEFTSHOULDER),
-                        SDL_GameControllerHasButton(controller_, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER),
-                        SDL_GameControllerHasAxis(controller_, SDL_CONTROLLER_AXIS_TRIGGERLEFT),
-                        SDL_GameControllerHasAxis(controller_, SDL_CONTROLLER_AXIS_TRIGGERRIGHT),
-                        SDL_GameControllerHasAxis(controller_, SDL_CONTROLLER_AXIS_LEFTX),
-                        SDL_GameControllerHasAxis(controller_, SDL_CONTROLLER_AXIS_LEFTY),
-                        SDL_GameControllerHasAxis(controller_, SDL_CONTROLLER_AXIS_RIGHTX),
-                        SDL_GameControllerHasAxis(controller_, SDL_CONTROLLER_AXIS_RIGHTY));
+        if (trace_) {
+            std::printf("Joystick connected: %s GUID=%s mode=%s\n", name().data(), guid_.data(),
+                        mapped() ? "GameController" : "raw");
+            if (controller_) {
+                std::printf("SDL mapped: start=%d back=%d shoulders=%d/%d triggers=%d/%d sticks=%d%d/%d%d\n",
+                            SDL_GameControllerHasButton(controller_, SDL_CONTROLLER_BUTTON_START),
+                            SDL_GameControllerHasButton(controller_, SDL_CONTROLLER_BUTTON_BACK),
+                            SDL_GameControllerHasButton(controller_, SDL_CONTROLLER_BUTTON_LEFTSHOULDER),
+                            SDL_GameControllerHasButton(controller_, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER),
+                            SDL_GameControllerHasAxis(controller_, SDL_CONTROLLER_AXIS_TRIGGERLEFT),
+                            SDL_GameControllerHasAxis(controller_, SDL_CONTROLLER_AXIS_TRIGGERRIGHT),
+                            SDL_GameControllerHasAxis(controller_, SDL_CONTROLLER_AXIS_LEFTX),
+                            SDL_GameControllerHasAxis(controller_, SDL_CONTROLLER_AXIS_LEFTY),
+                            SDL_GameControllerHasAxis(controller_, SDL_CONTROLLER_AXIS_RIGHTX),
+                            SDL_GameControllerHasAxis(controller_, SDL_CONTROLLER_AXIS_RIGHTY));
+            }
         }
     }
 }
@@ -118,7 +120,7 @@ void Diagnostics::updateActions(Uint32 timestamp, bool cancelled) {
             (releases_[i] == Release::Cancelled ? "CANCEL" :
              releases_[i] == Release::Long ? "LONG UP" : "SHORT UP");
         std::snprintf(actionEvent_.data(), actionEvent_.size(), "%s %s", actionNames[i], transition);
-        std::puts(actionEvent_.data());
+        if (trace_) std::puts(actionEvent_.data());
     }
 }
 
@@ -163,7 +165,7 @@ bool Diagnostics::handle(const SDL_Event& event) {
         return false;
     case SDL_JOYDEVICEREMOVED:
         if (joystick_ && event.jdevice.which == instance_) {
-            std::printf("Joystick disconnected: %s GUID=%s\n", name().data(), guid_.data());
+            if (trace_) std::printf("Joystick disconnected: %s GUID=%s\n", name().data(), guid_.data());
             close();
             updateActions(timestamp, true);
             openFirst();
@@ -203,7 +205,7 @@ bool Diagnostics::handle(const SDL_Event& event) {
             std::snprintf(rawEvent_.data(), rawEvent_.size(), "BUTTON %u %s",
                           static_cast<unsigned>(event.jbutton.button),
                           event.type == SDL_JOYBUTTONDOWN ? "DOWN" : "UP");
-            std::puts(rawEvent_.data());
+            if (trace_) std::puts(rawEvent_.data());
             return true;
         }
         return false;
@@ -218,7 +220,7 @@ bool Diagnostics::handle(const SDL_Event& event) {
         if (joystick_ && event.jhat.which == instance_) {
             std::snprintf(rawEvent_.data(), rawEvent_.size(), "HAT %u %02X",
                           static_cast<unsigned>(event.jhat.hat), static_cast<unsigned>(event.jhat.value));
-            std::puts(rawEvent_.data());
+            if (trace_) std::puts(rawEvent_.data());
             return true;
         }
         return false;

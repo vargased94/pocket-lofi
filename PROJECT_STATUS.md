@@ -73,3 +73,44 @@ Prueba de teclado físico en Pocket Lo-Fi Windows (2026-11-29): el usuario repor
 
 Alcance acordado (2026-11-29): usar teclado durante el desarrollo desktop. El 80BitDo queda descartado como dispositivo de prueba. Probar controles físicos al trabajar con la consola RG35XX Pro. S0-05 y S0-06 están verificados en desktop; el siguiente incremento es S0-07, toolchain/sysroot de la consola.
 S0-05 y S0-06 cerrados en Windows desktop (2026-11-29): tono y WAV audibles confirmados por el usuario; CTest Debug 7/7. El 30 de noviembre empezó DESK-01 para una primera superficie Perform antes del acceso a consola.
+
+## DESK-02 y preparación de consola (2026-11-30)
+
+- Mac mini arm64 con Apple Clang 21.0.0, CMake/CTest 4.5.1 y SDL2 2.32.10 compilado localmente en `build/dependencies`. Debug, Release y ASan/UBSan compilaron y pasaron 9/9 cada uno con `cmake --build --preset` y `ctest --preset`. El smoke de carga local aceptó PCM16 válido y devolvió código 1 con un archivo inexistente. El usuario confirmó reproducción audible con las teclas de Perform en la Mac mini.
+- RG35XX Pro física, capturas del 29 de noviembre. MustardOS 2606.0 Andromeda, build `db2a3bd0`, Linux 4.9.170, arquitectura reportada `aarch64`, Cortex-A53 de cuatro núcleos, Mali-G31, pantalla 640 × 480 y 973.35 MB de RAM reportados. Pendientes ABI de userspace, intérprete ELF, libc, SDL2, audio y controles. [Índice oficial de MustardOS](https://muos.dev/installation/torrents).
+
+### DESK-03
+
+Cuatro pads con asignaciones WAV independientes al arranque. Cada clip es inmutable durante la vida del dispositivo. Los disparos pendientes se coalescen al último por bloque y los pads comparten una voz. Desarrollo y pruebas en la Mac hasta la beta de escritorio. Validación de hardware por la noche.
+
+DESK-04 añade cuatro voces fijas para Perform y mantiene los clips inmutables. Pruebas deterministas de mezcla, retrigger, fin de clips, saturación y cero operaciones de heap durante render. `cmake --build --preset` y `ctest --preset` en Debug, Release y ASan/UBSan, con 9/9 en cada uno.
+
+DESK-05 completado en macOS. Perform abre hasta 16 WAV y mezcla las voces aunque cambie el grupo visible. Debug, Release y ASan/UBSan pasaron 9/9 cada uno con `cmake --build --preset` y `ctest --preset`. Smoke Release con SDL dummy cargó el kit de 16 WAV en las ocho paletas. Se comprobó rechazo de A17 y WAV inexistente en A16. Pendiente prueba audible del banco completo.
+
+DESK-06 redujo el bloque solicitado por Perform de 512 a 128 frames, con reintentos a 256 y 512 si falla la apertura. SDL nativo negoció 128 frames a 48 kHz en la Mac mini. Debug, Release y ASan/UBSan pasaron 9/9 cada uno con `cmake --build --preset` y `ctest --preset`. CTest con SDL dummy verifica 128 frames para Perform y 512 para el diagnóstico. Falta medir latencia física y margen de CPU bajo carga sostenida.
+
+DESK-07 implementó guardado y apertura de kits locales de Perform con publicación por generaciones inmutables. Debug, Release y ASan/UBSan pasaron 9/9 cada uno con `cmake --build --preset` y `ctest --preset`. La prueba verifica preservación de bytes, rechazo al sobrescribir, ausencia de generación publicada tras un WAV inválido y detección de un sample faltante. Se exportó y reabrió el kit de 16 pads en Release con SDL dummy. Pendientes escucha de reapertura y pruebas de durabilidad física.
+
+DESK-08 implementó la primera UI propia de Perform en SDL a 320 × 240. Las ondas se preparan una vez en main con clips inmutables. Pasaron 9/9 por preset Debug, Release y ASan/UBSan, con pruebas de picos PCM y selección por flechas sin trigger. El kit completo superó el smoke con las ocho paletas.
+
+DESK-09 adoptó la geometría del mockup para cabecera, forma de onda, cuadrícula y pie. Se revisó el render SDL de 640 × 480 frente a la referencia del Design Kit. Debug, Release y ASan/UBSan pasaron 9/9 cada uno.
+
+DESK-10 igualó la métrica, los tamaños, las líneas base y la cobertura de la tipografía del mockup. En regiones de marca, título, KICK, SNARE, HAT y PERF, la captura SDL difirió como máximo en 3 de 255 niveles por canal RGB. Debug, Release y ASan/UBSan pasaron 9/9 por preset, y las ocho paletas abrieron el kit en smoke.
+
+DESK-11 rasterizó el atlas tipográfico de Perform directamente para 640 × 480. SDL nativo en macOS confirmó esa salida. Debug, Release y ASan/UBSan pasaron 9/9 cada uno. El smoke con las ocho paletas verificó la salida de 640 × 480 con escala lógica entera 2×.
+
+DESK-12 maquetó las ocho pantallas principales. Pruebas de clic, atajos, vuelta circular y Esc. El smoke dibuja cada pantalla a 640 × 480 y verifica la pestaña activa. Debug, Release y ASan/UBSan pasaron 9/9 por preset y el kit pasó smoke en las ocho paletas. Pendiente navegación interactiva en la consola.
+
+DESK-13 añadió ocho vistas secundarias, rutas contextuales y teclado virtual con borrador acotado y confirmación. Pruebas de navegación y borrador, más smoke de las 17 vistas a 640 × 480 en ocho paletas. Debug, Release y ASan/UBSan pasaron 9/9 por preset. Pendiente prueba de interacción en la RG35XX Pro.
+
+DESK-14 a DESK-16 conectaron FILE y Projects con Perform y completaron 64 pads en cuatro bancos. Debug, Release y ASan/UBSan pasaron 9/9 cada uno. Se verificó con eventos SDL sintéticos en el loop de la ventana el rechazo de un WAV inválido, importación en B02, cambio de banco, drop en D16, nombre, guardado y apertura. Una segunda ejecución abrió la generación guardada y los WAV se compararon byte por byte. Pendientes la prueba audible agrupada y el presupuesto físico en RG35XX Pro.
+
+DESK-17 conectó cruceta y botones de mando mapeado con FILE y Perform. Las pruebas cubren selección silenciosa, prioridad y liberación del acorde Select+L2, asignación y vuelta. Debug, Release y ASan/UBSan pasaron 9/9 por preset. Falta validar controles integrados y asignar un WAV en la consola.
+
+DESK-18 añadió el selector dedicado SELECT WAV al flujo de Perform. Prueba automatizada con navegación, rechazo de WAV inválido, asignación y reapertura del kit. Debug, Release y ASan/UBSan pasaron 9/9 por preset.
+
+DESK-19 centralizó datos de Perform y verificó rechazo de rutas fuera de biblioteca, carpetas hermanas y enlaces simbólicos externos. Debug, Release y ASan/UBSan pasaron 9/9 por preset. Se repitió guardado y reapertura del flujo SDL con una raíz explícita. La ruta física de instalación sigue pendiente.
+
+DESK-20 corrige la lista en caché del selector WAV. El flujo SDL sintético detectó un WAV añadido tras el primer escaneo al reabrir el selector.
+
+Prueba audible de bancos confirmada por el usuario en la Mac mini. A01 siguió sonando al cambiar a B y disparar un pad. La prueba automatizada final de persistencia tras reiniciar pasó en dos procesos, tanto con SDL dummy como con audio nativo en la Mac mini. Projects volvió a abrir el kit con A01, B02 y D16, conservó los nombres y restauró los WAV byte por byte. El segundo proceso solicitó reproducir A01 y B02 con audio a 48 kHz, estéreo float32, 128 frames. En la verificación final, `cmake --build --preset` y `ctest --preset` pasaron 9/9 en Debug, Release y ASan/UBSan. La prueba de persistencia usó datos descartables. Siguen pendientes la validación física y las mediciones sostenidas en la RG35XX Pro.

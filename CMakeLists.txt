@@ -5,6 +5,7 @@ project(PocketLoFi VERSION 0.0.1 LANGUAGES CXX)
 option(POCKET_LOFI_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
 find_package(SDL2 2.32.10 EXACT CONFIG REQUIRED)
+find_package(Threads REQUIRED)
 
 include(cmake/ThemePalettes.cmake)
 set(POCKET_LOFI_PALETTES "")
@@ -42,9 +43,9 @@ read_input_profile(rg35xxpro pocket_lofi_anbernic)
 configure_file(src/input/profiles.hpp.in generated/profiles.hpp @ONLY)
 
 add_executable(pocket-lofi apps/pocket-lofi/main.cpp src/ui/window.cpp src/input/diagnostics.cpp
-    src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp)
+    src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp src/storage/perform_kit.cpp src/ui/desktop_library.cpp)
 target_include_directories(pocket-lofi PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(pocket-lofi PRIVATE SDL2::SDL2)
+target_link_libraries(pocket-lofi PRIVATE SDL2::SDL2 Threads::Threads)
 target_compile_definitions(pocket-lofi PRIVATE SDL_MAIN_HANDLED)
 target_compile_definitions(pocket-lofi PRIVATE POCKET_LOFI_VERSION="${PROJECT_VERSION}")
 
@@ -99,9 +100,9 @@ if(BUILD_TESTING)
     add_test(NAME input.diagnostics COMMAND input-diagnostics-test)
     set_tests_properties(input.diagnostics PROPERTIES TIMEOUT 10)
 
-    add_executable(audio-tone-test tests/audio_tone.cpp src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp)
+    add_executable(audio-tone-test tests/audio_tone.cpp src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp src/storage/perform_kit.cpp src/ui/desktop_library.cpp)
     target_include_directories(audio-tone-test PRIVATE src)
-    target_link_libraries(audio-tone-test PRIVATE SDL2::SDL2)
+    target_link_libraries(audio-tone-test PRIVATE SDL2::SDL2 Threads::Threads)
     target_compile_definitions(audio-tone-test PRIVATE SDL_MAIN_HANDLED)
     configure_cpp_target(audio-tone-test)
     add_test(NAME audio.tone COMMAND audio-tone-test)

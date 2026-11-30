@@ -13,7 +13,8 @@ static_assert(std::atomic<bool>::is_always_lock_free,
 
 constexpr int requestedSampleRate = 48'000;
 constexpr Uint8 requestedChannels = 2;
-constexpr Uint16 requestedFrames = 512;
+constexpr Uint16 diagnosticFrames = 512;
+constexpr std::array<Uint16, 3> performFrames{128, 256, diagnosticFrames};
 constexpr std::uint64_t toneDurationSeconds = 1;
 constexpr std::uint64_t fadeMilliseconds = 10;
 constexpr int callbackChannels = 2;
@@ -118,7 +119,7 @@ void DiagnosticTone::render(float* interleaved, std::size_t frames) noexcept {
 
 AudioOutput::~AudioOutput() { close(); }
 
-bool AudioOutput::open() noexcept {
+bool AudioOutput::open(const PerformWavPaths& padWavPaths, Mode mode, const PerformWavPaths& labels) noexcept {
     if (device_ != 0) {
         return true;
     }
@@ -131,13 +132,25 @@ bool AudioOutput::open() noexcept {
     desired.freq = requestedSampleRate;
     desired.format = AUDIO_F32SYS;
     desired.channels = requestedChannels;
-    desired.samples = requestedFrames;
     desired.callback = &AudioOutput::callback;
     desired.userdata = this;
 
-    device_ = SDL_OpenAudioDevice(nullptr, 0, &desired, &obtained_,
-                                  SDL_AUDIO_ALLOW_FREQUENCY_CHANGE |
-                                  SDL_AUDIO_ALLOW_SAMPLES_CHANGE);
+    const auto tryOpen = [&](Uint16 frames) {
+        desired.samples = frames;
+        device_ = SDL_OpenAudioDevice(nullptr, 0, &desired, &obtained_,
+                                      SDL_AUDIO_ALLOW_FREQUENCY_CHANGE |
+                                      SDL_AUDIO_ALLOW_SAMPLES_CHANGE);
+        return device_ != 0;
+    };
+    if (mode == Mode::Perform) {
+        for (const auto frames : performFrames) {
+            if (tryOpen(frames)) {
+                break;
+            }
+        }
+    } else {
+        tryOpen(diagnosticFrames);
+    }
     if (device_ == 0) {
         std::snprintf(status_.data(), status_.size(), "AUDIO OFF");
         return false;
@@ -168,6 +181,30 @@ bool AudioOutput::open() noexcept {
         return false;
     }
 
+    try {
+        for (std::size_t pad = 0; pad < padWavPaths.size(); ++pad) {
+            const auto* path = padWavPaths[pad];
+            if (path == nullptr) {
+                continue;
+            }
+            auto asset = preparePerformAsset(path, obtained_.freq,
+                labels[pad] == nullptr ? std::string_view{} : std::string_view{labels[pad]});
+            if (!asset || kitBytes(kits_[0]) + asset->wav.size() + asset->clip.bytes() > maxPerformKitBytes) {
+                close();
+                const auto id = padId(pad);
+                std::snprintf(status_.data(), status_.size(), "%s WAV REJECTED", id.data());
+                SDL_SetError("Invalid WAV or kit memory limit: %s", path);
+                return false;
+            }
+            kitViews_[0][pad] = &asset->clip;
+            kits_[0][pad] = std::move(asset);
+        }
+    } catch (...) {
+        close();
+        std::snprintf(status_.data(), status_.size(), "KIT UNAVAILABLE");
+        return false;
+    }
+
     std::snprintf(status_.data(), status_.size(), "AUDIO %dHz F32 %uch %uf P:TONE V:WAV READY",
                   obtained_.freq, static_cast<unsigned>(obtained_.channels),
                   static_cast<unsigned>(obtained_.samples));
@@ -183,6 +220,15 @@ void AudioOutput::close() noexcept {
     SDL_CloseAudioDevice(device_);
     device_ = 0;
     obtained_ = {};
+    pending_.store(Request::None, std::memory_order_relaxed);
+    playback_ = Request::None;
+    clipCursor_ = 0;
+    pendingPads_.store(0, std::memory_order_relaxed);
+    padVoices_ = {};
+    pendingKit_.store(-1, std::memory_order_relaxed);
+    activeKit_.store(0, std::memory_order_relaxed);
+    kitViews_ = {};
+    kits_ = {};
 }
 
 bool AudioOutput::handle(const SDL_Event& event) noexcept {
@@ -206,6 +252,36 @@ bool AudioOutput::playTestClip() noexcept {
     return true;
 }
 
+bool AudioOutput::playPad(std::size_t pad) noexcept {
+    if (device_ == 0 || pad >= performPadCount) {
+        return false;
+    }
+    pendingPads_.fetch_or(std::uint64_t{1} << pad, std::memory_order_release);
+    return true;
+}
+
+bool AudioOutput::submitKit(KitAssets kit) noexcept {
+    if (!available() || kitPending() || kitBytes(kit) > maxPerformKitBytes) {
+        return false;
+    }
+    const int slot = 1 - activeKit_.load(std::memory_order_acquire);
+    kits_[slot] = std::move(kit);
+    for (std::size_t pad = 0; pad < performPadCount; ++pad) {
+        const auto* asset = kits_[slot][pad].get();
+        kitViews_[slot][pad] = asset == nullptr ? nullptr : &asset->clip;
+    }
+    pendingKit_.store(slot, std::memory_order_release);
+    return true;
+}
+
+void AudioOutput::retireKit() noexcept {
+    if (!kitPending()) {
+        const int slot = 1 - activeKit_.load(std::memory_order_acquire);
+        kitViews_[slot] = {};
+        kits_[slot] = {};
+    }
+}
+
 void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
     if (stream == nullptr || length <= 0) {
         return;
@@ -217,25 +293,37 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
         return;
     }
 
+    int slot = output->activeKit_.load(std::memory_order_relaxed);
+    const int pending = output->pendingKit_.load(std::memory_order_acquire);
+    if (pending >= 0) {
+        output->padVoices_.retireChanged(output->kitViews_[slot], output->kitViews_[pending]);
+        slot = pending;
+        output->activeKit_.store(slot, std::memory_order_release);
+        output->pendingKit_.store(-1, std::memory_order_release);
+    }
+
     const auto request = output->pending_.exchange(Request::None, std::memory_order_acquire);
-    if (request == Request::Tone) {
-        output->tone_.start();
-        output->playback_ = Playback::Tone;
-    } else if (request == Request::Wav) {
-        output->tone_.active_ = false;
-        output->playback_ = Playback::Wav;
+    const auto padTriggers = output->pendingPads_.exchange(0, std::memory_order_acquire);
+    if (padTriggers != 0) {
+        output->playback_ = Request::None;
+    } else if (request != Request::None) {
+        output->padVoices_ = {};
+        output->playback_ = request;
         output->clipCursor_ = 0;
+        if (request == Request::Tone) {
+            output->tone_.start();
+        }
     }
 
     constexpr auto frameBytes = static_cast<std::size_t>(callbackChannels) * sizeof(float);
     const auto frames = byteCount / frameBytes;
     auto* samples = reinterpret_cast<float*>(stream);
-    if (output->playback_ == Playback::Tone) {
+    if (output->playback_ == Request::Tone) {
         output->tone_.render(samples, frames);
-    } else if (output->playback_ == Playback::Wav) {
+    } else if (output->playback_ == Request::Wav) {
         output->clip_.render(samples, frames, output->clipCursor_);
     } else {
-        std::memset(stream, 0, frames * frameBytes);
+        output->padVoices_.render(samples, frames, padTriggers, output->kitViews_[slot], output->clip_);
     }
     const auto renderedBytes = frames * frameBytes;
     if (renderedBytes < byteCount) {

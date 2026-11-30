@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <numbers>
 
@@ -149,6 +151,36 @@ bool WavClip::loadPcm16(std::span<const Uint8> wavBytes, int outputRate) noexcep
     }
 }
 
+std::vector<Uint8> readWavFile(const char* path) noexcept {
+    if (path == nullptr || *path == '\0') {
+        return {};
+    }
+    try {
+        const std::filesystem::path file{path};
+        if (!std::filesystem::is_regular_file(file)) {
+            return {};
+        }
+        const auto size = std::filesystem::file_size(file);
+        if (size < 44 || size > maxWavBytes) {
+            return {};
+        }
+        std::ifstream input{file, std::ios::binary};
+        std::vector<Uint8> bytes(static_cast<std::size_t>(size));
+        if (!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size)) ||
+            input.peek() != std::char_traits<char>::eof() || input.bad()) {
+            return {};
+        }
+        return bytes;
+    } catch (...) {
+        return {};
+    }
+}
+
+
+bool WavClip::loadPcm16File(const char* path, int outputRate) noexcept {
+    return loadPcm16(readWavFile(path), outputRate);
+}
+
 void WavClip::render(float* interleaved, std::size_t frameCount,
                      std::size_t& cursor) const noexcept {
     if (interleaved == nullptr) {
@@ -165,6 +197,80 @@ void WavClip::render(float* interleaved, std::size_t frameCount,
         }
         interleaved[frame * 2] = left;
         interleaved[frame * 2 + 1] = right;
+    }
+}
+
+void WavClip::summarize(std::span<WaveformColumn> columns) const noexcept {
+    std::fill(columns.begin(), columns.end(), WaveformColumn{});
+    const auto frameCount = frames();
+    if (frameCount == 0) {
+        return;
+    }
+    for (std::size_t i = 0; i < columns.size(); ++i) {
+        const auto start = i * frameCount / columns.size();
+        const auto end = std::max(start + 1, (i + 1) * frameCount / columns.size());
+        for (auto frame = start; frame < end; ++frame) {
+            auto& column = columns[i];
+            column.minimum = std::min({column.minimum, samples_[frame * 2], samples_[frame * 2 + 1]});
+            column.maximum = std::max({column.maximum, samples_[frame * 2], samples_[frame * 2 + 1]});
+        }
+    }
+}
+
+std::shared_ptr<const PerformAsset> preparePerformAsset(const char* path, int outputRate, std::string_view name) {
+    auto asset = std::make_shared<PerformAsset>();
+    asset->wav = readWavFile(path);
+    if (!asset->clip.loadPcm16(asset->wav, outputRate)) {
+        return {};
+    }
+    asset->clip.summarize(asset->waveform);
+    asset->name = name.empty() ? std::filesystem::path{path}.filename().string() : std::string{name};
+    if (asset->name.size() > 96) {
+        asset->name.resize(96);
+    }
+    return asset;
+}
+
+std::size_t kitBytes(const KitAssets& kit) noexcept {
+    std::size_t bytes = 0;
+    for (const auto& asset : kit) {
+        if (asset) {
+            bytes += asset->wav.size() + asset->clip.bytes();
+        }
+    }
+    return bytes;
+}
+
+void PadVoices::retireChanged(const Clips& oldClips, const Clips& newClips) noexcept {
+    for (std::size_t pad = 0; pad < count; ++pad) {
+        if (oldClips[pad] != newClips[pad]) {
+            voices_[pad] = {};
+        }
+    }
+}
+
+void PadVoices::render(float* output, std::size_t frames, std::uint64_t triggers,
+                       const Clips& clips, const WavClip& fallback) noexcept {
+    std::fill_n(output, frames * 2, 0.0F);
+    for (std::size_t pad = 0; pad < count; ++pad) {
+        auto& voice = voices_[pad];
+        if ((triggers & (std::uint64_t{1} << pad)) != 0) {
+            voice = {0, true};
+        }
+        if (!voice.active) {
+            continue;
+        }
+        const auto& clip = clips[pad] != nullptr ? *clips[pad] : fallback;
+        const auto available = std::min(frames, clip.frames() - voice.cursor);
+        for (std::size_t frame = 0; frame < available; ++frame) {
+            output[frame * 2] += clip.samples_[voice.cursor * 2] * 0.5F;
+            output[frame * 2 + 1] += clip.samples_[voice.cursor * 2 + 1] * 0.5F;
+            ++voice.cursor;
+        }
+        voice.active = voice.cursor < clip.frames();
+    }
+    for (std::size_t sample = 0; sample < frames * 2; ++sample) {
+        output[sample] = std::clamp(output[sample], -1.0F, 1.0F);
     }
 }
 

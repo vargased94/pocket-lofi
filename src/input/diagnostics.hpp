@@ -11,7 +11,7 @@
 namespace pocket_lofi::input {
 class Diagnostics {
 public:
-    explicit Diagnostics(Profile profile = developmentProfile);
+    explicit Diagnostics(Profile profile = developmentProfile, bool trace = true);
     ~Diagnostics();
     Diagnostics(const Diagnostics&) = delete;
     Diagnostics& operator=(const Diagnostics&) = delete;
@@ -35,6 +35,7 @@ private:
     bool keyboardAction(std::size_t index) const;
 
     Profile profile_;
+    bool trace_;
     std::array<bool, SDL_NUM_SCANCODES> keys_{};
     std::array<bool, static_cast<std::size_t>(Action::Count)> controllerActions_{};
     std::array<bool, static_cast<std::size_t>(Action::Count)> actions_{};

@@ -32,3 +32,39 @@
 ### 2026-11-30
 
 - Añadido DESK-01: modo `--perform-dev` con pads A01–A04, disparo J/I/K/L (Y/X/B/A) y pantalla independiente del diagnóstico. Por ahora los pads comparten el clip sintético y una voz. Añadidas pruebas de mapping, solicitud de clip y smoke de la ventana.
+
+- DESK-02 permite asignar un WAV PCM16 local a A01 desde `--perform-dev --wav FILE`. El dispositivo arranca con ambos clips preparados e inmutables. Se verificaron carga, rechazo, reproducción del buffer y ciclo de audio en macOS arm64.
+- Identificado el firmware físico de la RG35XX Pro mediante capturas del 29 de noviembre. MustardOS 2606.0 Andromeda, build `db2a3bd0`.
+
+- DESK-03 añade `--pad ID FILE` para asignar un WAV independiente a cada pad A01–A04 de Perform. Conserva el alias `--wav FILE` de A01.
+
+- DESK-04 añade cuatro voces one-shot simultáneas en Perform. Un disparo repetido reinicia su pad y las demás voces continúan.
+
+- DESK-05 amplía Perform al banco A de 16 pads, con grupos por tap/hold, hasta 16 voces, asignación de WAV al arrancar, temas en Perform y cierre con Esc.
+
+- DESK-06 reduce el bloque de audio solicitado por Perform en escritorio. El diagnóstico conserva su configuración de 512 frames.
+
+- DESK-07 añade guardado y apertura de kits locales de Perform con WAV originales y publicación de una generación inmutable.
+
+- DESK-08 añade cuadrícula de 16 pads, forma de onda del WAV seleccionado y selección silenciosa con flechas en Perform.
+
+- DESK-09 ajusta la UI de Perform a la composición del Design Kit e incorpora tipografía pixel art de 5 × 7.
+
+- DESK-10 usa un atlas incorporado de DejaVu Sans Mono 2.37 para reproducir el peso y la alineación del texto del mockup.
+
+- DESK-11 simula la resolución física de la RG35XX Pro en Perform y renderiza la tipografía a 640 × 480 para evitar duplicar sus píxeles.
+
+- DESK-12 conecta las ocho pestañas principales y añade las primeras vistas de Chop, Seq, FX, Mix, File, Projects y Settings.
+
+- DESK-13 completa las vistas secundarias del Design Kit, añade teclado virtual y reúne las fuentes SVG editables en `design/mockups/`.
+
+- DESK-14 a DESK-16 añaden importación WAV en FILE, guardado y apertura de kits en Projects y bancos A–D. La carga prepara los clips en segundo plano y publica cambios de pad fuera de la ruta de I/O del callback.
+
+- DESK-17 añade el acceso rápido a FILE con Select+L2 y asignación de WAV con cruceta y botones de un controlador SDL mapeado.
+
+- DESK-18 abre el selector dedicado SELECT WAV desde Perform y conserva el acceso general a FILE.
+
+- DESK-19 añade una raíz de datos configurable, restringe SELECT WAV y FILE a samples y guarda kits en la misma raíz.
+
+- DESK-20 vuelve a leer la carpeta de WAV al entrar en SELECT WAV o FILE.
+- Verificado en macOS el flujo de guardado y reapertura desde Projects después de reiniciar, con WAV en tres bancos.

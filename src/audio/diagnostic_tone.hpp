@@ -48,17 +48,29 @@ public:
     AudioOutput& operator=(const AudioOutput&) = delete;
     ~AudioOutput();
 
-    [[nodiscard]] bool open() noexcept;
+    enum class Mode { Diagnostic, Perform };
+    [[nodiscard]] bool open(const PerformWavPaths& padWavPaths = {},
+                            Mode mode = Mode::Diagnostic, const PerformWavPaths& labels = {}) noexcept;
     void close() noexcept;
     [[nodiscard]] bool handle(const SDL_Event& event) noexcept;
     [[nodiscard]] bool playTestClip() noexcept;
+    [[nodiscard]] bool playPad(std::size_t pad) noexcept;
+    [[nodiscard]] bool submitKit(KitAssets kit) noexcept;
+    void retireKit() noexcept;
+    [[nodiscard]] bool kitPending() const noexcept { return pendingKit_.load(std::memory_order_acquire) >= 0; }
+    [[nodiscard]] const KitAssets& kit() const noexcept {
+        return kits_[activeKit_.load(std::memory_order_acquire)];
+    }
+    void summarizeFallback(std::span<WaveformColumn> columns) const noexcept { clip_.summarize(columns); }
     [[nodiscard]] const char* status() const noexcept { return status_.data(); }
     [[nodiscard]] bool available() const noexcept { return device_ != 0; }
+    [[nodiscard]] int sampleRate() const noexcept { return obtained_.freq; }
+    [[nodiscard]] Uint16 blockFrames() const noexcept { return obtained_.samples; }
 
 private:
     enum class Request : std::uint8_t { None, Tone, Wav };
-    enum class Playback : std::uint8_t { Silent, Tone, Wav };
-    static_assert(std::atomic<Request>::is_always_lock_free,
+    static_assert(std::atomic<Request>::is_always_lock_free && std::atomic<std::uint64_t>::is_always_lock_free &&
+                  std::atomic<int>::is_always_lock_free,
                   "Audio playback requests must not use a lock in the callback.");
 
     static void callback(void* userdata, Uint8* stream, int length) noexcept;
@@ -67,9 +79,18 @@ private:
     SDL_AudioSpec obtained_{};
     DiagnosticTone tone_{};
     WavClip clip_{};
+    // Owners are written and retired by main only. Audio reads raw pointers from
+    // the active slot and acknowledges the switch before main may reuse the old slot.
+    std::array<KitAssets, 2> kits_{};
+    std::array<PadVoices::Clips, 2> kitViews_{};
+    std::atomic<int> activeKit_{0};
+    std::atomic<int> pendingKit_{-1};
+    PadVoices padVoices_{};
     // Single producer; pending requests coalesce to the latest command per audio block.
     std::atomic<Request> pending_{Request::None};
-    Playback playback_ = Playback::Silent;
+    // One bit per pad preserves simultaneous pads and coalesces repeated hits on one pad.
+    std::atomic<std::uint64_t> pendingPads_{0};
+    Request playback_ = Request::None;
     std::size_t clipCursor_ = 0;
     std::array<char, 64> status_{'A', 'U', 'D', 'I', 'O', ' ', 'O', 'F', 'F', '\0'};
 };
