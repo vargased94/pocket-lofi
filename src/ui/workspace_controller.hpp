@@ -28,6 +28,11 @@ namespace pocket_lofi::ui {
         action == Action::South) {
         code = SDL_SCANCODE_ESCAPE;
     }
+    // Menu is Escape everywhere: back to the previous page, and quit from Perform.
+    // It is the only quit route on a console without a keyboard.
+    if (action == Action::Menu) {
+        code = SDL_SCANCODE_ESCAPE;
+    }
     if (!select && page == WorkspacePage::Keyboard && action == Action::Start) {
         code = SDL_SCANCODE_RETURN;
     } else if (action == Action::Start) {

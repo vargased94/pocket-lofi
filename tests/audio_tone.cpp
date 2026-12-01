@@ -922,17 +922,41 @@ bool sequencedRender() {
     Pattern other = fast;
     static_cast<void>(other.setStep(5, 3, true));
     const bool queued = output.submitPattern(other, true, 9) && output.patternPending();
-    SDL_Delay(5);
-    const bool stillQueued = output.patternPending() && !output.submitPattern(fast);
+    // Once audio claims the queued pattern, a newer choice replaces it before the
+    // bar line, so only the latest one plays (ADR-024).
+    Pattern third = fast;
+    static_cast<void>(third.setStep(6, 2, true));
+    bool replaced = false;
+    for (int i = 0; !replaced && i < 200; ++i) {
+        replaced = output.submitPattern(third, true, 11);
+        if (!replaced) SDL_Delay(1);
+    }
+    const bool stillQueued = replaced && output.patternPending();
     for (int i = 0; output.patternPending() && i < 2000; ++i) {
         SDL_Delay(1);
     }
-    const bool switched = !output.patternPending() && output.playing();
-    if (!queued || !stillQueued || !switched) {
-        std::fprintf(stderr, "Queued switch failed: %d %d %d\n", queued, stillQueued, switched);
+    const bool switched = !output.patternPending() && output.playing() && output.activePatternIdentity() == 11;
+    // Choosing the sounding pattern again cancels a queued switch. A bar line can
+    // win the race within the few milliseconds before the cancel, so retry then.
+    // Each attempt queues a new identity, so a lost race can never look like a cancel.
+    bool cancelled = false;
+    for (int attempt = 0; attempt < 3 && !cancelled; ++attempt) {
+        const auto sounding = output.activePatternIdentity();
+        if (!output.submitPattern(other, true, 13 + static_cast<std::uint64_t>(attempt))) {
+            break;
+        }
+        output.cancelQueuedPattern();
+        for (int i = 0; output.patternPending() && i < 2000; ++i) {
+            SDL_Delay(1);
+        }
+        cancelled = !output.patternPending() && output.playing() && output.activePatternIdentity() == sounding;
+    }
+    if (!queued || !stillQueued || !switched || !cancelled) {
+        std::fprintf(stderr, "Queued switch failed: %d %d %d %d\n", queued, stillQueued, switched, cancelled);
         output.close();
         return false;
     }
+    const auto soundingIdentity = output.activePatternIdentity();
     output.setRecording(true);
     if (output.setRecordingCompensation(~std::uint32_t{0}) || !output.setRecordingCompensation(10)) {
         return false;
@@ -950,7 +974,7 @@ bool sequencedRender() {
         if (!compensatedRecord) SDL_Delay(1);
     }
     if (!compensatedReceipt || !compensatedRecord || receipt.trigger != probeTrigger ||
-        hit.patternIdentity != 9 || hit.pad != 0 || hit.time >= length || !output.setRecordingCompensation(0)) {
+        hit.patternIdentity != soundingIdentity || hit.pad != 0 || hit.time >= length || !output.setRecordingCompensation(0)) {
         return false;
     }
     output.stopTransport();
@@ -1010,8 +1034,21 @@ bool chainRender() {
         !patterns[1].setStep(0, patternSteps, true)) {
         return false;
     }
-    // Slot 2 is silent, and slot 0 occurs twice in every loop.
-    PatternChain chain{{0, 1, 2, 0}, 4};
+    // Slot 2 is silent, and slot 0 occurs twice in every loop. The render uses the
+    // chain and patterns as reopened from their kit files (ADR-028).
+    PatternChain chain;
+    std::string reopenError;
+    if (!storage::parseSong(storage::formatSong(PatternChain{{0, 1, 2, 0}, 4}), chain, reopenError) ||
+        chain.count != 4) {
+        return false;
+    }
+    for (std::size_t slot = 0; slot < 3; ++slot) {
+        Pattern reopened;
+        if (!storage::parsePattern(storage::formatPattern(patterns[slot]), reopened, reopenError)) {
+            return false;
+        }
+        patterns[slot] = reopened;
+    }
     constexpr std::size_t bar300 = 38400;
     constexpr std::size_t bar110 = 48000 * 60 * 4 / 110;
     constexpr std::size_t wrap = 3 * bar300 + 48000 * 60 * 8 / 110;
@@ -1419,6 +1456,61 @@ bool chopRegionsShareClips() {
         std::fprintf(stderr, "Pattern save failed: %s\n", error.c_str());
         return false;
     }
+    // The SONG chain travels with the kit (ADR-028): order, repeats and empty slots.
+    const auto withSong = fs::path{scratch} / "with-song";
+    const pocket_lofi::PatternChain chain{{0, 15, 0, 1}, 4}; // PTN02 is empty in `sixteen`.
+    pocket_lofi::PatternChain reopenedChain;
+    if (!savePerformAssets(withSong.string().c_str(), wholeKit, error, sixteen, chain) ||
+        text(withSong / "generation-1" / "song") != "pocket-lofi-song 1\nPTN01\nPTN16\nPTN01\nPTN02\n" ||
+        !loadKitSong(withSong.string().c_str(), reopenedChain, error) || reopenedChain.count != 4 ||
+        reopenedChain.slots != chain.slots || !loadKitPatterns(withSong.string().c_str(), reopenedSixteen, error) ||
+        reopenedSixteen[1].count != 0) {
+        std::fprintf(stderr, "Song round trip failed: %s\n", error.c_str());
+        return false;
+    }
+    pocket_lofi::PatternChain full;
+    for (std::size_t i = 0; i < full.slots.size(); ++i) {
+        full.slots[i] = static_cast<std::uint8_t>(full.slots.size() - 1 - i);
+    }
+    full.count = full.slots.size();
+    const auto withFull = fs::path{scratch} / "with-full-song";
+    const auto withoutSong = fs::path{scratch} / "without-song";
+    pocket_lofi::PatternChain reopenedFull;
+    pocket_lofi::PatternChain stale{{3}, 1};
+    if (!savePerformAssets(withFull.string().c_str(), wholeKit, error, sixteen, full) ||
+        !loadKitSong(withFull.string().c_str(), reopenedFull, error) || reopenedFull.count != full.count ||
+        reopenedFull.slots != full.slots ||
+        // An empty chain writes no file, and kits without `song` open with an empty chain.
+        !savePerformAssets(withoutSong.string().c_str(), wholeKit, error, sixteen, {}) ||
+        fs::exists(withoutSong / "generation-1" / "song") ||
+        !loadKitSong(withoutSong.string().c_str(), stale, error) || stale.count != 0 ||
+        !loadKitSong(whole.string().c_str(), stale, error) || stale.count != 0) {
+        std::fprintf(stderr, "Song limits failed: %s\n", error.c_str());
+        return false;
+    }
+    // An invalid chain is refused before anything is created.
+    const auto badChainKit = fs::path{scratch} / "bad-chain";
+    if (savePerformAssets(badChainKit.string().c_str(), wholeKit, error, sixteen, {{16}, 1}) ||
+        savePerformAssets(badChainKit.string().c_str(), wholeKit, error, sixteen, {{}, 17}) ||
+        fs::exists(badChainKit)) {
+        return false;
+    }
+    // Unknown versions, oversized files and symlinks keep the kit closed.
+    const auto songFile = withSong / "generation-1" / "song";
+    std::ofstream{songFile, std::ios::binary | std::ios::trunc} << "pocket-lofi-song 2\nPTN01\n";
+    if (loadKitSong(withSong.string().c_str(), reopenedChain, error) || reopenedChain.count != 4) {
+        return false;
+    }
+    std::ofstream{songFile, std::ios::binary | std::ios::trunc} << "pocket-lofi-song 1\n" << std::string(240, '\n');
+    if (loadKitSong(withSong.string().c_str(), reopenedChain, error)) {
+        return false;
+    }
+    fs::remove(songFile);
+    std::error_code songLink;
+    fs::create_symlink(withFull / "generation-1" / "song", songFile, songLink);
+    if (!songLink && loadKitSong(withSong.string().c_str(), reopenedChain, error)) {
+        return false;
+    }
     // The original layout still opens through the same reader.
     KitAssets legacy;
     if (!loadKitLayout(whole.string().c_str(), layout, error) || layout.pads[0].region ||
@@ -1535,8 +1627,27 @@ bool regionKitRejectsInvalidInput() {
                                !pattern(head2 + "A01 0 100 ++7\n") && !pattern(head2 + "A01 0 100 +\n") &&
                                !pattern(head2 + "A01 0 100 +7 1\n") &&
                                !pattern("pocket-lofi-pattern 3\nbpm 85\nswing 50\nbars 1\n");
+    const auto song = [](std::string_view body) {
+        pocket_lofi::PatternChain parsed;
+        std::string message;
+        return parseSong(body, parsed, message);
+    };
+    const std::string songHead{pocket_lofi::storage::songHeader};
+    std::string seventeen = songHead;
+    for (int i = 0; i < 17; ++i) {
+        seventeen += "PTN01\n";
+    }
+    const bool songValid = song(songHead + "PTN01\n") && song(songHead + "PTN16\nPTN16\n") &&
+                           song(seventeen.substr(0, seventeen.size() - 6));
+    const bool songRejected = !song(songHead) && !song(seventeen) && !song("pocket-lofi-song 2\nPTN01\n") &&
+                              !song("pocket-lofi-song 1\r\nPTN01\n") && !song(songHead + "PTN00\n") &&
+                              !song(songHead + "PTN17\n") && !song(songHead + "PTN1\n") &&
+                              !song(songHead + "PTN001\n") && !song(songHead + "ptn01\n") &&
+                              !song(songHead + "PTN01") && !song(songHead + "PTN01\r\n") &&
+                              !song(songHead + "PTN01 \n") && !song(songHead + "\n") &&
+                              !song(songHead + "PTN+1\n") && !song(songHead + std::string(300, 'P'));
     return valid && regionPastEnd && pitchRejected && modesValid && modesRejected && gateValid && gateRejected &&
-           patternsValid && patternsRejected && microValid && microRejected &&
+           patternsValid && patternsRejected && microValid && microRejected && songValid && songRejected &&
            !opens("pocket-lofi-kit 3\n", "A01 S01 0 8\n") &&   // future version
            !opens(v2, "") &&                                     // no pads
            !opens(v2, "A01 S01 0 8") &&                          // missing newline
@@ -1747,14 +1858,15 @@ bool desktopKitWorkflow() {
     if (!result || !result->success || !result->assets[lastBank] || !fs::remove(source)) {
         return false;
     }
-    library.save("TEST KIT", std::move(result->assets));
+    library.save("TEST KIT", std::move(result->assets), std::vector<Pattern>(maxPatterns), PatternChain{{2, 2, 0}, 3});
     result = wait();
     if (!result || !result->success || result->entries.size() != 1) {
         return false;
     }
     library.open(result->entries.front().path, 48000);
     result = wait();
-    if (!result || !result->success) {
+    if (!result || !result->success || result->song.count != 3 || result->song.slots[0] != 2 ||
+        result->song.slots[1] != 2 || result->song.slots[2] != 0) {
         return false;
     }
     const auto& reopened = result->assets;
@@ -1809,9 +1921,16 @@ bool outputLifecycle() {
             std::string_view{output.status()}.find("F32 2ch 512f") != std::string_view::npos &&
             output.playPad(0) && output.playPad(pocket_lofi::performPadCount - 1) && !output.playPad(pocket_lofi::performPadCount);
         output.close();
+        // A preferred block (from --audio-frames) goes first; an invalid one is ignored.
+        const bool preferred = output.open(paths, AudioOutput::Mode::Perform, {}, 512) &&
+            std::string_view{output.status()}.find("F32 2ch 512f") != std::string_view::npos;
+        output.close();
+        const bool ignored = output.open(paths, AudioOutput::Mode::Perform, {}, 100) &&
+            std::string_view{output.status()}.find("F32 2ch 128f") != std::string_view::npos;
+        output.close();
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
         return rejected && accepted && repeatIgnored && wavAccepted && padClipAccepted &&
-               localAccepted && submitted && switched && reset && !output.available();
+               localAccepted && submitted && switched && reset && preferred && ignored && !output.available();
     }
 
     std::fprintf(stderr, "SDL audio output open failed: %s (%s)\n", output.status(), SDL_GetError());

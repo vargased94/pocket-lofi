@@ -402,7 +402,7 @@ bool drawChop(SDL_Renderer* renderer, const Palette& palette, const PerformFont&
     if (!drawWaveform(renderer, palette, waveform, chopWaveformTop, chopWaveformHeight)) {
         return false;
     }
-    std::array<char, 72> first{};
+    std::array<char, 128> first{}; // room for the worst case of every field; real lines stay under 59
     std::array<char, 72> second{};
     if (!chop.ready()) {
         std::snprintf(first.data(), first.size(), "NO WAV ON PAD %s", padId(selectedPad).data());
@@ -895,7 +895,7 @@ bool verifyFrame(SDL_Renderer* renderer, const Palette& palette, bool perform) {
 
 int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
               bool performDevelopment, const PerformWavPaths& padWavPaths, const PerformWavPaths& padLabels, const char* dataRoot,
-              const char* startupKit, bool latencyProbe) {
+              const char* startupKit, bool latencyProbe, int audioFrames) {
     SDL_SetMainReady();
     // The diagnostic should show controller activity even before the window has focus.
     SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1", SDL_HINT_DEFAULT);
@@ -912,10 +912,11 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     const auto audioMode = performDevelopment ? audio::AudioOutput::Mode::Perform
                                               : audio::AudioOutput::Mode::Diagnostic;
     std::vector<Pattern> startupPatterns(maxPatterns); // From --kit (ADR-023, ADR-024).
+    PatternChain startupSong{};                         // From --kit (ADR-028).
     if (!smokeTest || localWav) {
         if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
             std::fprintf(stderr, "SDL audio unavailable: %s\n", SDL_GetError());
-        } else if (!audioOutput.open(padWavPaths, audioMode, padLabels)) {
+        } else if (!audioOutput.open(padWavPaths, audioMode, padLabels, audioFrames)) {
             if (localWav) {
                 std::fprintf(stderr, "%s: %s\n", audioOutput.status(), SDL_GetError());
             } else {
@@ -936,7 +937,8 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             std::string error;
             if (!storage::loadKitLayout(startupKit, layout, error) ||
                 !storage::prepareKitLayout(layout, audioOutput.sampleRate(), kit, error) ||
-                !storage::loadKitPatterns(startupKit, startupPatterns, error)) {
+                !storage::loadKitPatterns(startupKit, startupPatterns, error) ||
+                !storage::loadKitSong(startupKit, startupSong, error)) {
                 std::fprintf(stderr, "%s\n", error.c_str());
                 return 1;
             }
@@ -1035,6 +1037,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     std::vector<Pattern> patterns = startupPatterns;
     SeqCursor seqCursor;
     SongEditor song;
+    song.chain = startupSong;
     bool patternDirty = patterns.front().count != 0;
     std::uint64_t patternGeneration = 0;
     const auto editedPatternIdentity = [&] {
@@ -1207,7 +1210,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             } else if (keyboard.confirmed().empty()) {
                 browser.status = "SET KIT NAME WITH F1";
             } else {
-                library.save(std::string{keyboard.confirmed()}, audioOutput.kit(), patterns);
+                library.save(std::string{keyboard.confirmed()}, audioOutput.kit(), patterns, song.chain);
                 browser.status = "SAVING KIT";
             }
             return true;
@@ -1262,6 +1265,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                     patterns = result->patterns;
                     ++patternGeneration;
                     song = {};
+                    song.chain = result->song; // The kit's chain replaces the session's (ADR-028).
                     seqCursor.pattern = 0;
                     seqCursor.bar = 0;
                     playingPattern = 0;
@@ -1566,7 +1570,17 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                     if (audioOutput.chainBusy()) {
                         switchQueued = false;
                     } else if (audioOutput.playing()) {
+                        // The latest choice before the bar line wins: a new one replaces
+                        // the queued switch, and the sounding pattern cancels it.
+                        // The awaited pattern is already queued, or already sounding if the
+                        // bar line passed before main noticed: choosing it again does nothing.
                         switchQueued = seqCursor.pattern != playingPattern;
+                        if (awaitingSwitch && seqCursor.pattern == awaitedPattern) {
+                            switchQueued = false;
+                        } else if (awaitingSwitch && !switchQueued) {
+                            audioOutput.cancelQueuedPattern();
+                            awaitedPattern = playingPattern;
+                        }
                     } else {
                         playingPattern = seqCursor.pattern;
                     }
@@ -1634,9 +1648,12 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             // Publish the edited pattern: a queued switch goes at the next bar; other
             // edits wait while a switch is pending, then apply at once.
             if (awaitingSwitch && !audioOutput.patternPending()) {
-                // Audio now plays the submitted pattern; a later selection queues again.
+                // Audio reports what it plays, since a cancellation can lose the race
+                // with the bar line; a later selection queues again.
                 awaitingSwitch = false;
-                playingPattern = awaitedPattern;
+                const auto identity = audioOutput.activePatternIdentity();
+                playingPattern = identity / maxPatterns == patternGeneration
+                    ? static_cast<std::size_t>(identity % maxPatterns) : awaitedPattern;
                 if (seqCursor.pattern != playingPattern) {
                     switchQueued = audioOutput.playing();
                     playingPattern = switchQueued ? playingPattern : seqCursor.pattern;
@@ -1644,7 +1661,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 }
                 redraw = redraw || page == WorkspacePage::Seq;
             }
-            if (patternDirty && !audioOutput.chainBusy() && !awaitingSwitch &&
+            if (patternDirty && !audioOutput.chainBusy() && (!awaitingSwitch || switchQueued) &&
                 (playingPattern == seqCursor.pattern || switchQueued) &&
                 (!audioOutput.available() ||
                  audioOutput.submitPattern(patterns[seqCursor.pattern], switchQueued, editedPatternIdentity()))) {

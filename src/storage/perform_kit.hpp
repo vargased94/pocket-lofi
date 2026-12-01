@@ -65,10 +65,18 @@ inline constexpr std::string_view patternHeaderV2 = "pocket-lofi-pattern 2\n";
 [[nodiscard]] bool parsePattern(std::string_view text, Pattern& pattern, std::string& error);
 [[nodiscard]] std::string formatPattern(const Pattern& pattern);
 
+// Optional song chain in the kit generation (ADR-028): one PTN01..PTN16 reference
+// per line, 1..16 entries. A kit without the file opens with an empty chain.
+inline constexpr std::string_view songHeader = "pocket-lofi-song 1\n";
+[[nodiscard]] bool parseSong(std::string_view text, PatternChain& chain, std::string& error);
+[[nodiscard]] std::string formatSong(const PatternChain& chain);
+[[nodiscard]] bool loadKitSong(const char* directory, PatternChain& chain, std::string& error);
+
 // Writes one pattern file per pattern with events: index 0 as `pattern`, index i
-// as `pattern-NN` (ADR-024).
+// as `pattern-NN` (ADR-024), and `song` when the chain has entries (ADR-028).
 [[nodiscard]] bool savePerformAssets(const char* directory, const audio::KitAssets& assets,
-                                     std::string& error, std::span<const Pattern> patterns = {});
+                                     std::string& error, std::span<const Pattern> patterns = {},
+                                     const PatternChain& song = {});
 [[nodiscard]] bool preparePerformKit(const PerformWavPaths& paths, int rate, audio::KitAssets& assets,
                                      std::string& error, const KitNames* names = nullptr);
 }

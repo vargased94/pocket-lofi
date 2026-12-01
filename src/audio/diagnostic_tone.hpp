@@ -50,8 +50,18 @@ public:
     ~AudioOutput();
 
     enum class Mode { Diagnostic, Perform };
+    // Perform asks for 128 frames, then 256 and 512. preferredFrames (one of
+    // validBlockFrames) is tried first; the others remain fallbacks.
+    static constexpr std::array<Uint16, 4> validBlockFrames{128, 256, 512, 1024};
+    [[nodiscard]] static constexpr bool validBlock(int frames) noexcept {
+        for (const auto valid : validBlockFrames) {
+            if (frames == valid) return true;
+        }
+        return false;
+    }
     [[nodiscard]] bool open(const PerformWavPaths& padWavPaths = {},
-                            Mode mode = Mode::Diagnostic, const PerformWavPaths& labels = {}) noexcept;
+                            Mode mode = Mode::Diagnostic, const PerformWavPaths& labels = {},
+                            int preferredFrames = 0) noexcept;
     void close() noexcept;
     [[nodiscard]] bool handle(const SDL_Event& event) noexcept;
     [[nodiscard]] bool playTestClip() noexcept;
@@ -78,13 +88,25 @@ public:
     // Fades out every voice and the preview at the next block.
     void panic() noexcept;
 
-    // Sequencer (ADR-023). Main publishes pattern snapshots through two slots, as
-    // with kits; it fails while the previous snapshot is still pending.
+    // Sequencer (ADR-023). Main publishes pattern snapshots through three slots;
+    // it fails while the previous snapshot has not been claimed by audio.
     // atNextBar queues a different pattern: while playing it starts on the next
-    // bar line of the current one (ADR-024); stopped, it applies at once.
+    // bar line of the current one (ADR-024); stopped, it applies at once. Audio
+    // claims a queued pattern at the next block start, so a later submission
+    // replaces it before the bar line and only the latest choice plays.
     [[nodiscard]] bool submitPattern(const Pattern& pattern, bool atNextBar = false,
                                      std::uint64_t identity = 0) noexcept;
-    [[nodiscard]] bool patternPending() const noexcept { return pendingPattern_.load(std::memory_order_acquire) >= 0; }
+    // Drops a queued switch that has not reached its bar line. Main only.
+    void cancelQueuedPattern() noexcept;
+    // True until every submission and cancellation has been applied by audio.
+    [[nodiscard]] bool patternPending() const noexcept {
+        return cancelQueued_.load(std::memory_order_acquire) || pendingPattern_.load(std::memory_order_acquire) >= 0 ||
+               queuedPattern_.load(std::memory_order_acquire) >= 0;
+    }
+    // Identity of the pattern audio plays. Main only, once patternPending() is false.
+    [[nodiscard]] std::uint64_t activePatternIdentity() const noexcept {
+        return patternIdentities_[static_cast<std::size_t>(activePattern_.load(std::memory_order_acquire))];
+    }
     void play() noexcept;
     void stopTransport() noexcept;
     // Main prepares the full snapshot. Audio owns read access from publication
@@ -170,11 +192,16 @@ private:
     std::array<std::atomic<std::uint32_t>, performPadCount> fallbackRelease_{};
     std::atomic<std::uint64_t> fallbackMask_{0};
     std::atomic<bool> panic_{false};
-    // Pattern slots: main writes the inactive one; audio reads only the active one.
-    std::array<Pattern, 2> patterns_{};
-    std::array<std::uint64_t, 2> patternIdentities_{};
+    // Pattern slots. Audio reads the active slot and the queued one it claimed;
+    // main writes only a slot that is neither (queued is read before active, and
+    // audio stores active before clearing queued). Identities are main-written.
+    static constexpr int patternSlots = 3;
+    std::array<Pattern, patternSlots> patterns_{};
+    std::array<std::uint64_t, patternSlots> patternIdentities_{};
     std::atomic<int> activePattern_{0};
-    std::atomic<int> pendingPattern_{-1};
+    std::atomic<int> pendingPattern_{-1};   // published by main, claimed by audio
+    std::atomic<int> queuedPattern_{-1};    // audio-owned: claimed, waits for the bar line
+    std::atomic<bool> cancelQueued_{false}; // main sets, audio clears after dropping the queue
     std::atomic<bool> pendingAtBar_{false}; // written before pendingPattern_
     enum class Transport : int { None, Play, Stop };
     std::atomic<Transport> transport_{Transport::None};

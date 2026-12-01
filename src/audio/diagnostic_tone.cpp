@@ -83,7 +83,6 @@ void DiagnosticTone::callback(void* userdata, Uint8* stream, int length) noexcep
     const auto frameBytes = static_cast<std::size_t>(callbackChannels) * sizeof(float);
     const auto frames = byteCount / frameBytes;
     tone->render(reinterpret_cast<float*>(stream), frames);
-    output->callbackFrame_ += frames;
     const auto renderedBytes = frames * frameBytes;
     if (renderedBytes < byteCount) {
         std::memset(stream + renderedBytes, 0, byteCount - renderedBytes);
@@ -135,7 +134,8 @@ void DiagnosticTone::render(float* interleaved, std::size_t frames) noexcept {
 
 AudioOutput::~AudioOutput() { close(); }
 
-bool AudioOutput::open(const PerformWavPaths& padWavPaths, Mode mode, const PerformWavPaths& labels) noexcept {
+bool AudioOutput::open(const PerformWavPaths& padWavPaths, Mode mode, const PerformWavPaths& labels,
+                       int preferredFrames) noexcept {
     if (device_ != 0) {
         return true;
     }
@@ -159,8 +159,12 @@ bool AudioOutput::open(const PerformWavPaths& padWavPaths, Mode mode, const Perf
         return device_ != 0;
     };
     if (mode == Mode::Perform) {
+        // A valid preferred block goes first (set from the launcher on the console).
+        if (validBlock(preferredFrames)) {
+            tryOpen(static_cast<Uint16>(preferredFrames));
+        }
         for (const auto frames : performFrames) {
-            if (tryOpen(frames)) {
+            if (device_ != 0 || tryOpen(frames)) {
                 break;
             }
         }
@@ -255,6 +259,8 @@ void AudioOutput::close() noexcept {
     droppedRecords_.store(0, std::memory_order_relaxed);
     liveUntil_ = {};
     pendingPattern_.store(-1, std::memory_order_relaxed);
+    queuedPattern_.store(-1, std::memory_order_relaxed);
+    cancelQueued_.store(false, std::memory_order_relaxed);
     activePattern_.store(0, std::memory_order_relaxed);
     patterns_ = {};
     patternIdentities_ = {};
@@ -331,17 +337,31 @@ void AudioOutput::panic() noexcept {
 }
 
 bool AudioOutput::submitPattern(const Pattern& pattern, bool atNextBar, std::uint64_t identity) noexcept {
-    if (device_ == 0 || chainBusy() || patternPending() || pattern.bpm < minBpm || pattern.bpm > maxBpm ||
+    if (device_ == 0 || chainBusy() || pendingPattern_.load(std::memory_order_acquire) >= 0 ||
+        cancelQueued_.load(std::memory_order_acquire) || pattern.bpm < minBpm || pattern.bpm > maxBpm ||
         pattern.swing < minSwing || pattern.swing > maxSwing || pattern.count > maxPatternEvents ||
         pattern.bars < 1 || pattern.bars > maxBars) {
         return false;
     }
-    const int slot = 1 - activePattern_.load(std::memory_order_acquire);
+    // Queued first: audio stores the new active slot before it clears the queued
+    // one, so a slot seen free here is not read by the callback.
+    const int queued = queuedPattern_.load(std::memory_order_acquire);
+    const int active = activePattern_.load(std::memory_order_acquire);
+    int slot = 0;
+    while (slot == queued || slot == active) {
+        ++slot;
+    }
     patterns_[slot] = pattern;
     patternIdentities_[slot] = identity;
     pendingAtBar_.store(atNextBar, std::memory_order_relaxed);
     pendingPattern_.store(slot, std::memory_order_release);
     return true;
+}
+
+void AudioOutput::cancelQueuedPattern() noexcept {
+    if (device_ != 0) {
+        cancelQueued_.store(true, std::memory_order_release);
+    }
 }
 
 bool AudioOutput::playChain(const PatternChain& chain, std::span<const Pattern> patterns) noexcept {
@@ -516,16 +536,40 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
     const auto transport = output->transport_.exchange(Transport::None, std::memory_order_acquire);
     const auto chainPosition = output->chainPosition_.load(std::memory_order_acquire);
     int patternSlot = output->activePattern_.load(std::memory_order_relaxed);
+    int queuedSlot = output->queuedPattern_.load(std::memory_order_relaxed);
+    // The cancel is read before the submission: main never submits while a cancel
+    // is outstanding, so a submission seen here is older and the cancel covers it.
+    const bool cancel = output->cancelQueued_.load(std::memory_order_acquire);
     const int pendingPattern = output->pendingPattern_.load(std::memory_order_acquire);
     // A pattern queued for the next bar waits while playing; renderSequenced
     // switches on the bar line. Stopped (or starting now), it applies at once.
-    const bool queued = pendingPattern >= 0 && output->pendingAtBar_.load(std::memory_order_relaxed) &&
-                        output->clock_.playing() && transport != Transport::Play;
-    if (pendingPattern >= 0 && !queued) {
-        patternSlot = pendingPattern;
+    const bool waitForBar = output->clock_.playing() && transport != Transport::Play;
+    if (pendingPattern >= 0) {
+        if (output->pendingAtBar_.load(std::memory_order_relaxed) && waitForBar) {
+            queuedSlot = pendingPattern; // replaces an older queued switch
+        } else {
+            queuedSlot = -1;
+            patternSlot = pendingPattern;
+        }
+    }
+    if (cancel) {
+        queuedSlot = -1;
+    }
+    if (queuedSlot >= 0 && !waitForBar) {
+        patternSlot = queuedSlot;
+        queuedSlot = -1;
+    }
+    if (patternSlot != output->activePattern_.load(std::memory_order_relaxed)) {
         output->activePattern_.store(patternSlot, std::memory_order_release);
-        output->pendingPattern_.store(-1, std::memory_order_release);
         output->clock_.update(output->patterns_[patternSlot]);
+    }
+    // Active before queued, queued before releasing the submission and the cancel.
+    output->queuedPattern_.store(queuedSlot, std::memory_order_release);
+    if (pendingPattern >= 0) {
+        output->pendingPattern_.store(-1, std::memory_order_release);
+    }
+    if (cancel) {
+        output->cancelQueued_.store(false, std::memory_order_release);
     }
     const auto& pattern = output->patterns_[patternSlot];
     bool chaining = chainPosition != chainIdle;
@@ -604,10 +648,10 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
         output->clip_.render(samples, frames, output->clipCursor_);
     } else {
         if (renderSequenced(output->padVoices_, output->clock_, pattern, samples, frames, views, output->clip_,
-                            &output->liveUntil_, queued ? &output->patterns_[pendingPattern] : nullptr)) {
-            patternSlot = pendingPattern;
+                            &output->liveUntil_, queuedSlot >= 0 ? &output->patterns_[queuedSlot] : nullptr)) {
+            patternSlot = queuedSlot;
             output->activePattern_.store(patternSlot, std::memory_order_release);
-            output->pendingPattern_.store(-1, std::memory_order_release);
+            output->queuedPattern_.store(-1, std::memory_order_release);
         }
     }
     output->playing_.store(output->clock_.playing(), std::memory_order_relaxed);

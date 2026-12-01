@@ -75,7 +75,15 @@ DESK-32 añade COPY y CLEAR según [ADR-025](../decisions/ADR-025.md). Ambas ope
 
 ## Cadena temporal (DESK-33)
 
-SONG edita hasta 16 referencias según [ADR-026](../decisions/ADR-026.md). Cada entrada dura una vuelta completa, incluso si la ranura está vacía. La reproducción vuelve a la primera entrada. Main prepara un snapshot de capacidad fija, publica el comienzo y solo puede reutilizarlo después de que audio publique el estado inactivo. Una segunda publicación mientras está ocupado se rechaza. El callback cambia de entrada al final de la vuelta y conserva la fracción de frame en Q32 entre tempos. La cadena se descarta al abrir otro kit.
+SONG edita hasta 16 referencias según [ADR-026](../decisions/ADR-026.md). Cada entrada dura una vuelta completa, incluso si la ranura está vacía. La reproducción vuelve a la primera entrada. Main prepara un snapshot de capacidad fija, publica el comienzo y solo puede reutilizarlo después de que audio publique el estado inactivo. Una segunda publicación mientras está ocupado se rechaza. El callback cambia de entrada al final de la vuelta y conserva la fracción de frame en Q32 entre tempos. Abrir otro kit sustituye la cadena de la sesión por la suya.
+
+## Cambio de patrón en vivo (DESK-37)
+
+Con el transporte en marcha, la última elección de PTN antes de la barra de compás es la que entra; volver al patrón que suena cancela el cambio. AudioOutput usa tres ranuras de patrón. El callback reclama el envío al principio de cada bloque y lo guarda como cambio en cola, de modo que main puede publicar otro en una ranura libre (ni activa ni en cola) que lo sustituye. Main lee la ranura en cola antes que la activa; el callback publica la activa antes de vaciar la cola. La cancelación es un indicador que el callback consume antes de liberar el envío, y main no envía mientras está pendiente. Si la barra llega antes que la cancelación, main lee la identidad del patrón activo y vuelve a encolar la elección del cursor. Todo el trabajo del callback es acotado y sin asignaciones.
+
+## Cadena guardada con el kit (DESK-36)
+
+Según [ADR-028](../decisions/ADR-028.md), el archivo opcional `song` de la generación empieza con `pocket-lofi-song 1` y contiene una referencia `PTN01`–`PTN16` por línea, 1–16 entradas, con repeticiones y salto de línea final. Una cadena vacía no escribe el archivo y un kit sin `song` abre con la cadena vacía. El lector limita el archivo a 256 bytes y rechaza versiones desconocidas, líneas sin salto final, referencias fuera de rango o con otro formato, entradas de más y enlaces simbólicos; en ese caso el kit no se abre. El escritor valida la cadena antes de crear el destino y publica `song` junto con el resto de la generación. Start sigue siendo necesario para reproducir SONG.
 
 Pendientes: arreglo persistente, compensación de la latencia de entrada y escucha humana.
 

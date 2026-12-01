@@ -24,6 +24,7 @@ int main(int argc, char* argv[]) {
         const char* dataRoot = nullptr;
         bool smokeTest = false;
         bool latencyProbe = false;
+        int audioFrames = 0;
         bool valid = true;
         int arg = 2;
         while (arg < argc) {
@@ -35,6 +36,18 @@ int main(int argc, char* argv[]) {
 
             if (option == "--latency-probe" && !latencyProbe) {
                 latencyProbe = true;
+                continue;
+            }
+
+            // Preferred audio block for Perform; other sizes stay as fallbacks.
+            if (option == "--audio-frames" && arg < argc && audioFrames == 0) {
+                const std::string_view value{argv[arg++]};
+                audioFrames = value == "128" ? 128 : value == "256" ? 256 : value == "512" ? 512
+                            : value == "1024" ? 1024 : -1;
+                if (audioFrames < 0) {
+                    valid = false;
+                    break;
+                }
                 continue;
             }
 
@@ -77,7 +90,7 @@ int main(int argc, char* argv[]) {
             paths[index] = argv[arg++];
         }
         if (valid && !(latencyProbe && (smokeTest || saveKit != nullptr)) &&
-            !(saveKit != nullptr && (smokeTest || hasTheme || dataRoot != nullptr))) {
+            !(saveKit != nullptr && (smokeTest || hasTheme || dataRoot != nullptr || audioFrames != 0))) {
             std::string error;
             if (dataRoot != nullptr) {
                 const auto folders = pocket_lofi::ui::prepareDataFolders(dataRoot, error);
@@ -103,8 +116,10 @@ int main(int argc, char* argv[]) {
             // Each --pad replaces the kit pad with the same ID for this session.
             pocket_lofi::storage::KitLayout layout;
             std::vector<pocket_lofi::Pattern> patterns(pocket_lofi::maxPatterns);
+            pocket_lofi::PatternChain song{};
             if (loadKit != nullptr && (!pocket_lofi::storage::loadKitLayout(loadKit, layout, error) ||
-                                       !pocket_lofi::storage::loadKitPatterns(loadKit, patterns, error))) {
+                                       !pocket_lofi::storage::loadKitPatterns(loadKit, patterns, error) ||
+                                       !pocket_lofi::storage::loadKitSong(loadKit, song, error))) {
                 std::fprintf(stderr, "%s\n", error.c_str());
                 return 1;
             }
@@ -125,14 +140,14 @@ int main(int argc, char* argv[]) {
                     std::fputs("Kit exceeds the audio memory limit\n", stderr);
                     return 1;
                 }
-                if (!pocket_lofi::storage::savePerformAssets(saveKit, assets, error, patterns)) {
+                if (!pocket_lofi::storage::savePerformAssets(saveKit, assets, error, patterns, song)) {
                     std::fprintf(stderr, "%s\n", error.c_str());
                     return 1;
                 }
                 std::printf("Saved Perform kit: %s\n", saveKit);
                 return 0;
             }
-            return pocket_lofi::ui::runWindow(theme, smokeTest, false, true, paths, {}, dataRoot, loadKit, latencyProbe);
+            return pocket_lofi::ui::runWindow(theme, smokeTest, false, true, paths, {}, dataRoot, loadKit, latencyProbe, audioFrames);
         }
     }
     if (argc == 2 && std::string_view{argv[1]} == "--smoke-test") {
@@ -147,6 +162,6 @@ int main(int argc, char* argv[]) {
         return pocket_lofi::ui::runWindow("amber", argc == 3, true);
     }
 
-    std::fputs("Usage: pocket-lofi [--version | --theme ID | --smoke-test | --anbernic-dev | --perform-dev [--wav FILE] [--pad ID FILE]... [--theme ID] [--kit DIR] [--save-kit DIR] [--data-root DIR] [--latency-probe]]\n", stderr);
+    std::fputs("Usage: pocket-lofi [--version | --theme ID | --smoke-test | --anbernic-dev | --perform-dev [--wav FILE] [--pad ID FILE]... [--theme ID] [--kit DIR] [--save-kit DIR] [--data-root DIR] [--latency-probe] [--audio-frames 128|256|512|1024]]\n", stderr);
     return 2;
 }

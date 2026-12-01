@@ -170,7 +170,8 @@ void DesktopLibrary::open(fs::path directory, int rate) {
         storage::KitLayout layout;
         if (!storage::loadKitLayout(resolved->string().c_str(), layout, result.message) ||
             (result.patterns.resize(maxPatterns),
-             !storage::loadKitPatterns(resolved->string().c_str(), result.patterns, result.message))) {
+             !storage::loadKitPatterns(resolved->string().c_str(), result.patterns, result.message) ||
+             !storage::loadKitSong(resolved->string().c_str(), result.song, result.message))) {
             return result;
         }
         if (storage::prepareKitLayout(layout, rate, result.assets, result.message)) {
@@ -181,9 +182,10 @@ void DesktopLibrary::open(fs::path directory, int rate) {
     });
 }
 
-void DesktopLibrary::save(std::string name, audio::KitAssets assets, std::vector<Pattern> patterns) {
+void DesktopLibrary::save(std::string name, audio::KitAssets assets, std::vector<Pattern> patterns,
+                          PatternChain song) {
     work_ = std::async(std::launch::async,
-        [root = folders_.kits, name = std::move(name), assets = std::move(assets), patterns = std::move(patterns)] {
+        [root = folders_.kits, name = std::move(name), assets = std::move(assets), patterns = std::move(patterns), song] {
             LibraryResult result;
             result.action = LibraryAction::Save;
             if (!validKitName(name)) {
@@ -194,7 +196,7 @@ void DesktopLibrary::save(std::string name, audio::KitAssets assets, std::vector
                 result.message = "KIT FOLDER UNAVAILABLE";
                 return result;
             }
-            if (storage::savePerformAssets((root / name).string().c_str(), assets, result.message, patterns)) {
+            if (storage::savePerformAssets((root / name).string().c_str(), assets, result.message, patterns, song)) {
                 result.success = true;
                 result.directory = root;
                 collectEntries(result, true);

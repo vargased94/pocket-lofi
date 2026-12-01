@@ -194,7 +194,14 @@ bool controllerQuickWavRoute() {
     const auto released = workspaceControllerEvent(Action::L2, false, true, WorkspacePage::WavPicker, 4);
     const auto selectWav = workspaceControllerEvent(Action::East, true, false, WorkspacePage::WavPicker, 5);
     const auto back = workspaceControllerEvent(Action::South, true, false, WorkspacePage::WavPicker, 6);
-    return down && right && pads.handle(*down, trigger, true) && !trigger &&
+    // Menu is the controller's Escape on every page, including the ones where B is local.
+    const auto quit = workspaceControllerEvent(Action::Menu, true, false, WorkspacePage::Perform, 7);
+    const auto seqBack = workspaceControllerEvent(Action::Menu, true, false, WorkspacePage::Seq, 8);
+    const auto keyboardBack = workspaceControllerEvent(Action::Menu, true, false, WorkspacePage::Keyboard, 9);
+    const bool menuEscapes = quit && quit->key.keysym.scancode == SDL_SCANCODE_ESCAPE && seqBack &&
+                             seqBack->key.keysym.scancode == SDL_SCANCODE_ESCAPE && keyboardBack &&
+                             keyboardBack->key.keysym.scancode == SDL_SCANCODE_ESCAPE;
+    return menuEscapes && down && right && pads.handle(*down, trigger, true) && !trigger &&
            pads.handle(*right, trigger, true) && !trigger && pads.selectedPad() == parsePadId("A06") &&
            open && workspaceDestination(*open, WorkspacePage::Perform) == WorkspacePage::WavPicker &&
            released && !workspaceDestination(*released, WorkspacePage::WavPicker) &&
@@ -330,7 +337,10 @@ bool seqEditing() {
     if (cursor.field != SeqField::Bars || key(SDL_SCANCODE_LEFT).status != "CLEAR HITS IN LAST BAR FIRST" ||
         pattern.bars != 3 || key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Nudge ||
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Pattern ||
-        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || key(SDL_SCANCODE_K).command != SeqCommand::PatternChanged) {
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Copy ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Clear ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::None ||
+        key(SDL_SCANCODE_K).command != SeqCommand::PatternChanged) {
         return false;
     }
     // With bar 3 empty, two bars are accepted and the cursor follows into bar 2.

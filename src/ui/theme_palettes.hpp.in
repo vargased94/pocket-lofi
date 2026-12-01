@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <initializer_list>
 #include <string_view>
 
 namespace pocket_lofi::ui {
@@ -19,7 +18,9 @@ inline constexpr Palette emergencyAmber{
     "amber", "Amber", 0x101216, 0x20242B, 0xEFAD64, 0xDDD9CE, 0x656C78
 };
 
-inline constexpr std::initializer_list<Palette> palettes{
+// A plain array: GCC 10 rejects a namespace-scope constexpr initializer_list in
+// constant expressions such as the static_assert below.
+inline constexpr Palette palettes[]{
 @POCKET_LOFI_PALETTES@};
 
 constexpr const Palette& paletteFor(std::string_view id) {

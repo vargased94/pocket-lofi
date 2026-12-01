@@ -85,13 +85,23 @@ if(BUILD_TESTING)
         "-DPROGRAM=$<TARGET_FILE:pocket-lofi>"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_invalid_argument.cmake"
     )
+    # --audio-frames accepts only 128, 256, 512 or 1024, and not with --save-kit.
+    add_test(NAME headless.invalid_audio_frames COMMAND "${CMAKE_COMMAND}"
+        "-DPROGRAM=$<TARGET_FILE:pocket-lofi>" "-DARGS=--perform-dev;--audio-frames;100;--smoke-test"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_invalid_argument.cmake"
+    )
+    add_test(NAME headless.audio_frames_save_kit COMMAND "${CMAKE_COMMAND}"
+        "-DPROGRAM=$<TARGET_FILE:pocket-lofi>" "-DARGS=--perform-dev;--audio-frames;512;--save-kit;unused"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_invalid_argument.cmake"
+    )
     add_test(NAME ui.themes COMMAND "${CMAKE_COMMAND}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_themes.cmake"
     )
     add_test(NAME ui.window COMMAND pocket-lofi --smoke-test)
     add_test(NAME ui.anbernic_dev COMMAND pocket-lofi --anbernic-dev --smoke-test)
     add_test(NAME ui.perform_dev COMMAND pocket-lofi --perform-dev --smoke-test)
-    set_tests_properties(ui.window ui.anbernic_dev ui.perform_dev PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 10)
+    add_test(NAME ui.perform_audio_frames COMMAND pocket-lofi --perform-dev --audio-frames 1024 --smoke-test)
+    set_tests_properties(ui.window ui.anbernic_dev ui.perform_dev ui.perform_audio_frames PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 10)
     add_executable(input-diagnostics-test tests/input_diagnostics.cpp src/input/diagnostics.cpp)
     target_include_directories(input-diagnostics-test PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_link_libraries(input-diagnostics-test PRIVATE SDL2::SDL2)
@@ -134,4 +144,12 @@ if(BUILD_TESTING)
     add_test(NAME core.sequencer COMMAND sequencer-test)
     set_tests_properties(core.sequencer PROPERTIES TIMEOUT 60)
     set_tests_properties(core.audio_command PROPERTIES TIMEOUT 30)
+
+    # End-to-end driver: runs the real window with scripted keyboard events (tests/e2e).
+    add_executable(pocket-lofi-e2e tests/e2e/window_driver.cpp src/ui/window.cpp src/input/diagnostics.cpp
+        src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp src/storage/perform_kit.cpp src/ui/desktop_library.cpp)
+    target_include_directories(pocket-lofi-e2e PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(pocket-lofi-e2e PRIVATE SDL2::SDL2 Threads::Threads)
+    target_compile_definitions(pocket-lofi-e2e PRIVATE SDL_MAIN_HANDLED)
+    configure_cpp_target(pocket-lofi-e2e)
 endif()

@@ -17,6 +17,9 @@ constexpr auto layoutName = "pads";
 constexpr auto formatName = "format";
 constexpr auto samplesName = "samples";
 constexpr auto patternName = "pattern";
+constexpr auto songName = "song";
+// ADR-028 limit; the longest valid file is the header plus 16 "PTN16\n" lines.
+constexpr std::size_t maxSongBytes = 256;
 
 // PTN01 keeps the ADR-023 name; PTN02..PTN16 use pattern-02..pattern-16.
 std::string patternFile(std::size_t index) {
@@ -477,6 +480,73 @@ bool loadKitPatterns(const char* directory, std::span<Pattern> patterns, std::st
     }
 }
 
+std::string formatSong(const PatternChain& chain) {
+    std::string text{songHeader};
+    const auto count = std::min(chain.count, chain.slots.size());
+    for (std::size_t entry = 0; entry < count; ++entry) {
+        std::array<char, 8> line{};
+        std::snprintf(line.data(), line.size(), "PTN%02u\n", static_cast<unsigned>(chain.slots[entry] + 1));
+        text += line.data();
+    }
+    return text;
+}
+
+bool parseSong(std::string_view text, PatternChain& out, std::string& error) {
+    error = "Invalid kit song";
+    if (text.size() > maxSongBytes) {
+        return false;
+    }
+    if (text.substr(0, songHeader.size()) != songHeader) {
+        error = "Unsupported kit song format";
+        return false;
+    }
+    PatternChain chain;
+    std::size_t offset = songHeader.size();
+    while (offset < text.size()) {
+        const auto newline = text.find('\n', offset);
+        if (newline == std::string_view::npos || chain.count == chain.slots.size()) {
+            return false;
+        }
+        // Exactly "PTN" and two digits, 01..16.
+        const auto line = text.substr(offset, newline - offset);
+        offset = newline + 1;
+        if (line.size() != 5 || line.substr(0, 3) != "PTN" || line[3] < '0' || line[3] > '9' ||
+            line[4] < '0' || line[4] > '9') {
+            return false;
+        }
+        const auto number = static_cast<std::size_t>((line[3] - '0') * 10 + (line[4] - '0'));
+        if (number < 1 || number > maxPatterns) {
+            return false;
+        }
+        chain.slots[chain.count++] = static_cast<std::uint8_t>(number - 1);
+    }
+    if (chain.count == 0) {
+        return false; // An empty chain is saved without a file.
+    }
+    out = chain;
+    error.clear();
+    return true;
+}
+
+bool loadKitSong(const char* directory, PatternChain& chain, std::string& error) {
+    try {
+        const auto file = fs::path{directory} / generationName / songName;
+        if (!pathPresent(file)) {
+            chain = PatternChain{};
+            return true;
+        }
+        std::string text;
+        if (!readSmallFile(file, maxSongBytes, text)) {
+            error = "Invalid kit song";
+            return false;
+        }
+        return parseSong(text, chain, error);
+    } catch (const std::exception& ex) {
+        error = ex.what();
+        return false;
+    }
+}
+
 bool loadKitPattern(const char* directory, Pattern& pattern, std::string& error) {
     try {
         const auto file = fs::path{directory} / generationName / patternName;
@@ -660,8 +730,14 @@ bool prepareKitLayout(const KitLayout& layout, int rate, audio::KitAssets& asset
 }
 
 bool savePerformAssets(const char* directory, const audio::KitAssets& assets, std::string& error,
-                       std::span<const Pattern> patterns) {
+                       std::span<const Pattern> patterns, const PatternChain& song) {
     try {
+        if (song.count > song.slots.size() ||
+            std::any_of(song.slots.begin(), song.slots.begin() + static_cast<std::ptrdiff_t>(std::min(song.count, song.slots.size())),
+                        [](std::uint8_t slot) { return slot >= maxPatterns; })) {
+            error = "Invalid song chain";
+            return false;
+        }
         Layout layout{};
         bool hasPads = false;
         for (std::size_t pad = 0; pad < assets.size(); ++pad) {
@@ -691,6 +767,13 @@ bool savePerformAssets(const char* directory, const audio::KitAssets& assets, st
             const auto text = formatPattern(patterns[index]);
             if (!writeFile(staging / patternFile(index), text.data(), text.size())) {
                 error = "Could not write kit pattern " + std::to_string(index + 1);
+                return false;
+            }
+        }
+        if (song.count != 0) {
+            const auto text = formatSong(song);
+            if (!writeFile(staging / songName, text.data(), text.size())) {
+                error = "Could not write kit song";
                 return false;
             }
         }
