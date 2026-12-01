@@ -21,6 +21,12 @@ Inventario de referencias de la planificación; no constituye auditoría de cód
 | https://github.com/Signalsmith-Audio/basics | DSP de referencia |
 | https://github.com/knulli-cfw/distribution/releases | Firmware candidato |
 | https://portmaster.games/ | Distribución objetivo |
+| https://portmaster.games/contribute/porting/packaging/ | Formato de port y lanzador (CON-01) |
+| https://portmaster.games/contribute/porting/build-environments/ | Entorno de compilación y glibc |
+| https://jantrueno.github.io/PortMaster-Wiki/installation/installing-ports | Instalación de ports, autoinstall en muOS |
+| https://muos.dev/help/portmaster | muOS y PortMaster |
+| https://github.com/sgossner/VCSL | Samples CC0 de la demo DUSTY (ver docs/user-guide/BEAT_DEMOS.md) |
+| https://www.libsdl.org/release/SDL2-2.32.10.tar.gz | SDL2 2.32.10 para enlazar la build aarch64; sha256 5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165 |
 | https://static.roland.com/assets/media/pdf/SP-404MK2_v4_reference_eng02_W.pdf | Manual oficial, flujo y parámetros públicos |
 | https://www.reddit.com/r/ANBERNIC/comments/1y29y9d/i_turned_my_rg35xx_into_a_sampler_and_drum_machine/ | Precedente comunitario |
 | https://www.reddit.com/r/SP404/comments/kpbwu6 | Discusión FX |

@@ -86,3 +86,13 @@
 - DESK-34 incorpora un analizador de latencia de contacto a salida a partir de WAV estéreo. Cuatro pruebas sintéticas pasaron. Las mediciones físicas siguen pendientes.
 - DESK-34 añade `--latency-probe` para registrar el frame de aplicación y la cota del trayecto desde main hasta el acuse de audio. Build y medición pendientes.
 - DESK-35 añade el cálculo de compensación antes de cuantizar REC y conserva la identidad del patrón en cada golpe grabado. El ajuste de sesión queda pendiente de calibración.
+- Corregido el build roto en `670f7f5`: se elimina una línea residual del callback del tono de diagnóstico. Se actualizan dos pruebas desactualizadas: el mensaje de uso con `--latency-probe` y el ciclo de campos de SEQ con COPY y CLEAR. Debug, release y sanitizers compilan sin advertencias y pasan 12/12.
+- DESK-36 guarda y reabre la cadena de SONG con el kit en el archivo opcional `song`, según ADR-028 (aprobada). Projects, `--kit` y `--save-kit` la conservan; los kits anteriores abren con la cadena vacía. Pruebas de ida y vuelta, compatibilidad, rechazo y reproducción tras reabrir; tres presets 12/12.
+- DESK-37 corrige el cambio de patrón en vivo: recorrer varios PTN mientras suena hacía sonar un compás del primero elegido. Ahora entra la última elección antes de la barra y volver al patrón que suena cancela el cambio.
+- QA-01 añade `pocket-lofi-e2e`, que ejecuta la ventana real con teclas guionizadas y audio a disco, cinco escenarios en `tests/e2e/scenarios`, el analizador `tools/e2e_onsets.py` y el generador de fuzz `tools/e2e_fuzz.py`.
+- QA-02 añade un mando virtual SDL al arnés E2E y cuatro escenarios solo con mando.
+- DESK-38: el botón Menu equivale a Esc (atrás; desde Perform, salir).
+- CON-01: build nativa aarch64 para muOS y port de PortMaster (`packaging/portmaster`). Cambios de portabilidad para GCC 10: paletas en array `constexpr` y buffer de texto de Chop sin truncado posible.
+- CON-02: `--audio-frames 128|256|512|1024` pide primero ese bloque de audio en Perform; el lanzador de muOS lo expone como `AUDIO_FRAMES` editable. CTest pasa a 15 pruebas.
+- KIT-02: análisis completo del Design Kit v7 en `docs/research/DESIGN_KIT_V7.md`.
+- DEMO-01: demos de beat por mando (BEAT, JAZZ, DUSTY) y herramientas en `tools/demo`: descarga verificada de 18 archivos CC0 de VCSL, preparación con cadena lofi (wow/flutter, paso bajo, saturación, 12 bits, 24 kHz, vinilo) y guiones de sesión. Documentado en `docs/user-guide/BEAT_DEMOS.md`.

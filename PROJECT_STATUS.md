@@ -9,7 +9,7 @@ Sampler portátil nativo, offline y operado con controles físicos. El monolito 
 | Área | Estado |
 |---|---|
 | Hybrid Sampling | Especificado. Regiones no destructivas sobre WAV inmutables; perfiles por voz. Chop de escritorio asigna regiones (DESK-21), las guarda en el kit v2 (DESK-22) añade pitch ±24 por pad con varispeed Hermite y kit v3 (DESK-23), reverse y loop por pad con kit v4 (DESK-24), gate, choke, pánico y cola SPSC de comandos con kit v5 (DESK-25), y cortes equidistantes, zoom y undo en Chop (DESK-26). |
-| Hybrid Groove | Secuenciador de 16 pasos con BPM, swing, transporte y disparo exacto al frame (DESK-27), guardado con el kit según ADR-023, grabación en vivo con overdub y cuantización (DESK-28), patrones de 1–4 compases con velocity por paso (DESK-29), microtiming con NUDGE y grabación que lo conserva (DESK-30), y 16 patrones con cambio en el compás siguiente (DESK-31), según ADR-024. Cadenas y canción pendientes. |
+| Hybrid Groove | Secuenciador de 16 pasos con BPM, swing, transporte y disparo exacto al frame (DESK-27), guardado con el kit según ADR-023, grabación en vivo con overdub y cuantización (DESK-28), patrones de 1–4 compases con velocity por paso (DESK-29), microtiming con NUDGE y grabación que lo conserva (DESK-30), y 16 patrones con cambio en el compás siguiente (DESK-31), según ADR-024. Cadena SONG con transiciones al frame (DESK-33) y guardada con el kit (DESK-36). |
 | Hybrid Groove | Especificado. Combina edición por pasos y grabación, swing y microtiming. |
 | Hybrid FX | Especificado. DSP original con carácter lo-fi y controles de performance. |
 | Hybrid Mixer | Especificado. Canales de pad, dry/buses/master, captura y exportación. |
@@ -366,3 +366,34 @@ DESK-34 incorpora la sonda optativa `--latency-probe`. Se añadieron comprobacio
 ## DESK-35 · Compensación de posición de REC
 
 Motor implementado según ADR-027. El valor predeterminado sigue en cero. Una referencia independiente en Python coincidió con los 10 casos esperados de posición, tempo y fronteras. Las 4 pruebas Python del analizador pasaron y `git diff --check` pasó. Se añadieron pruebas de C++ del reloj y de identidad de patrón, pendientes de build y CTest. Falta medir y fijar el rango configurable. Se preparó ADR-028 para DESK-36.
+
+## Corrección de build (2026-11-30)
+
+`670f7f5` no compilaba por una línea residual en el callback del tono de diagnóstico. Tras eliminarla y actualizar dos pruebas desactualizadas (mensaje de uso con `--latency-probe` y ciclo de campos de SEQ con COPY y CLEAR), los tres presets de macOS arm64 compilan sin advertencias y pasan CTest 12/12, sin errores ASan/UBSan. DESK-32 a DESK-35 quedan con build y CTest verificados; escucha manual, mediciones de latencia y consola siguen pendientes.
+
+## DESK-36 · Cadena de SONG en el kit
+
+ADR-028 aprobada e implementada. La cadena se guarda en `song` dentro de la generación del kit y se restaura desde Projects y `--kit`; `--save-kit` la conserva al crear una variante. Debug, release y sanitizers pasan 12/12 sin advertencias; el flujo `--kit`/`--save-kit` se comprobó con el ejecutable. Pendiente: escucha manual del ciclo guardar, reiniciar, abrir y reproducir.
+
+## QA-01 y DESK-37 · Pruebas E2E y cambio de patrón en vivo (2026-11-30)
+
+El arnés `pocket-lofi-e2e` ejecuta la ventana real sin pantalla, con teclas inyectadas y audio grabado a disco. Resultados en macOS arm64 (Release):
+
+- SEQ + SONG + Projects: kit `AA` con PTN01, PTN02 y `song` exactos. La cadena sonó al frame (negra = 33 881–33 882 frames a 85 BPM, compás 135 529) y, reabierta en otro proceso, con los mismos tiempos. Un kit sin cadena dejó SONG en silencio.
+- SEQ: BPM 90, swing 56, 2 compases, velocity 110 (ganancia ×1,1 medida), NUDGE +6 (formato v2), COPY con reemplazo cancelado y CLEAR. Caja con swing y NUDGE a 9 159 frames del compás 2 (esperado 9 160).
+- REC con Q 100 %: 5 pulsaciones dieron 5 golpes en la rejilla, sin duplicados en la segunda vuelta.
+- Fuzz con ASan/UBSan: 3 × 1 200 teclas aleatorias en todas las pantallas, sin informes, NaN ni recortes; salida limpia.
+
+El cambio en vivo de PTN fallaba (DESK-37) y se corrigió; una revisión independiente del protocolo no halló carreras y sus dos hallazgos (duplicado al reelegir el patrón en cola y un test sensible a la carrera) se corrigieron; el escenario E2E confirma que PTN03 ya no se cuela y que volver a PTN02 lo cancela. Debug, Release y sanitizers pasan 12/12 en tres ejecuciones cada uno.
+
+Bloqueos para la consola: el firmware es muOS (indicado por el usuario), pero la versión de glibc y SDL2 del dispositivo está sin leer (S0-01) y ningún toolchain Linux ARM64 en el equipo (sin Docker ni cross-compiler). Instalar uno requiere autorización.
+
+## CON-01 · Build para muOS y pruebas solo con mando (2026-11-30)
+
+Design Kit v7 revisado: confirma muOS 2606.0 Andromeda y pide validar las rutas por mando, en particular reabrir kits desde Projects. Con un mando virtual SDL se completó el flujo solo con mando: pads, grupos con L2/R2 como ejes, Select+L2, SEQ, SONG, nombrar/guardar/reabrir en Projects y Menu (DESK-38, nuevo). La VM UTM del kit se sustituyó por OrbStack + Debian 11 arm64 (glibc 2.31) para compilar; no emula el H700.
+
+Build aarch64 con GCC 10.2 y CMake 3.25: sin advertencias, CTest 12/12 y escenario SONG con tiempos idénticos a macOS. El binario requiere glibc ≥ 2.17 y `libSDL2-2.0.so.0` ≥ 2.0.14. `build/portmaster/pocketlofi.zip` se probó con un `control.txt` simulado (CFW muOS). Pendiente: primera ejecución en la RG35XX Pro, mapeo físico, audio real (bloque de 128 frames en H700) y S0-08.
+
+## KIT-02 y DEMO-01 · Design Kit v7 y demos de beat (2026-11-30)
+
+El Design Kit v7 se revisó entero (60 archivos, hashes del manifiesto correctos) y se documentó en `docs/research/DESIGN_KIT_V7.md`. Tres beats se hicieron solo con el mando virtual y se ejecutaron en vivo ante el usuario; el último, DUSTY, usa 16 sonidos CC0 de VCSL con una cadena lofi aplicada al preparar los samples (la app aún no tiene FX). El usuario lo aprobó. La misma sesión JAZZ en Linux arm64 produjo un kit idéntico al de macOS. Pendientes: FX en tiempo real (0.4), registros legales por WAV (LEGAL-01, pospuesto) y la prueba en consola.

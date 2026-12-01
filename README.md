@@ -29,7 +29,7 @@ La ventana abre en Amber. Para probar otro tema, ejecutar `./build/desktop-debug
 ./build/desktop-release/pocket-lofi --perform-dev --wav "ruta/al/clip.wav"
 ```
 
-También se puede repetir `--pad ID FILE` para asignar WAV independientes a A01–D16. `--theme ID` selecciona una de las ocho paletas en Perform. `--wav FILE` equivale a `--pad A01 FILE`. Cada pad sin asignación usa el clip sintético. Cada pad tiene una voz one-shot y el prototipo conserva las voces activas al cambiar de grupo o banco. Repetir un pad reinicia su clip. Los pads se mezclan a −6 dB por voz y la salida queda acotada a ±1. Se admite WAV RIFF PCM16 mono o estéreo de hasta 1 MiB, 10 segundos y entre 8 y 192 kHz, sujeto al límite de conversión. La carga y conversión ocurren antes de activar el dispositivo. Si se rechaza el archivo, el proceso termina con un diagnóstico en stderr. Las asignaciones se pueden guardar desde Projects. Perform solicita 128 frames de audio. Si la apertura falla, prueba 256 y 512. La pantalla indica el bloque negociado por SDL.
+También se puede repetir `--pad ID FILE` para asignar WAV independientes a A01–D16. `--theme ID` selecciona una de las ocho paletas en Perform. `--wav FILE` equivale a `--pad A01 FILE`. Cada pad sin asignación usa el clip sintético. Cada pad tiene una voz one-shot y el prototipo conserva las voces activas al cambiar de grupo o banco. Repetir un pad reinicia su clip. Los pads se mezclan a −6 dB por voz y la salida queda acotada a ±1. Se admite WAV RIFF PCM16 mono o estéreo de hasta 1 MiB, 10 segundos y entre 8 y 192 kHz, sujeto al límite de conversión. La carga y conversión ocurren antes de activar el dispositivo. Si se rechaza el archivo, el proceso termina con un diagnóstico en stderr. Las asignaciones se pueden guardar desde Projects. Perform solicita 128 frames de audio. Si la apertura falla, prueba 256 y 512. `--audio-frames 128|256|512|1024` pide primero otro tamaño y conserva los demás como respaldo; no se combina con `--save-kit`. La pantalla indica el bloque negociado por SDL.
 
 Usar el mismo flujo con `desktop-release` o `desktop-sanitizers`. El preset de sanitizers activa ASan y UBSan con Clang o GCC compatibles. Los tres presets usan Unix Makefiles.
 
@@ -105,13 +105,20 @@ Al guardar un kit desde Projects, se conservan los patrones con golpes. Al reabr
 
 En SEQ, abre SONG con **F1** o pulsa **J** (Y) mientras editas PTN. Arriba/abajo eligen una entrada, izquierda/derecha cambian su patrón, **L** (A) añade y **I** (X) abre la confirmación para borrar. **K** (B) cancela o vuelve a SEQ.
 
-**Espacio** corto (Start) en SONG inicia la cadena desde su primera entrada. Cada entrada dura una vuelta completa y la lista se repite. Start detiene la cadena desde cualquier pantalla. Mientras suena, REC se suspende y las ediciones quedan para la siguiente reproducción. La cadena se conserva en la sesión hasta abrir otro kit.
+**Espacio** corto (Start) en SONG inicia la cadena desde su primera entrada. Cada entrada dura una vuelta completa y la lista se repite. Start detiene la cadena desde cualquier pantalla. Mientras suena, REC se suspende y las ediciones quedan para la siguiente reproducción. Projects, `--kit` y `--save-kit` guardan y reabren la cadena con el kit según [ADR-028](docs/decisions/ADR-028.md); abrir otro kit sustituye la cadena por la suya, o la vacía si el kit no tiene. Al reabrir, una entrada que apunta a un patrón vacío suena como un compás en silencio.
 
 ### Vistas secundarias
 
 Usa los botones situados encima de la barra de pestañas o sus atajos F1–F3. Chop abre Sound Profile, Seq abre Song y Groove, FX abre Presets, File abre Record, Projects abre el teclado virtual y Settings abre System, MIDI y Power. Esc vuelve a la pantalla anterior.
 
 Los [mockups editables](design/README.md) están organizados por tema en `design/mockups/`.
+
+### Consola, pruebas E2E y demos
+
+- [Port de PortMaster para muOS](packaging/portmaster/README.md): build aarch64, instalación y primera prueba en la RG35XX Pro.
+- [Pruebas de extremo a extremo](tests/e2e/README.md): la app real con teclas o mando virtual guionizados y audio a disco.
+- [Demos de beat por mando](docs/user-guide/BEAT_DEMOS.md): BEAT, JAZZ y DUSTY (samples CC0 de VCSL con cadena lofi).
+- [Análisis del Design Kit v7](docs/research/DESIGN_KIT_V7.md).
 
 ## Diagnóstico de controles
 
