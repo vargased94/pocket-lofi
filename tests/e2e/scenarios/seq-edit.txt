@@ -1,0 +1,47 @@
+tap K shift
+# BPM 90, swing 56, two bars
+tap I
+repeat 5 Right
+tap I
+repeat 6 Right
+tap I
+tap I
+tap Right
+tap K
+# kick on 1 of bar 1, kick velocity 110 on bar 2, nudged snare on step 2 of bar 2
+tap L
+tap 3
+tap L
+repeat 2 4
+tap Right
+tap Down
+tap L
+repeat 5 I
+tap Right
+tap Up
+tap K
+# COPY to PTN02, then to PTN03; a third copy onto occupied PTN02 is cancelled
+repeat 7 I
+tap L
+tap L
+tap L
+tap Right
+tap L
+tap L
+tap L
+tap K
+# CLEAR: cancel once, then clear PTN01
+tap I
+tap L
+tap K
+tap L
+tap L
+tap K
+# Save as AAA
+repeat 4 Tab
+tap F1
+repeat 3 L
+tap Return
+tap F2
+wait 2000
+quit

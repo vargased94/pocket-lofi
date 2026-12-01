@@ -1,0 +1,24 @@
+# Projects lists AA then BB; open AA
+repeat 6 Tab
+wait 500
+tap Return
+wait 1500
+# SONG from SEQ and play the reopened chain
+tap K shift
+tap F1
+tap Space
+wait 9000
+tap Space
+wait 500
+# Open BB (no song) and try to play SONG: must stay silent
+tap K
+repeat 4 Tab
+wait 500
+tap Down
+tap Return
+wait 1500
+tap K shift
+tap F1
+tap Space
+wait 3000
+quit

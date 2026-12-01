@@ -1,0 +1,17 @@
+# Select+L2 opens SELECT WAV for the selected pad (A01, empty); Down, A assigns
+sel l2
+gwait 800
+btn down
+btn a
+gwait 1200
+btn y
+gwait 1200
+# L2 (trigger axis) tap fixes group 2: Y now fires A05
+btn l2
+btn y
+gwait 1200
+# R2 tap: group 4, Y fires A13 (empty, silent)
+btn r2
+btn y
+gwait 1200
+quit

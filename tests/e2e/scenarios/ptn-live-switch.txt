@@ -1,0 +1,27 @@
+tap K shift
+repeat 6 I
+tap Right
+tap K
+# A: PTN02 playing, scroll to PTN04 (empty) through PTN03 inside bar 1
+tap Space
+wait 1000
+repeat 6 I
+repeat 2 Right
+tap K
+wait 5000
+tap Space
+wait 1500
+# B: back on PTN02 (cursor at PTN04, move back two), play, pick PTN03 then PTN02 again inside bar 1
+repeat 6 I
+repeat 2 Left
+tap K
+tap Space
+wait 1000
+repeat 6 I
+tap Right
+tap Left
+tap K
+wait 5000
+tap Space
+wait 500
+quit

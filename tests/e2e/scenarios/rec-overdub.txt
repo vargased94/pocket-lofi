@@ -1,0 +1,25 @@
+tap K shift
+tap Space shift
+tap Space
+tap Escape
+wait 400
+tap J
+wait 450
+tap I
+wait 450
+tap J
+wait 700
+tap K
+wait 1200
+# second pass overdub of the same pads
+tap J
+wait 3000
+tap Space
+tap Space shift
+repeat 6 Tab
+tap F1
+tap L
+tap Return
+tap F2
+wait 1500
+quit

@@ -1,0 +1,9 @@
+sel b
+gwait 300
+btn menu
+gwait 300
+btn y
+gwait 800
+btn menu
+gwait 8000
+quit

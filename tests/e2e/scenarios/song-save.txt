@@ -1,0 +1,41 @@
+# SEQ, PTN01: kick 1 and 9, snare 5 and 13
+tap K shift
+tap L
+repeat 8 Right
+tap L
+tap Down
+repeat 4 Left
+tap L
+repeat 8 Right
+tap L
+# PTN02 via the PTN field, chord on 1 and kick on 9
+repeat 6 I
+tap Right
+tap K
+repeat 2 Down
+repeat 12 Left
+tap L
+repeat 3 Up
+repeat 8 Right
+tap L
+# SONG: PTN01, PTN02, PTN01
+tap F1
+tap L
+tap L
+tap Right
+tap L
+tap Left
+tap Space
+wait 9000
+tap Space
+wait 300
+# Projects: name "AA" and save
+tap K
+repeat 4 Tab
+tap F1
+tap L
+tap L
+tap Return
+tap F2
+wait 2000
+quit

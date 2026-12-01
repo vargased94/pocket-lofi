@@ -1,0 +1,45 @@
+# Perform: the four face buttons fire A01-A04
+btn y
+gwait 400
+btn x
+gwait 400
+btn b
+gwait 400
+btn a
+gwait 800
+# SEQ with Select+B: kick on steps 1 and 9
+sel b
+btn a
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn a
+# X to the PTN field, then Y opens SONG
+btn x
+btn x
+btn x
+btn x
+btn x
+btn x
+btn y
+# SONG: two entries, play and stop with Start
+btn a
+btn a
+btn start
+gwait 6000
+btn start
+gwait 400
+# Projects with Select+R1: Y names, A types, Start confirms, X saves
+sel r1
+gwait 300
+btn y
+btn a
+btn start
+btn x
+gwait 1500
+quit

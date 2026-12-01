@@ -1,0 +1,22 @@
+# Projects with Select+R1, A opens the first kit and returns to Perform
+sel r1
+gwait 600
+btn a
+gwait 1500
+# Perform: A01 from the reopened kit
+btn y
+gwait 800
+# SONG through SEQ: X to PTN, Y, then Start plays the saved chain
+sel b
+btn x
+btn x
+btn x
+btn x
+btn x
+btn x
+btn y
+btn start
+gwait 6000
+btn start
+gwait 400
+quit
