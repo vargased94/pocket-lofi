@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/sound_profile.hpp"
+
 #include "core/perform_bank.hpp"
 #include "core/pitch.hpp"
 #include "core/sample_region.hpp"
@@ -12,7 +14,7 @@ namespace pocket_lofi {
 enum class ChopMarker : std::uint8_t { Start, End };
 enum class ChopMark : std::uint8_t { Start, End, StartAtClipEnd, EndBeforeStart, Unavailable };
 // Parameters chosen with up/down and changed with L2/R2.
-enum class ChopParam : std::uint8_t { Step, Pitch, Reverse, Loop, Gate, Choke, Slices, Zoom, Count };
+enum class ChopParam : std::uint8_t { Step, Pitch, Reverse, Loop, Gate, Choke, Profile, Slices, Zoom, Count };
 inline constexpr int maxChopChoke = 16;   // choke groups 1..16, 0 = off
 inline constexpr int maxChopSlices = 16;  // equal slices assigned to consecutive pads
 inline constexpr std::array<std::uint32_t, 5> chopZoomLevels{1, 2, 4, 8, 16};
@@ -28,10 +30,12 @@ public:
 
     [[nodiscard]] bool begin(std::size_t sourcePad, std::uint64_t frames, std::uint32_t rate,
                              SampleRegion region, int pitch = 0, bool reverse = false,
-                             bool loop = false, bool gate = false, int choke = 0) noexcept {
+                             bool loop = false, bool gate = false, int choke = 0,
+                             SoundProfile profile = SoundProfile::Clean) noexcept {
         clear();
         if (sourcePad >= performPadCount || frames == 0 || rate == 0 ||
-            !validRegion(region, frames) || !validPadPitch(pitch) || choke < 0 || choke > maxChopChoke) {
+            !validRegion(region, frames) || !validPadPitch(pitch) || choke < 0 || choke > maxChopChoke ||
+            profile >= SoundProfile::Count) {
             return false;
         }
         pitch_ = pitch;
@@ -39,6 +43,7 @@ public:
         loop_ = loop;
         gate_ = gate;
         choke_ = choke;
+        profile_ = profile;
         sourcePad_ = sourcePad;
         frames_ = static_cast<std::uint32_t>(frames);
         rate_ = rate;
@@ -59,11 +64,12 @@ public:
         bool gate = false;
         int choke = 0;
         int slices = 1;
+        SoundProfile profile = SoundProfile::Clean;
         friend constexpr bool operator==(const Snapshot&, const Snapshot&) = default;
     };
 
     [[nodiscard]] Snapshot snapshot() const noexcept {
-        return {region_, nextMarker_, pitch_, reverse_, loop_, gate_, choke_, slices_};
+        return {region_, nextMarker_, pitch_, reverse_, loop_, gate_, choke_, slices_, profile_};
     }
 
     // Select+Up / Select+Down. A new edit clears the redo list; the oldest step
@@ -143,6 +149,7 @@ public:
     [[nodiscard]] bool loop() const noexcept { return loop_; }
     [[nodiscard]] bool gate() const noexcept { return gate_; }
     [[nodiscard]] int choke() const noexcept { return choke_; }
+    [[nodiscard]] SoundProfile profile() const noexcept { return profile_; }
     [[nodiscard]] ChopParam parameter() const noexcept { return parameter_; }
 
     // Up/down cycle through the parameters.
@@ -180,6 +187,14 @@ public:
                 changed = choke_ + delta >= 0 && choke_ + delta <= maxChopChoke;
                 choke_ += changed ? delta : 0;
                 break;
+            case ChopParam::Profile: {
+                // L2/R2 step through CLEAN, VINTAGE, DIGITAL, ANALOG and wrap.
+                constexpr int profiles = static_cast<int>(soundProfileCount);
+                const int next = ((static_cast<int>(profile_) + (delta < 0 ? -1 : 1)) % profiles + profiles) % profiles;
+                profile_ = static_cast<SoundProfile>(next);
+                changed = true;
+                break;
+            }
             case ChopParam::Slices:
                 changed = slices_ + delta >= 1 && slices_ + delta <= maxChopSlices;
                 slices_ += changed ? delta : 0;
@@ -325,6 +340,7 @@ private:
         gate_ = value.gate;
         choke_ = value.choke;
         slices_ = value.slices;
+        profile_ = value.profile;
     }
 
     History past_{};
@@ -344,6 +360,7 @@ private:
     bool loop_ = false;
     bool gate_ = false;
     int choke_ = 0;
+    SoundProfile profile_ = SoundProfile::Clean;
     ChopParam parameter_ = ChopParam::Pitch;
     SampleRegion region_{};
     ChopMarker nextMarker_ = ChopMarker::Start;

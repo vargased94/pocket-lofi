@@ -117,9 +117,13 @@ int main(int argc, char* argv[]) {
             pocket_lofi::storage::KitLayout layout;
             std::vector<pocket_lofi::Pattern> patterns(pocket_lofi::maxPatterns);
             pocket_lofi::PatternChain song{};
+            pocket_lofi::MasterFxSettings fx{};
+            pocket_lofi::MixerSettings mixer{};
             if (loadKit != nullptr && (!pocket_lofi::storage::loadKitLayout(loadKit, layout, error) ||
                                        !pocket_lofi::storage::loadKitPatterns(loadKit, patterns, error) ||
-                                       !pocket_lofi::storage::loadKitSong(loadKit, song, error))) {
+                                       !pocket_lofi::storage::loadKitSong(loadKit, song, error) ||
+                                       !pocket_lofi::storage::loadKitFx(loadKit, fx, error) ||
+                                       !pocket_lofi::storage::loadKitMixer(loadKit, mixer, error))) {
                 std::fprintf(stderr, "%s\n", error.c_str());
                 return 1;
             }
@@ -140,14 +144,16 @@ int main(int argc, char* argv[]) {
                     std::fputs("Kit exceeds the audio memory limit\n", stderr);
                     return 1;
                 }
-                if (!pocket_lofi::storage::savePerformAssets(saveKit, assets, error, patterns, song)) {
+                if (!pocket_lofi::storage::savePerformAssets(saveKit, assets, error, patterns, song, fx, mixer)) {
                     std::fprintf(stderr, "%s\n", error.c_str());
                     return 1;
                 }
                 std::printf("Saved Perform kit: %s\n", saveKit);
                 return 0;
             }
-            return pocket_lofi::ui::runWindow(theme, smokeTest, false, true, paths, {}, dataRoot, loadKit, latencyProbe, audioFrames);
+            // Without --theme the saved setting (or Amber) is used (ST-01).
+            return pocket_lofi::ui::runWindow(hasTheme ? theme : std::string_view{}, smokeTest, false, true, paths, {},
+                                              dataRoot, loadKit, latencyProbe, audioFrames);
         }
     }
     if (argc == 2 && std::string_view{argv[1]} == "--smoke-test") {

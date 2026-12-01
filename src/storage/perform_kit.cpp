@@ -3,6 +3,7 @@
 #include "audio/wav_clip.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstdio>
 #include <filesystem>
@@ -18,6 +19,31 @@ constexpr auto formatName = "format";
 constexpr auto samplesName = "samples";
 constexpr auto patternName = "pattern";
 constexpr auto songName = "song";
+constexpr auto fxName = "fx";
+constexpr auto mixerName = "mixer";
+// ADR-030 limit: 64 lines of at most "D16 -48 -50 MS\n" plus the header.
+constexpr std::size_t maxMixerBytes = 2048;
+// ADR-029 limit; the longest valid file is about 210 bytes.
+constexpr std::size_t maxFxBytes = 512;
+// Keys in chain order (ADR-029).
+struct FxKey {
+    std::string_view name;
+    MasterFxParam param;
+};
+// Version 1 has the first 15 keys; version 2 (FX-05) adds the last five.
+constexpr std::size_t fxKeysV1 = 15;
+constexpr std::array<FxKey, masterFxParamCount> fxKeys{
+    FxKey{"delay", MasterFxParam::Delay},         FxKey{"delay-time", MasterFxParam::DelayTime},
+    FxKey{"feedback", MasterFxParam::Feedback},   FxKey{"reverb", MasterFxParam::Reverb},
+    FxKey{"reverb-size", MasterFxParam::ReverbSize}, FxKey{"vinyl", MasterFxParam::Vinyl},
+    FxKey{"crackle", MasterFxParam::Crackle},     FxKey{"tape", MasterFxParam::Tape},
+    FxKey{"hiss", MasterFxParam::Hiss},           FxKey{"wow", MasterFxParam::Wow},
+    FxKey{"bits", MasterFxParam::CrushBits},      FxKey{"rate", MasterFxParam::CrushRate},
+    FxKey{"cutoff", MasterFxParam::Cutoff},       FxKey{"resonance", MasterFxParam::Resonance},
+    FxKey{"gain", MasterFxParam::GainDb},         FxKey{"delay-sync", MasterFxParam::DelaySync},
+    FxKey{"iso-low", MasterFxParam::IsoLow},      FxKey{"iso-mid", MasterFxParam::IsoMid},
+    FxKey{"iso-high", MasterFxParam::IsoHigh},    FxKey{"djfx", MasterFxParam::Djfx}};
+static_assert(fxKeys.size() == fxKeysV1 + 5);
 // ADR-028 limit; the longest valid file is the header plus 16 "PTN16\n" lines.
 constexpr std::size_t maxSongBytes = 256;
 
@@ -172,11 +198,14 @@ std::optional<std::size_t> parseSampleId(std::string_view text) {
 bool loadRegionKit(const fs::path& generation, KitLayout& out, std::string& error) {
     std::string format;
     if (!readSmallFile(generation / formatName, 64, format) ||
-        (format != kitFormatV2 && format != kitFormatV3 && format != kitFormatV4 && format != kitFormatV5)) {
+        (format != kitFormatV2 && format != kitFormatV3 && format != kitFormatV4 && format != kitFormatV5 &&
+         format != kitFormatV6 && format != kitFormatV7 && format != kitFormatV8)) {
         error = "Unsupported kit format";
         return false;
     }
-    const std::size_t expectedFields = format == kitFormatV5 ? 7 : format == kitFormatV4 ? 6
+    const std::size_t expectedFields = format == kitFormatV8                                              ? 8
+                                     : format == kitFormatV5 || format == kitFormatV6 || format == kitFormatV7 ? 7
+                                     : format == kitFormatV4 ? 6
                                      : format == kitFormatV3 ? 5 : 4;
     const auto samples = generation / samplesName;
     if (!fs::is_directory(fs::symlink_status(samples))) {
@@ -201,7 +230,7 @@ bool loadRegionKit(const fs::path& generation, KitLayout& out, std::string& erro
         }
         const std::string_view line{text.data() + offset, newline - offset};
         offset = newline + 1;
-        std::array<std::string_view, 7> fields{};
+        std::array<std::string_view, 8> fields{};
         std::size_t field = 0;
         std::size_t start = 0;
         bool valid = true;
@@ -220,10 +249,14 @@ bool loadRegionKit(const fs::path& generation, KitLayout& out, std::string& erro
         const auto last = first ? parseFrame(fields[3]) : std::nullopt;
         const auto pitch = !last ? std::nullopt : expectedFields >= 5 ? parsePitch(fields[4]) : std::optional<int>{0};
         const auto mode = !pitch ? std::nullopt
-                        : expectedFields >= 6 ? parseMode(fields[5], expectedFields == 7)
+                        : expectedFields >= 6 ? parseMode(fields[5], expectedFields >= 7)
                                               : std::optional<PadMode>{PadMode{}};
-        const auto choke = !mode ? std::nullopt : expectedFields == 7 ? parseChoke(fields[6]) : std::optional<int>{0};
-        if (!choke || *first >= *last || (previous && *pad <= *previous)) {
+        const auto choke = !mode ? std::nullopt : expectedFields >= 7 ? parseChoke(fields[6]) : std::optional<int>{0};
+        const auto profile = !choke ? std::nullopt
+                           : expectedFields == 8 ? (fields[7].size() == 1 ? soundProfileFromCode(fields[7][0])
+                                                                           : std::nullopt)
+                                                 : std::optional<SoundProfile>{SoundProfile::Clean};
+        if (!profile || *first >= *last || (previous && *pad <= *previous)) {
             error = "Invalid kit pad entry: " + std::string{line.substr(0, 32)};
             return false;
         }
@@ -240,7 +273,7 @@ bool loadRegionKit(const fs::path& generation, KitLayout& out, std::string& erro
             layout.names.push_back(readLabel(samples / (sampleId(*number) + ".wav.name")));
         }
         layout.pads[*pad] = {slot, SampleRegion{*first, *last}, *pitch, mode->reverse, mode->loop, mode->gate,
-                             *choke, true};
+                             *choke, true, *profile};
     }
     if (layout.samples.empty()) {
         error = "Perform kit has no samples";
@@ -250,7 +283,7 @@ bool loadRegionKit(const fs::path& generation, KitLayout& out, std::string& erro
     return true;
 }
 
-// Version 2 to 5 decides which optional fields each line carries.
+// Version 2 to 7 decides which optional fields each line carries (6 and 7 as 5).
 bool writeRegionKit(const fs::path& staging, const audio::KitAssets& assets, int version, std::string& error) {
     if (!fs::create_directory(staging / samplesName)) {
         error = "Could not create kit samples directory";
@@ -287,9 +320,13 @@ bool writeRegionKit(const fs::path& staging, const audio::KitAssets& assets, int
                  (version >= 3 ? ' ' + pitchText(assets[pad].pitch) : std::string{}) +
                  (version >= 4 ? ' ' + modeText(assets[pad].reverse, assets[pad].loop, assets[pad].gate)
                                : std::string{}) +
-                 (version >= 5 ? ' ' + std::to_string(assets[pad].choke) : std::string{}) + '\n';
+                 (version >= 5 ? ' ' + std::to_string(assets[pad].choke) : std::string{}) +
+                 (version >= 8 ? std::string{' ', soundProfileCodes[static_cast<std::size_t>(assets[pad].profile)]}
+                               : std::string{}) + '\n';
     }
-    const auto format = version >= 5 ? kitFormatV5 : version == 4 ? kitFormatV4
+    const auto format = version >= 8 ? kitFormatV8 : version == 7 ? kitFormatV7 : version == 6 ? kitFormatV6
+                      : version == 5 ? kitFormatV5
+                      : version == 4 ? kitFormatV4
                       : version == 3 ? kitFormatV3 : kitFormatV2;
     if (!writeFile(staging / layoutName, lines.data(), lines.size()) ||
         !writeFile(staging / formatName, format.data(), format.size())) {
@@ -528,6 +565,291 @@ bool parseSong(std::string_view text, PatternChain& out, std::string& error) {
     return true;
 }
 
+std::string formatFx(const MasterFxSettings& settings) {
+    // Version 1 unless one of the FX-05 settings is used (older builds then reject it).
+    bool v2 = false;
+    for (std::size_t i = fxKeysV1; i < fxKeys.size(); ++i) {
+        v2 = v2 || settings.get(fxKeys[i].param) != MasterFxSettings::defaultValue(fxKeys[i].param);
+    }
+    std::string text{v2 ? fxHeaderV2 : fxHeader};
+    for (std::size_t i = 0; i < (v2 ? fxKeys.size() : fxKeysV1); ++i) {
+        const auto& key = fxKeys[i];
+        text += key.name;
+        text += ' ';
+        text += std::to_string(settings.get(key.param));
+        text += '\n';
+    }
+    return text;
+}
+
+bool parseFx(std::string_view text, MasterFxSettings& out, std::string& error) {
+    error = "Invalid kit FX";
+    if (text.size() > maxFxBytes) {
+        return false;
+    }
+    const bool v2 = text.substr(0, fxHeaderV2.size()) == fxHeaderV2;
+    if (!v2 && text.substr(0, fxHeader.size()) != fxHeader) {
+        error = "Unsupported kit FX format";
+        return false;
+    }
+    MasterFxSettings settings;
+    std::size_t offset = fxHeader.size();
+    for (std::size_t i = 0; i < (v2 ? fxKeys.size() : fxKeysV1); ++i) {
+        const auto& key = fxKeys[i];
+        const auto newline = text.find('\n', offset);
+        if (newline == std::string_view::npos) {
+            return false;
+        }
+        const auto line = text.substr(offset, newline - offset);
+        offset = newline + 1;
+        // Exactly "key value": the expected key, one space, a decimal integer
+        // without leading zeros; only gain may be negative ("-0" is not allowed).
+        if (line.size() <= key.name.size() + 1 || line.substr(0, key.name.size()) != key.name ||
+            line[key.name.size()] != ' ') {
+            return false;
+        }
+        auto number = line.substr(key.name.size() + 1);
+        const bool negative = !number.empty() && number.front() == '-';
+        if (negative) {
+            if (key.param != MasterFxParam::GainDb && key.param != MasterFxParam::IsoLow &&
+                key.param != MasterFxParam::IsoMid && key.param != MasterFxParam::IsoHigh) {
+                return false;
+            }
+            number.remove_prefix(1);
+        }
+        if (number.empty() || number.size() > 3 || (number.size() > 1 && number.front() == '0') ||
+            (negative && number == "0") ||
+            !std::all_of(number.begin(), number.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+            return false;
+        }
+        int value = 0;
+        std::from_chars(number.data(), number.data() + number.size(), value);
+        if (!settings.set(key.param, negative ? -value : value)) {
+            return false;
+        }
+    }
+    if (offset != text.size()) {
+        return false; // extra lines
+    }
+    out = settings;
+    error.clear();
+    return true;
+}
+
+bool loadKitFx(const char* directory, MasterFxSettings& settings, std::string& error) {
+    try {
+        const auto generation = fs::path{directory} / generationName;
+        const auto file = generation / fxName;
+        std::string format;
+        const bool known = pathPresent(generation / formatName) && readSmallFile(generation / formatName, 64, format);
+        const bool v6 = known && format == kitFormatV6;
+        const bool v7 = known && (format == kitFormatV7 || format == kitFormatV8);
+        if (!pathPresent(file)) {
+            if (v6) {
+                error = "Kit format 6 without FX";
+                return false;
+            }
+            settings = MasterFxSettings{};
+            return true;
+        }
+        if (!v6 && !v7) {
+            error = "Kit FX need format 6, 7 or 8";
+            return false;
+        }
+        std::string text;
+        if (!readSmallFile(file, maxFxBytes, text)) {
+            error = "Invalid kit FX";
+            return false;
+        }
+        return parseFx(text, settings, error);
+    } catch (const std::exception& ex) {
+        error = ex.what();
+        return false;
+    }
+}
+
+namespace {
+// Decimal integer in [minimum, maximum]: no leading zeros, no '+', no "-0".
+std::optional<int> parseBoundedInt(std::string_view text, int minimum, int maximum) {
+    const bool negative = !text.empty() && text.front() == '-';
+    if (negative) {
+        text.remove_prefix(1);
+    }
+    if (text.empty() || text.size() > 3 || (text.size() > 1 && text.front() == '0') || (negative && text == "0") ||
+        !std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+        return std::nullopt;
+    }
+    int value = 0;
+    std::from_chars(text.data(), text.data() + text.size(), value);
+    value = negative ? -value : value;
+    if (value < minimum || value > maximum) {
+        return std::nullopt;
+    }
+    return value;
+}
+}
+
+std::string formatMixer(const MixerSettings& settings) {
+    // Minimal version: 3 if buses are used (ADR-033), 2 if a low cut is (ADR-031), else 1.
+    const bool routed = std::any_of(settings.pads.begin(), settings.pads.end(),
+                                    [](const PadChannel& channel) { return channel.bus != 0; }) ||
+                        std::any_of(settings.buses.begin(), settings.buses.end(),
+                                    [](const BusChannel& bus) { return bus != BusChannel{}; });
+    const bool cuts = routed || std::any_of(settings.pads.begin(), settings.pads.end(),
+                                            [](const PadChannel& channel) { return channel.lowCut != 0; });
+    std::string text{routed ? mixerHeaderV3 : cuts ? mixerHeaderV2 : mixerHeader};
+    for (std::size_t pad = 0; pad < settings.pads.size(); ++pad) {
+        const auto& channel = settings.pads[pad];
+        if (channel == PadChannel{}) {
+            continue;
+        }
+        text += padId(pad).data();
+        text += ' ' + std::to_string(channel.volumeDb) + ' ' + std::to_string(channel.pan) + ' ';
+        if (cuts) {
+            text += std::to_string(channel.lowCut) + ' ';
+        }
+        if (routed) {
+            text += channel.bus == 0 ? '-' : static_cast<char>('A' + channel.bus - 1);
+            text += ' ';
+        }
+        text += channel.mute && channel.solo ? "MS" : channel.mute ? "M" : channel.solo ? "S" : "-";
+        text += '\n';
+    }
+    for (std::size_t bus = 0; routed && bus < settings.buses.size(); ++bus) {
+        const auto& channel = settings.buses[bus];
+        if (channel == BusChannel{}) {
+            continue;
+        }
+        text += "BUS";
+        text += static_cast<char>('A' + bus);
+        text += ' ' + std::to_string(channel.volumeDb) + ' ' + std::to_string(channel.filter) + ' ' +
+                std::to_string(channel.drive) + (channel.mute ? " M\n" : " -\n");
+    }
+    return text;
+}
+
+bool parseMixer(std::string_view text, MixerSettings& out, std::string& error) {
+    error = "Invalid kit mixer";
+    if (text.size() > maxMixerBytes) {
+        return false;
+    }
+    const bool v3 = text.substr(0, mixerHeaderV3.size()) == mixerHeaderV3;
+    const bool v2 = text.substr(0, mixerHeaderV2.size()) == mixerHeaderV2;
+    if (!v3 && !v2 && text.substr(0, mixerHeader.size()) != mixerHeader) {
+        error = "Unsupported kit mixer format";
+        return false;
+    }
+    MixerSettings settings;
+    std::optional<std::size_t> previous;
+    std::optional<std::size_t> previousBus;
+    std::size_t offset = mixerHeader.size();
+    const std::size_t fieldCount = v3 ? 6 : v2 ? 5 : 4;
+    if (offset == text.size()) {
+        return false; // neutral channels are saved without a file
+    }
+    while (offset < text.size()) {
+        const auto newline = text.find('\n', offset);
+        if (newline == std::string_view::npos) {
+            return false;
+        }
+        const auto line = text.substr(offset, newline - offset);
+        offset = newline + 1;
+        // Fields separated by single spaces: pad lines have 4 (v1), 5 (v2) or 6 (v3);
+        // bus lines (v3 only, after the pads) have 5.
+        std::array<std::string_view, 6> fields{};
+        std::size_t count = 0;
+        std::size_t start = 0;
+        for (std::size_t i = 0; i <= line.size(); ++i) {
+            if (i == line.size() || line[i] == ' ') {
+                if (count == fields.size() || i == start) {
+                    return false;
+                }
+                fields[count++] = line.substr(start, i - start);
+                start = i + 1;
+            }
+        }
+        if (v3 && count == 5 && fields[0].size() == 4 && fields[0].substr(0, 3) == "BUS" && fields[0][3] >= 'A' &&
+            fields[0][3] <= 'C') {
+            const auto bus = static_cast<std::size_t>(fields[0][3] - 'A');
+            const auto volume = parseBoundedInt(fields[1], minPadVolumeDb, maxPadVolumeDb);
+            const auto filter = volume ? parseBoundedInt(fields[2], 0, maxBusFilter) : std::nullopt;
+            const auto drive = filter ? parseBoundedInt(fields[3], 0, maxBusDrive) : std::nullopt;
+            if (!drive || (previousBus && bus <= *previousBus) || (fields[4] != "-" && fields[4] != "M")) {
+                return false;
+            }
+            const BusChannel channel{*volume, fields[4] == "M", *filter, *drive};
+            if (channel == BusChannel{}) {
+                return false;
+            }
+            settings.buses[bus] = channel;
+            previousBus = bus;
+            continue;
+        }
+        if (previousBus) {
+            return false; // pads come before buses
+        }
+        const auto pad = count == fieldCount ? parsePadId(fields[0]) : std::nullopt;
+        const auto volume = pad ? parseBoundedInt(fields[1], minPadVolumeDb, maxPadVolumeDb) : std::nullopt;
+        const auto pan = volume ? parseBoundedInt(fields[2], minPadPan, maxPadPan) : std::nullopt;
+        const auto cut = !pan ? std::nullopt
+                       : v2 || v3 ? parseBoundedInt(fields[3], 0, padLowCuts.back())
+                                  : std::optional<int>{0};
+        std::optional<int> bus = 0;
+        if (v3) {
+            const auto& code = fields[4];
+            bus = code == "-" ? std::optional<int>{0}
+                : code.size() == 1 && code[0] >= 'A' && code[0] <= 'C' ? std::optional<int>{code[0] - 'A' + 1}
+                                                                          : std::nullopt;
+        }
+        const auto& state = fields[fieldCount - 1];
+        if (!cut || !bus || lowCutIndex(*cut) < 0 || (previous && *pad <= *previous) ||
+            (state != "-" && state != "M" && state != "S" && state != "MS")) {
+            return false;
+        }
+        const PadChannel channel{*volume, *pan, state.front() == 'M', state.back() == 'S', *cut, *bus};
+        if (channel == PadChannel{}) {
+            return false; // the writer never stores a neutral channel
+        }
+        settings.pads[*pad] = channel;
+        previous = pad;
+    }
+    out = settings;
+    error.clear();
+    return true;
+}
+
+bool loadKitMixer(const char* directory, MixerSettings& settings, std::string& error) {
+    try {
+        const auto generation = fs::path{directory} / generationName;
+        const auto file = generation / mixerName;
+        std::string format;
+        const bool known = pathPresent(generation / formatName) && readSmallFile(generation / formatName, 64, format);
+        const bool v7 = known && format == kitFormatV7;
+        const bool v8 = known && format == kitFormatV8;
+        if (!pathPresent(file)) {
+            if (v7) {
+                error = "Kit format 7 without mixer";
+                return false;
+            }
+            settings = MixerSettings{};
+            return true;
+        }
+        if (!v7 && !v8) {
+            error = "Kit mixer needs format 7 or 8";
+            return false;
+        }
+        std::string text;
+        if (!readSmallFile(file, maxMixerBytes, text)) {
+            error = "Invalid kit mixer";
+            return false;
+        }
+        return parseMixer(text, settings, error);
+    } catch (const std::exception& ex) {
+        error = ex.what();
+        return false;
+    }
+}
+
 bool loadKitSong(const char* directory, PatternChain& chain, std::string& error) {
     try {
         const auto file = fs::path{directory} / generationName / songName;
@@ -720,6 +1042,11 @@ bool prepareKitLayout(const KitLayout& layout, int rate, audio::KitAssets& asset
             result[pad].loop = entry.loop;
             result[pad].gate = entry.gate;
             result[pad].choke = static_cast<std::uint8_t>(entry.choke);
+            if (entry.profile >= SoundProfile::Count) {
+                error = std::string{"Invalid profile for "} + padId(pad).data();
+                return false;
+            }
+            result[pad].profile = entry.profile;
         }
         assets = std::move(result);
         return true;
@@ -730,8 +1057,15 @@ bool prepareKitLayout(const KitLayout& layout, int rate, audio::KitAssets& asset
 }
 
 bool savePerformAssets(const char* directory, const audio::KitAssets& assets, std::string& error,
-                       std::span<const Pattern> patterns, const PatternChain& song) {
+                       std::span<const Pattern> patterns, const PatternChain& song, const MasterFxSettings& fx,
+                       const MixerSettings& mixer) {
     try {
+        if (!fx.valid() || !mixer.valid()) {
+            error = fx.valid() ? "Invalid mixer channels" : "Invalid master FX";
+            return false;
+        }
+        const bool hasFx = fx != MasterFxSettings{};
+        const bool hasMixer = mixer != MixerSettings{};
         if (song.count > song.slots.size() ||
             std::any_of(song.slots.begin(), song.slots.begin() + static_cast<std::ptrdiff_t>(std::min(song.count, song.slots.size())),
                         [](std::uint8_t slot) { return slot >= maxPatterns; })) {
@@ -777,16 +1111,34 @@ bool savePerformAssets(const char* directory, const audio::KitAssets& assets, st
                 return false;
             }
         }
+        if (hasFx) {
+            const auto text = formatFx(fx);
+            if (!writeFile(staging / fxName, text.data(), text.size())) {
+                error = "Could not write kit FX";
+                return false;
+            }
+        }
+        if (hasMixer) {
+            const auto text = formatMixer(mixer);
+            if (!writeFile(staging / mixerName, text.data(), text.size())) {
+                error = "Could not write kit mixer";
+                return false;
+            }
+        }
         const bool gated = std::any_of(assets.begin(), assets.end(),
                                        [](const audio::KitPad& pad) { return pad && (pad.gate || pad.choke != 0); });
         const bool moded = gated || std::any_of(assets.begin(), assets.end(),
                                                 [](const audio::KitPad& pad) { return pad && (pad.reverse || pad.loop); });
         const bool pitched = std::any_of(assets.begin(), assets.end(),
                                          [](const audio::KitPad& pad) { return pad && pad.pitch != 0; });
-        if (moded || pitched || !wholeClipKit(assets)) {
-            // Reverse/loop need v4, pitch v3 and Chop pads v2; plain kits keep the
-            // format older builds read.
-            if (!writeRegionKit(staging, assets, gated ? 5 : moded ? 4 : pitched ? 3 : 2, error)) {
+        const bool profiled = std::any_of(assets.begin(), assets.end(), [](const audio::KitPad& pad) {
+            return pad && pad.profile != SoundProfile::Clean;
+        });
+        if (profiled || hasMixer || hasFx || moded || pitched || !wholeClipKit(assets)) {
+            // Profiles need v8, mixer channels v7, FX v6, gate/choke v5, reverse/loop v4,
+            // pitch v3 and Chop pads v2; plain kits keep the format older builds read.
+            const int version = profiled ? 8 : hasMixer ? 7 : hasFx ? 6 : gated ? 5 : moded ? 4 : pitched ? 3 : 2;
+            if (!writeRegionKit(staging, assets, version, error)) {
                 return false;
             }
             fs::rename(staging, root / generationName);

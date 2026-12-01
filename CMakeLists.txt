@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(PocketLoFi VERSION 0.0.1 LANGUAGES CXX)
+project(PocketLoFi VERSION 0.9.0 LANGUAGES CXX)
 
 option(POCKET_LOFI_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
@@ -43,7 +43,7 @@ read_input_profile(rg35xxpro pocket_lofi_anbernic)
 configure_file(src/input/profiles.hpp.in generated/profiles.hpp @ONLY)
 
 add_executable(pocket-lofi apps/pocket-lofi/main.cpp src/ui/window.cpp src/input/diagnostics.cpp
-    src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp src/storage/perform_kit.cpp src/ui/desktop_library.cpp)
+    src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp src/audio/beat_export.cpp src/storage/perform_kit.cpp src/storage/package.cpp src/ui/desktop_library.cpp)
 target_include_directories(pocket-lofi PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(pocket-lofi PRIVATE SDL2::SDL2 Threads::Threads)
 target_compile_definitions(pocket-lofi PRIVATE SDL_MAIN_HANDLED)
@@ -110,13 +110,14 @@ if(BUILD_TESTING)
     add_test(NAME input.diagnostics COMMAND input-diagnostics-test)
     set_tests_properties(input.diagnostics PROPERTIES TIMEOUT 10)
 
-    add_executable(audio-tone-test tests/audio_tone.cpp src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp src/storage/perform_kit.cpp src/ui/desktop_library.cpp)
+    add_executable(audio-tone-test tests/audio_tone.cpp src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp src/audio/beat_export.cpp src/storage/perform_kit.cpp src/storage/package.cpp src/ui/desktop_library.cpp)
     target_include_directories(audio-tone-test PRIVATE src)
     target_link_libraries(audio-tone-test PRIVATE SDL2::SDL2 Threads::Threads)
     target_compile_definitions(audio-tone-test PRIVATE SDL_MAIN_HANDLED)
     configure_cpp_target(audio-tone-test)
     add_test(NAME audio.tone COMMAND audio-tone-test)
-    set_tests_properties(audio.tone PROPERTIES ENVIRONMENT "SDL_AUDIODRIVER=dummy" TIMEOUT 10)
+    # Real-time parts (capture overflow, dummy device callbacks) take seconds, more under sanitizers.
+    set_tests_properties(audio.tone PROPERTIES ENVIRONMENT "SDL_AUDIODRIVER=dummy" TIMEOUT 60)
 
     add_executable(perform-pad-input-test tests/perform_pad_input.cpp)
     target_include_directories(perform-pad-input-test PRIVATE src)
@@ -143,13 +144,96 @@ if(BUILD_TESTING)
     configure_cpp_target(sequencer-test)
     add_test(NAME core.sequencer COMMAND sequencer-test)
     set_tests_properties(core.sequencer PROPERTIES TIMEOUT 60)
+
+    # Master FX chain (FX-01): core only, no SDL.
+    add_executable(master-fx-test tests/master_fx.cpp)
+    target_include_directories(master-fx-test PRIVATE src)
+    configure_cpp_target(master-fx-test)
+    add_test(NAME core.master_fx COMMAND master-fx-test)
+    set_tests_properties(core.master_fx PROPERTIES TIMEOUT 30)
+
+    # Pad channels (MX-01): core model and seqlock, then the MIX page controls.
+    add_executable(mixer-test tests/mixer.cpp)
+    target_include_directories(mixer-test PRIVATE src)
+    target_link_libraries(mixer-test PRIVATE Threads::Threads)
+    configure_cpp_target(mixer-test)
+    add_test(NAME core.mixer COMMAND mixer-test)
+    set_tests_properties(core.mixer PROPERTIES TIMEOUT 30)
+
+    add_executable(mix-input-test tests/mix_input.cpp)
+    target_include_directories(mix-input-test PRIVATE src)
+    target_link_libraries(mix-input-test PRIVATE SDL2::SDL2)
+    target_compile_definitions(mix-input-test PRIVATE SDL_MAIN_HANDLED)
+    configure_cpp_target(mix-input-test)
+    add_test(NAME ui.mix_input COMMAND mix-input-test)
+
+    # Pad sound profiles (PR-01): core only.
+    add_executable(sound-profile-test tests/sound_profile.cpp)
+    target_include_directories(sound-profile-test PRIVATE src)
+    configure_cpp_target(sound-profile-test)
+    add_test(NAME core.sound_profile COMMAND sound-profile-test)
+
+    # Level meter and loudness (ME-01): core only.
+    add_executable(loudness-test tests/loudness.cpp)
+    target_include_directories(loudness-test PRIVATE src)
+    configure_cpp_target(loudness-test)
+    add_test(NAME core.loudness COMMAND loudness-test)
+    set_tests_properties(core.loudness PROPERTIES TIMEOUT 60)
+
+    # Kit packages (PK-01): stored ZIP writer/reader and kit export/import.
+    add_executable(package-test tests/package.cpp src/storage/package.cpp src/storage/perform_kit.cpp
+        src/audio/wav_clip.cpp)
+    target_include_directories(package-test PRIVATE src)
+    target_link_libraries(package-test PRIVATE SDL2::SDL2)
+    target_compile_definitions(package-test PRIVATE SDL_MAIN_HANDLED)
+    configure_cpp_target(package-test)
+    add_test(NAME storage.package COMMAND package-test)
+
+    # Worst-case render cost (PF-01): built, not run by CTest (timings depend on the machine).
+    add_executable(perf-bench tests/perf_bench.cpp src/audio/wav_clip.cpp)
+    target_include_directories(perf-bench PRIVATE src)
+    target_link_libraries(perf-bench PRIVATE SDL2::SDL2)
+    target_compile_definitions(perf-bench PRIVATE SDL_MAIN_HANDLED)
+    configure_cpp_target(perf-bench)
+
+    # Offline beat export (EX-01).
+    add_executable(beat-export-test tests/beat_export.cpp src/audio/beat_export.cpp src/audio/wav_clip.cpp)
+    target_include_directories(beat-export-test PRIVATE src)
+    target_link_libraries(beat-export-test PRIVATE SDL2::SDL2)
+    target_compile_definitions(beat-export-test PRIVATE SDL_MAIN_HANDLED)
+    configure_cpp_target(beat-export-test)
+    add_test(NAME audio.beat_export COMMAND beat-export-test)
+    set_tests_properties(audio.beat_export PROPERTIES TIMEOUT 60)
+
+    # App settings (ST-01): theme and REC offset persistence and page controls.
+    add_executable(app-settings-test tests/app_settings.cpp)
+    target_include_directories(app-settings-test PRIVATE src src/ui "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(app-settings-test PRIVATE SDL2::SDL2)
+    target_compile_definitions(app-settings-test PRIVATE SDL_MAIN_HANDLED)
+    configure_cpp_target(app-settings-test)
+    add_test(NAME ui.app_settings COMMAND app-settings-test)
+
+    # FX presets (FX-06): built-ins and user slots in DATA/presets.
+    add_executable(fx-presets-test tests/fx_presets.cpp src/storage/perform_kit.cpp src/audio/wav_clip.cpp)
+    target_include_directories(fx-presets-test PRIVATE src)
+    target_link_libraries(fx-presets-test PRIVATE SDL2::SDL2)
+    target_compile_definitions(fx-presets-test PRIVATE SDL_MAIN_HANDLED)
+    configure_cpp_target(fx-presets-test)
+    add_test(NAME ui.fx_presets COMMAND fx-presets-test)
+
+    add_executable(fx-input-test tests/fx_input.cpp)
+    target_include_directories(fx-input-test PRIVATE src)
+    target_link_libraries(fx-input-test PRIVATE SDL2::SDL2)
+    target_compile_definitions(fx-input-test PRIVATE SDL_MAIN_HANDLED)
+    configure_cpp_target(fx-input-test)
+    add_test(NAME ui.fx_input COMMAND fx-input-test)
     set_tests_properties(core.audio_command PROPERTIES TIMEOUT 30)
 
     # End-to-end driver: runs the real window with scripted keyboard events (tests/e2e).
     add_executable(pocket-lofi-e2e tests/e2e/window_driver.cpp src/ui/window.cpp src/input/diagnostics.cpp
-        src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp src/storage/perform_kit.cpp src/ui/desktop_library.cpp)
+        src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp src/audio/beat_export.cpp src/storage/perform_kit.cpp src/storage/package.cpp src/ui/desktop_library.cpp)
     target_include_directories(pocket-lofi-e2e PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_link_libraries(pocket-lofi-e2e PRIVATE SDL2::SDL2 Threads::Threads)
-    target_compile_definitions(pocket-lofi-e2e PRIVATE SDL_MAIN_HANDLED)
+    target_compile_definitions(pocket-lofi-e2e PRIVATE SDL_MAIN_HANDLED POCKET_LOFI_VERSION="${PROJECT_VERSION}")
     configure_cpp_target(pocket-lofi-e2e)
 endif()

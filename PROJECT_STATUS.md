@@ -1,6 +1,6 @@
 # Estado de Pocket Lo-Fi
 
-Actualizado el 30 de noviembre de 2026. Sprint activo: **Sprint 0 · Hardware Foundation**, con un prototipo desktop inicial de Perform. Versión actual: aplicación 0.0.1 en desarrollo, sin release. Versión objetivo: **0.0.1**.
+Actualizado el 1 de diciembre de 2026. Sprint activo: **Sprint 0 · Hardware Foundation**, con un prototipo desktop inicial de Perform. Versión actual: aplicación 0.9.0 (hitos 0.2 a 0.9 completos en escritorio), sin release. Versión objetivo: **1.0**, que se acepta en la RG35XX Pro con [ACCEPTANCE_1_0](docs/user-guide/ACCEPTANCE_1_0.md). Manual: [MANUAL](docs/user-guide/MANUAL.md).
 
 ## Alcance y motores
 
@@ -8,14 +8,13 @@ Sampler portátil nativo, offline y operado con controles físicos. El monolito 
 
 | Área | Estado |
 |---|---|
-| Hybrid Sampling | Especificado. Regiones no destructivas sobre WAV inmutables; perfiles por voz. Chop de escritorio asigna regiones (DESK-21), las guarda en el kit v2 (DESK-22) añade pitch ±24 por pad con varispeed Hermite y kit v3 (DESK-23), reverse y loop por pad con kit v4 (DESK-24), gate, choke, pánico y cola SPSC de comandos con kit v5 (DESK-25), y cortes equidistantes, zoom y undo en Chop (DESK-26). |
-| Hybrid Groove | Secuenciador de 16 pasos con BPM, swing, transporte y disparo exacto al frame (DESK-27), guardado con el kit según ADR-023, grabación en vivo con overdub y cuantización (DESK-28), patrones de 1–4 compases con velocity por paso (DESK-29), microtiming con NUDGE y grabación que lo conserva (DESK-30), y 16 patrones con cambio en el compás siguiente (DESK-31), según ADR-024. Cadena SONG con transiciones al frame (DESK-33) y guardada con el kit (DESK-36). |
-| Hybrid Groove | Especificado. Combina edición por pasos y grabación, swing y microtiming. |
-| Hybrid FX | Especificado. DSP original con carácter lo-fi y controles de performance. |
-| Hybrid Mixer | Especificado. Canales de pad, dry/buses/master, captura y exportación. |
-| Hybrid Storage | Especificado. Portable, Linked y Hybrid, generaciones y un índice reconstruible. |
+| Hybrid Sampling | Especificado. Regiones no destructivas sobre WAV inmutables; perfiles por voz. Chop de escritorio asigna regiones (DESK-21), las guarda en el kit v2 (DESK-22) añade pitch ±24 por pad con varispeed Hermite y kit v3 (DESK-23), reverse y loop por pad con kit v4 (DESK-24), gate, choke, pánico y cola SPSC de comandos con kit v5 (DESK-25), y cortes equidistantes, zoom y undo en Chop (DESK-26). Perfiles de sonido CLEAN/VINTAGE/DIGITAL/ANALOG por pad con kit v8 (PR-01, ADR-032). |
+| Hybrid Groove | Secuenciador de 16 pasos con BPM, swing, transporte y disparo exacto al frame (DESK-27), guardado con el kit según ADR-023, grabación en vivo con overdub y cuantización (DESK-28), patrones de 1–4 compases con velocity por paso (DESK-29), microtiming con NUDGE y grabación que lo conserva (DESK-30), y 16 patrones con cambio en el compás siguiente (DESK-31), según ADR-024. Cadena SONG con transiciones al frame (DESK-33) y guardada con el kit (DESK-36). Plantillas de swing en GROOVE (GR-01). |
+| Hybrid FX | Especificado. DSP original con carácter lo-fi y controles de performance. FX-01 a FX-03 implementan la cadena master DELAY → VERB → VINYL → TAPE → WOW → CRACKLE/HISS → BITS/RATE → filtro resonante → gain → limitador a 0 dBFS, con la interfaz de DSP.md y la página FX editable (quince filas); se guardan con el kit según ADR-029 (FX-04). FX-05/06 añaden delay al BPM, isolator LR4, DJFX momentáneo y presets. Pendientes FX por bus y CPU medida en la consola. |
+| Hybrid Mixer | Especificado. Canales de pad, dry/buses/master, captura y exportación. MX-01 implementa los canales por pad (volumen, pan, mute y solo con la política aprobada) y la página MIX; MX-02 los guarda con el kit (ADR-030) EX-01 exporta el beat a WAV desde Projects y ME-01 añade el medidor del master (pico y LUFS). BS-01, RS-01 y MT-02 completan buses A/B/C, resample a pad y medidores por pad (ADR-033). |
+| Hybrid Storage | Kit generacional v1–v8 como proyecto de la 1.0 (ADR-034); paquetes `.plkit` portables, autoguardado y recuperación (PK-01, RC-01). Pendientes después de la 1.0: `project.json`, índice, tags y favoritos, y modo Linked. |
 | Hybrid Modular Architecture | Especificada. Estado editable, runtime y visual separados. |
-| Controles y UI | Ventana SDL2 lógica de 320 × 240 con grid pixel art, Amber y ocho paletas. Diagnóstico de teclado separado de `--perform-dev`, que muestra cuatro pads (A01–A04) y los dispara con J/I/K/L. El prototipo comparte un clip sintético y una voz; falta carga de WAV a pads y voces independientes. El 80BitDo está descartado; validar controles físicos después con la RG35XX Pro. |
+| Controles y UI | Ventana SDL2 lógica de 320 × 240 con grid pixel art y ocho temas en vivo. 64 pads en cuatro bancos con voces independientes, todas las páginas del Design Kit funcionales y accesibles con el mando (NV-01), incluidas GROOVE, SYSTEM, MIDI y POWER (GR-01, SY-01). Controles físicos de la RG35XX Pro pendientes de validar en la consola (S0-04). |
 
 ## Entorno y resultados reales
 
@@ -36,6 +35,8 @@ Sampler portátil nativo, offline y operado con controles físicos. El monolito 
 
 ## Decisiones pendientes y riesgos
 
+- [ADR-030](docs/decisions/ADR-030.md) fue aprobada e implementada en MX-02: los canales del mixer viajan con el kit (archivo `mixer`, kit v7, que admite también `fx`). El port reconstruido en CON-04 ya los admite.
+- [ADR-029](docs/decisions/ADR-029.md) fue aprobada e implementada en FX-04: los FX del master viajan con el kit (archivo `fx`, kit v6). Los builds anteriores rechazan los kits guardados con FX; el port se reconstruyó con FX, mixer y exportación en CON-04 (2026-12-01) y sigue pendiente su primera prueba en la consola.
 - [ADR-019](docs/decisions/ADR-019.md) fue aprobada (opción A) e implementada en DESK-22. Falta medir la durabilidad del kit v2 ante cortes de energía en el filesystem de la consola.
 - [Registro ADR](docs/decisions/README.md) aprueba las filosofías híbridas y deja detalles técnicos como candidatos. MIT aprobada y registrada en ADR-018. Fijar versiones y auditar licencias antes de integrar dependencias.
 - [S0-03](docs/development/SPRINT_0.md) pide Amber; [INPUT_UI](docs/engines/INPUT_UI.md) añade ocho temas, cambio en vivo y persistencia. La aplicación valida las paletas al configurar CMake y las incorpora al ejecutable. Se pueden elegir mediante `--theme`; el cambio en vivo y la persistencia quedan pendientes.

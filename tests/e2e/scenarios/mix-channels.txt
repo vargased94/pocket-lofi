@@ -1,0 +1,33 @@
+# MX-01: A04 dry; then -12 dB and hard left; then muted; then A01 soloed (A04 must stay silent).
+wait 500
+tap L
+wait 1500
+# MIX is four tabs from Perform; A04 is three rows down. Left is -1 dB; J selects PAN,
+# where 2 moves 25 to the left (ADR-031).
+repeat 4 Tab
+repeat 3 Down
+repeat 12 Left
+tap J
+repeat 2 2
+tap Escape
+wait 300
+tap L
+wait 1500
+# L toggles mute on the selected pad.
+repeat 4 Tab
+tap L
+tap Escape
+wait 300
+tap L
+wait 1500
+# Unmute A04, solo A01 (I), then play both: only the kick sounds.
+repeat 4 Tab
+tap L
+repeat 3 Up
+tap I
+tap Escape
+wait 300
+tap J
+tap L
+wait 1500
+quit

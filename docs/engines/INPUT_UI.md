@@ -47,3 +47,7 @@ En SEQ, las filas son los 16 pads del banco activo, con 8 visibles, y las column
 - L1/R1 cambian el compás visible y L2/R2 bajan o suben 5 la velocity del golpe bajo el cursor. La cabecera muestra VEL, MT (microtiming), BAR n/m y el banco.
 
 En escritorio se usan flechas, L, K, J e I. Con el mando, B se queda en SEQ en lugar de salir. El cabezal es una barra sobre la columna que suena, y la cabecera muestra el BPM del patrón que suena, el patrón (PTN01 o PTN01>02) y PLAY/STOP. En escritorio se usan flechas, L, K, I, J y 1–4, y un clic en la onda mueve el cursor. Select+Y vuelve a Perform y, en teclado, también Esc. Los acordes Select siguen siendo globales.
+
+SETTINGS (ST-01): cruceta arriba/abajo elige THEME o REC OFFSET; izquierda/derecha cambian el valor (los temas dan la vuelta; REC OFFSET 0–50 ms) y L2/R2 suman o restan 10 ms. Se guarda al instante en `DATA/config/settings` y se carga al arrancar; `--theme` explícito tiene prioridad. AUDIO, DATA y VERSION son informativos.
+
+GROOVE (GR-01, SEQ F2 o Select+izquierda): la cruceta elige una plantilla de swing (STRAIGHT 50 %, LIGHT 54 %, MEDIUM 58 %, HEAVY 62 %, LAZY 66 %, MAXIMUM 75 %) y A la aplica al patrón editado; la plantilla activa se resalta. SYSTEM, MIDI y POWER (SY-01, SETTINGS F1/F2/F3 o Select+derecha/izquierda/abajo) son de solo lectura: versión, audio negociado, pantalla y carpeta de datos; estado MIDI (fuera de la 1.0); batería con `SDL_GetPowerInfo` y la sugerencia de subir `AUDIO_FRAMES` si cruje.

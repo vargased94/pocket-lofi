@@ -1,0 +1,9 @@
+# RC-01: open the newest AUTOSAVE (listed after the kits) and capture SEQ.
+repeat 6 Tab
+wait 800
+tap Return
+wait 2000
+repeat 2 Tab
+wait 300
+tap F12
+quit

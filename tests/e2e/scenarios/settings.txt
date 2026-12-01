@@ -1,0 +1,11 @@
+# ST-01: SETTINGS is the eighth tab. Change the theme twice, set REC OFFSET to 10 ms,
+# capture the page. A second process (without --theme) must start with that theme.
+wait 500
+repeat 7 Tab
+repeat 2 Right
+tap Down
+tap 4
+wait 300
+tap F12
+wait 300
+quit

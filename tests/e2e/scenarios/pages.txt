@@ -1,0 +1,23 @@
+# GR-01/SY-01: GROOVE (SEQ F2) applies HEAVY (62 %) to PTN01; SYSTEM, MIDI and POWER
+# (SETTINGS F1/F2/F3) show live information. F12 captures each page.
+wait 500
+repeat 2 Tab
+tap F2
+repeat 3 Down
+tap L
+wait 300
+tap F12
+tap Escape
+repeat 5 Tab
+tap F1
+wait 300
+tap F12
+tap Escape
+tap F2
+wait 300
+tap F12
+tap Escape
+tap F3
+wait 300
+tap F12
+quit

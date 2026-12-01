@@ -1,0 +1,37 @@
+# BS-01/RS-01: A01 on steps 1, 5, 9, 13; MIX routes A01 to bus A (BUS field) and the
+# buses view sets bus A FILTER 50; play, then RECORD (FILE, F1) captures ~2 s of the
+# master out into samples/REC-001.wav, assigned to the selected pad (A01).
+wait 500
+repeat 2 Tab
+tap L
+repeat 4 Right
+tap L
+repeat 4 Right
+tap L
+repeat 4 Right
+tap L
+tap Escape
+repeat 4 Tab
+repeat 3 J
+tap Right
+tap 1
+tap J
+repeat 5 2
+wait 300
+tap F12
+tap Escape
+tap Space
+wait 500
+repeat 5 Tab
+tap F1
+wait 300
+tap L
+wait 2000
+tap L
+wait 2000
+tap F12
+tap Escape
+tap Escape
+tap Space
+wait 300
+quit

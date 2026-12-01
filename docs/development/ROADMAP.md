@@ -11,4 +11,4 @@
 | 0.9 Public Beta | optimización, cadenas, documentación, pruebas | beta física |
 | 1.0 Pocket Lo-Fi | flujo completo estable | aceptación end-to-end |
 
-USB audio, MIDI, stretch, skip-back, análisis automático y Companion son extensiones posteriores o condicionadas a mediciones; no se eliminan del alcance. Sin fechas comprometidas. Guardado básico desde primeras ediciones. Cada gate requiere pruebas reales y revisión de alcance.
+USB audio, MIDI, stretch, skip-back, análisis automático y Companion son extensiones posteriores o condicionadas a mediciones; no se eliminan del alcance. Estado (2026-12-01): 0.2 a 0.9 completas en escritorio con pruebas; la 1.0 se acepta en la consola con [ACCEPTANCE_1_0](../user-guide/ACCEPTANCE_1_0.md). Fuera de la 1.0: AIFF/FLAC/MP3, stretch, MIDI, USB audio, Companion, índice SQLite y `project.json`. Sin fechas comprometidas. Guardado básico desde primeras ediciones. Cada gate requiere pruebas reales y revisión de alcance.

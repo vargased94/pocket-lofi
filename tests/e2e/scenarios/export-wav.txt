@@ -1,0 +1,19 @@
+# EX-01: program A01 on step 1 and A04 on step 9 in SEQ, set DELAY 40, name "AA" in
+# Projects and export with F3. Expect exports/AA.wav: one bar at 85 BPM plus the delay tail.
+wait 500
+repeat 2 Tab
+tap L
+repeat 8 Right
+repeat 3 Down
+tap L
+tap Tab
+tap Down
+repeat 4 4
+repeat 3 Tab
+tap F1
+tap L
+tap L
+tap Return
+tap F3
+wait 3000
+quit

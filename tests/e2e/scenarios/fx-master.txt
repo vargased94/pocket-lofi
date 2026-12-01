@@ -1,0 +1,22 @@
+# FX-01: the same pad (A04) dry, through the 6-bit crusher, and with +10 dB into the limiter.
+wait 500
+tap L
+wait 1500
+# FX page: BITS is twelve rows down; 2 is -10 (16 -> 6 bits). Esc returns to Perform.
+repeat 3 Tab
+repeat 12 Down
+tap 2
+tap Escape
+wait 300
+tap L
+wait 1500
+# J turns BITS off again; GAIN is seven rows down; 4 is +10 dB.
+repeat 3 Tab
+tap J
+repeat 7 Down
+tap 4
+tap Escape
+wait 300
+tap L
+wait 1500
+quit

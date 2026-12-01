@@ -1,0 +1,25 @@
+# FX-03: A01 (kick) dry; with DELAY 50 at 300 ms; then with VERB 60 and the delay off.
+wait 500
+tap J
+wait 1500
+# FX page: DELAY is the second row (after DJFX); 4 is +10. TIME is next; Right is +10 ms.
+repeat 3 Tab
+tap Down
+repeat 5 4
+tap Down
+repeat 5 Right
+tap Escape
+wait 300
+tap J
+wait 2000
+# Cursor on TIME: back to DELAY and turn it off (J), then VERB (four rows down) to 60.
+repeat 3 Tab
+tap Up
+tap J
+repeat 4 Down
+repeat 6 4
+tap Escape
+wait 300
+tap J
+wait 3000
+quit

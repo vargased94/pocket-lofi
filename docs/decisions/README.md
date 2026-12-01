@@ -29,3 +29,9 @@ Filosofías híbridas aprobadas por usuario; detalles técnicos candidatos, no t
 - [ADR-026: Cadenas de patrones](ADR-026.md) · aprobada
 - [ADR-027: Compensación de latencia al grabar](ADR-027.md) · aprobada
 - [ADR-028: Guardar la cadena de SONG con el kit](ADR-028.md) · aprobada
+- [ADR-029: Guardar los FX del master con el kit](ADR-029.md) · aprobada
+- [ADR-030: Guardar los canales del mixer con el kit](ADR-030.md) · aprobada
+- [ADR-031: Corte de graves por pad y campos en MIX](ADR-031.md) · aprobada
+- [ADR-032: Perfiles de sonido por pad en el kit](ADR-032.md) · aprobada por delegación
+- [ADR-033: Buses A/B/C y mixer versión 3](ADR-033.md) · aprobada por delegación
+- [ADR-034: Proyecto, paquetes y recuperación para la 1.0](ADR-034.md) · aprobada por delegación

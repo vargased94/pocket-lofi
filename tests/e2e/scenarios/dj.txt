@@ -1,0 +1,29 @@
+# FX-05/FX-06: A01 on steps 1, 5, 9 and 13 playing; DJFX STUT 1/16 held 1.2 s with I;
+# then PRESETS: load JAZZ ECHO and save it to USER 1. F12 captures FX and PRESETS.
+wait 500
+repeat 2 Tab
+tap L
+repeat 4 Right
+tap L
+repeat 4 Right
+tap L
+repeat 4 Right
+tap L
+tap Space
+wait 1000
+tap Tab
+repeat 3 Right
+hold I 1200
+wait 800
+tap F12
+tap F1
+repeat 4 Down
+tap L
+tap Down
+tap I
+wait 300
+tap F12
+tap Escape
+tap Space
+wait 300
+quit

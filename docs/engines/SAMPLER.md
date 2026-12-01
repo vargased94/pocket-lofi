@@ -58,3 +58,11 @@ Pruebas:
 - cero operaciones de heap.
 
 Las regiones se guardan y reabren con el kit v2 de [ADR-019](../decisions/ADR-019.md), el pitch con el v3 de [ADR-020](../decisions/ADR-020.md), reverse y loop con el v4 de [ADR-021](../decisions/ADR-021.md), y gate y choke con el v5 de [ADR-022](../decisions/ADR-022.md). Al reabrir, cada WAV se decodifica una vez y los pads que lo comparten vuelven a usar el mismo asset.
+
+### Perfiles de sonido (PR-01, ADR-032)
+
+`src/core/sound_profile.hpp` define CLEAN, VINTAGE, DIGITAL y ANALOG (parámetros versión 1).
+- **Orden en la voz.** Tras la interpolación (DIGITAL usa vecino más cercano) y antes del corte de graves y la mezcla. VINTAGE filtra antes y después de la retención para no plegar agudos; DIGITAL pliega a propósito.
+- **Estado.** Cada voz y el preview tienen su propio estado; los coeficientes se calculan por frecuencia en `setMixer`. CLEAN es bit-exacto.
+- **Edición.** PRF en Chop recorre los perfiles con undo; la página SOUND PROFILE (F1 en Chop) los describe y marca el del pad.
+- **Kit.** Se guarda en el kit v8.

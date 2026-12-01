@@ -7,6 +7,10 @@
 #include "ui/workspace_navigation.hpp"
 #include "ui/chop_input.hpp"
 #include "ui/seq_input.hpp"
+#include "ui/fx_input.hpp"
+#include "ui/mix_input.hpp"
+#include "ui/app_settings.hpp"
+#include "ui/fx_presets.hpp"
 #include "song_input.hpp"
 #include "latency_probe.hpp"
 #include "ui/workspace_controller.hpp"
@@ -22,6 +26,7 @@
 #include <cmath>
 #include <fstream>
 #include <cstdio>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <span>
@@ -323,6 +328,312 @@ struct SeqView {
     int playingBpm;             // transport tempo: the playing pattern's, not the edited one's
 };
 
+// What the FX page shows: main's copy of the master FX settings (FX-01).
+struct FxView {
+    const MasterFxSettings& settings;
+    const FxCursor& cursor;
+    const LevelMeter* meter = nullptr;
+};
+
+// Master level meter (ME-01): L/R peak bars on a -48..0 dBFS scale with a 2 s hold
+// tick, short-term loudness and LIM while the limiter acts. Null when audio is off.
+inline constexpr double meterFloorDb = -48.0;
+
+std::string meterText(const LevelMeter* meter) {
+    if (meter == nullptr) {
+        return "METER OFF";
+    }
+    const double lufs = meter->shortTermLufs();
+    std::array<char, 24> text{};
+    if (lufs < -70.0) {
+        std::snprintf(text.data(), text.size(), "S -INF%s", meter->limiting() ? " LIM" : "");
+    } else {
+        std::snprintf(text.data(), text.size(), "S %.1f%s", lufs, meter->limiting() ? " LIM" : "");
+    }
+    return text.data();
+}
+
+bool drawMeter(SDL_Renderer* renderer, const Palette& palette, const PerformFont& font, const LevelMeter* meter,
+               int x, int y, int width, int textX) {
+    const auto position = [width](float level) {
+        if (level <= 0.0F) {
+            return 0;
+        }
+        const double dbfs = std::clamp(20.0 * std::log10(static_cast<double>(level)), meterFloorDb, 0.0);
+        return static_cast<int>(std::lround((dbfs - meterFloorDb) / -meterFloorDb * width));
+    };
+    for (std::size_t channel = 0; channel < 2; ++channel) {
+        const int top = y + static_cast<int>(channel) * 5;
+        const float level = meter != nullptr ? meter->peak(channel) : 0.0F;
+        const int filled = position(level);
+        // Above -6 dBFS the bar switches to the accent colour.
+        if (!fill(renderer, palette.surface, {x, top, width, 3}) ||
+            (filled > 0 && !fill(renderer, level > 0.5F ? palette.accent : palette.foreground, {x, top, filled, 3}))) {
+            return false;
+        }
+    }
+    if (meter != nullptr) {
+        const int hold = position(meter->peakHold());
+        if (hold > 0 && !fill(renderer, palette.accent, {x + std::min(hold, width - 1), y - 1, 1, 10})) {
+            return false;
+        }
+    }
+    const auto text = meterText(meter);
+    return font.draw(renderer, text, textX, y + 9, meter != nullptr && meter->limiting() ? palette.accent
+                                                                                          : palette.foreground, 7);
+}
+
+// What the RECORD page shows (RS-01).
+struct RecordView {
+    bool active = false;
+    bool saving = false;
+    double seconds = 0.0;
+    double limit = 5.0;
+    std::size_t pad = 0;
+    const LevelMeter* meter = nullptr;
+};
+
+bool drawRecord(SDL_Renderer* renderer, const Palette& palette, const PerformFont& font, const RecordView& view) {
+    const int width = static_cast<int>(std::lround(296.0 * std::clamp(view.seconds / view.limit, 0.0, 1.0)));
+    std::array<char, 48> line{};
+    std::snprintf(line.data(), line.size(), "%s  %.1f / %.0f S", view.active ? "REC" : view.saving ? "SAVING" : "READY",
+                  view.seconds, view.limit);
+    std::array<char, 48> target{};
+    std::snprintf(target.data(), target.size(), "SOURCE MASTER OUT  TO PAD %s", padId(view.pad).data());
+    return fill(renderer, palette.surface, {7, 48, 306, 30}) &&
+           (width <= 0 || fill(renderer, view.active ? palette.accent : palette.muted, {12, 53, width, 20})) &&
+           font.draw(renderer, line.data(), 12, 96, view.active ? palette.accent : palette.foreground, 10) &&
+           font.draw(renderer, target.data(), 12, 118, palette.foreground, 8) &&
+           font.draw(renderer, "SAVES SAMPLES/REC-NNN.WAV  PCM16 STEREO", 12, 136, palette.muted, 7) &&
+           drawMeter(renderer, palette, font, view.meter, 12, 156, 200, 220);
+}
+
+// What the PRESETS page shows (FX-06).
+struct PresetsView {
+    const PresetCursor& cursor;
+    const std::array<std::optional<MasterFxSettings>, userPresetSlots>& user;
+    const MasterFxSettings& current;
+};
+
+bool drawPresets(SDL_Renderer* renderer, const Palette& palette, const PerformFont& font, const PresetsView& view) {
+    for (std::size_t row = 0; row < presetRows; ++row) {
+        const int y = 44 + static_cast<int>(row) * 16;
+        const bool selected = row == view.cursor.row;
+        const bool builtIn = row < builtInPresets().size();
+        const auto slot = row - builtInPresets().size();
+        const std::optional<MasterFxSettings> settings =
+            builtIn ? std::optional{builtInPresets()[row].settings} : view.user[slot];
+        const bool active = settings && *settings == view.current;
+        std::string name = builtIn ? std::string{builtInPresets()[row].name} : "USER " + std::to_string(slot + 1);
+        const auto color = selected ? palette.background : settings ? palette.foreground : palette.muted;
+        if (!fill(renderer, selected ? palette.accent : palette.surface, {7, y, 306, 14}) ||
+            !font.draw(renderer, name, 13, y + 11, color, 8) ||
+            !font.draw(renderer, active ? "ACTIVE" : settings ? "" : "EMPTY", 250, y + 11, color, 7)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// What the SETTINGS page shows (ST-01); SYSTEM and POWER reuse the audio facts.
+struct SettingsView {
+    const AppSettings& settings;
+    const SettingsCursor& cursor;
+    int rate = 0;
+    int frames = 0;
+    std::string_view dataRoot;
+    std::uint32_t droppedMeterBlocks = 0;
+};
+
+// GROOVE (GR-01): swing templates for the edited pattern.
+struct GrooveTemplate {
+    std::string_view name;
+    int swing;
+};
+inline constexpr std::array<GrooveTemplate, 6> grooveTemplates{{
+    {"STRAIGHT", 50}, {"LIGHT", 54}, {"MEDIUM", 58}, {"HEAVY", 62}, {"LAZY", 66}, {"MAXIMUM", 75}}};
+struct GrooveView {
+    const Pattern& pattern;
+    std::size_t patternIndex;
+    std::size_t row;
+};
+
+bool drawSettings(SDL_Renderer* renderer, const Palette& palette, const PerformFont& font, const SettingsView& view) {
+    std::array<char, 48> offset{};
+    std::snprintf(offset.data(), offset.size(), "%d MS", view.settings.recordingOffsetMs);
+    std::array<char, 48> audio{};
+    if (view.rate > 0) {
+        std::snprintf(audio.data(), audio.size(), "%d HZ  %d FR", view.rate, view.frames);
+    } else {
+        std::snprintf(audio.data(), audio.size(), "OFF");
+    }
+    std::string theme{paletteFor(view.settings.theme).name};
+    std::transform(theme.begin(), theme.end(), theme.begin(), [](unsigned char c) {
+        return static_cast<char>(std::toupper(c));
+    });
+    std::string root{view.dataRoot.size() > 26 ? view.dataRoot.substr(view.dataRoot.size() - 26) : view.dataRoot};
+    std::transform(root.begin(), root.end(), root.begin(), [](unsigned char c) {
+        return static_cast<char>(std::toupper(c));
+    });
+    const std::array<std::pair<std::string_view, std::string>, 5> rows{{
+        {"THEME", theme}, {"REC OFFSET", offset.data()}, {"AUDIO", audio.data()}, {"DATA", root},
+        {"VERSION", POCKET_LOFI_VERSION}}};
+    for (std::size_t row = 0; row < rows.size(); ++row) {
+        const int y = 46 + static_cast<int>(row) * 25;
+        const bool editable = row < static_cast<std::size_t>(SettingsRow::Count);
+        const bool selected = editable && row == static_cast<std::size_t>(view.cursor.row);
+        const auto color = selected ? palette.background : editable ? palette.foreground : palette.muted;
+        if (!fill(renderer, selected ? palette.accent : palette.surface, {7, y, 306, 22}) ||
+            !font.draw(renderer, rows[row].first, 13, y + 14, color, 9) ||
+            !font.draw(renderer, rows[row].second, 130, y + 14, color, 8)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// What the MIX page shows: main's copy of the pad channels (MX-01).
+struct MixView {
+    const MixerSettings& settings;
+    const MixCursor& cursor;
+    const LevelMeter* meter = nullptr;
+};
+
+bool drawMix(SDL_Renderer* renderer, const Palette& palette, const PerformFont& font,
+             const PerformWavPaths& paths, const MixView& mix) {
+    constexpr int barX = 92;
+    constexpr int barWidth = 80;
+    constexpr int span = maxPadVolumeDb - minPadVolumeDb;
+    constexpr std::array<std::string_view, mixFieldCount> fieldNames{"VOL", "PAN", "CUT", "BUS"};
+    constexpr std::array<std::string_view, mixBusFieldCount> busFieldNames{"VOL", "FILTER", "DRIVE"};
+    constexpr int zeroX = barX + barWidth * (0 - minPadVolumeDb) / span;
+    const bool solos = mix.settings.anySolo();
+    std::array<char, 32> heading{};
+    if (mix.cursor.buses()) {
+        std::snprintf(heading.data(), heading.size(), "BUSES  BUS %c  %s", static_cast<char>('A' + mix.cursor.row),
+                      busFieldNames[static_cast<std::size_t>(mix.cursor.busField)].data());
+    } else {
+        std::snprintf(heading.data(), heading.size(), "BANK %c  PAD %02zu  %s",
+                      static_cast<char>('A' + mix.cursor.bank), mix.cursor.row + 1,
+                      fieldNames[static_cast<std::size_t>(mix.cursor.field)].data());
+    }
+    if (!font.draw(renderer, heading.data(), 9, 55, palette.muted, 7) ||
+        !drawMeter(renderer, palette, font, mix.meter, 124, 46, 110, 240)) {
+        return false;
+    }
+    if (mix.cursor.buses()) {
+        // Buses A..C (ADR-033): volume bar, FILTER and DRIVE, mute; the pads routed there.
+        for (std::size_t row = 0; row < mixerBusCount; ++row) {
+            const auto& bus = mix.settings.buses[row];
+            const bool selected = row == mix.cursor.row;
+            const auto color = selected ? palette.accent : bus.mute ? palette.muted : palette.foreground;
+            const auto fieldColor = [&](MixBusField field) {
+                return selected && mix.cursor.busField != field ? palette.foreground : color;
+            };
+            int routed = 0;
+            for (const auto& pad : mix.settings.pads) {
+                routed += pad.bus == static_cast<int>(row) + 1 ? 1 : 0;
+            }
+            const int y = 61 + static_cast<int>(row) * 18;
+            std::array<char, 16> name{};
+            std::snprintf(name.data(), name.size(), "BUS %c  %d", static_cast<char>('A' + row), routed);
+            std::array<char, 12> filter{};
+            std::snprintf(filter.data(), filter.size(), bus.filter >= maxBusFilter ? "FLT OFF" : "FLT %d", bus.filter);
+            std::array<char, 12> drive{};
+            std::snprintf(drive.data(), drive.size(), bus.drive == 0 ? "DRV OFF" : "DRV %d", bus.drive);
+            const int filled = barWidth * (bus.volumeDb - minPadVolumeDb) / span;
+            if (!font.draw(renderer, name.data(), 9, y + 8, color, 8) ||
+                !fill(renderer, palette.surface, {barX, y, barWidth, 10}) ||
+                (filled > 0 && !fill(renderer, selected ? palette.accent : palette.muted, {barX, y, filled, 10})) ||
+                !fill(renderer, palette.foreground, {zeroX, y - 1, 1, 12}) ||
+                !font.draw(renderer, mixVolumeText(bus.volumeDb).data(), 178, y + 8,
+                           fieldColor(MixBusField::Volume), 8) ||
+                !font.draw(renderer, filter.data(), 214, y + 8, fieldColor(MixBusField::Filter), 7) ||
+                !font.draw(renderer, drive.data(), 254, y + 8, fieldColor(MixBusField::Drive), 7) ||
+                !font.draw(renderer, "M", 300, y + 8, bus.mute ? palette.accent : palette.muted, 8)) {
+                return false;
+            }
+        }
+        return font.draw(renderer, "PADS JOIN A BUS WITH THE BUS FIELD", 9, 61 + 4 * 18, palette.muted, 7);
+    }
+    // Per-pad level (MT-02): a line under the volume bar, -48..0 dBFS.
+    const auto drawPadLevel = [&](std::size_t pad, int y) {
+        const float level = mix.meter != nullptr ? mix.meter->padPeak(pad) : 0.0F;
+        if (level <= 0.0F) {
+            return true;
+        }
+        const double dbfs = std::clamp(20.0 * std::log10(static_cast<double>(level)), -48.0, 0.0);
+        const int width = static_cast<int>(std::lround((dbfs + 48.0) / 48.0 * barWidth));
+        return width <= 0 || fill(renderer, level > 0.5F ? palette.accent : palette.foreground, {barX, y, width, 2});
+    };
+    for (std::size_t line = 0; line < mixVisibleRows; ++line) {
+        const auto row = mix.cursor.firstRow + line;
+        const auto pad = mix.cursor.bank * performBankSize + row;
+        const auto& channel = mix.settings.pads[pad];
+        const bool selected = row == mix.cursor.row;
+        const bool audible = mix.settings.audible(pad);
+        const auto color = selected ? palette.accent : audible ? palette.foreground : palette.muted;
+        // On the selected row only the edited field is highlighted.
+        const auto fieldColor = [&](MixField field) {
+            return selected && mix.cursor.field != field ? palette.foreground : color;
+        };
+        const int y = 61 + static_cast<int>(line) * 18;
+        const auto id = padId(pad);
+        std::string label{id.data()};
+        label += ' ';
+        label += sampleName(paths[pad]).substr(0, 6);
+        const int filled = barWidth * (channel.volumeDb - minPadVolumeDb) / span;
+        if (!font.draw(renderer, label, 9, y + 8, color, 8) ||
+            !fill(renderer, palette.surface, {barX, y, barWidth, 10}) ||
+            (filled > 0 && !fill(renderer, audible ? (selected ? palette.accent : palette.muted) : palette.surface,
+                                 {barX, y, filled, 10})) ||
+            !fill(renderer, palette.foreground, {zeroX, y - 1, 1, 12}) ||
+            !drawPadLevel(pad, y + 11) ||
+            !font.draw(renderer, mixVolumeText(channel.volumeDb).data(), 178, y + 8,
+                       fieldColor(MixField::Volume), 8) ||
+            !font.draw(renderer, mixPanText(channel.pan).data(), 214, y + 8, fieldColor(MixField::Pan), 8) ||
+            !font.draw(renderer, mixCutText(channel.lowCut).data(), 238, y + 8, fieldColor(MixField::Cut), 8) ||
+            !font.draw(renderer, mixBusText(channel.bus), 274, y + 8, fieldColor(MixField::Bus), 8) ||
+            !font.draw(renderer, "M", 288, y + 8, channel.mute ? palette.accent : palette.muted, 8) ||
+            !font.draw(renderer, "S", 302, y + 8, channel.solo ? palette.accent : solos ? palette.foreground
+                                                                               : palette.muted, 8)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool drawFx(SDL_Renderer* renderer, const Palette& palette, const PerformFont& font, const FxView& fx) {
+    constexpr int barX = 74;
+    constexpr int barWidth = 195;
+    for (std::size_t line = 0; line < fxVisibleRows; ++line) {
+        const auto row = fx.cursor.firstRow + line;
+        if (row >= fxRows.size()) {
+            break;
+        }
+        const int y = 61 + static_cast<int>(line) * 18;
+        const auto param = fxRows[row].param;
+        const bool selected = row == fx.cursor.row;
+        const auto color = selected ? palette.accent : palette.foreground;
+        const int minimum = MasterFxSettings::minimum(param);
+        const int span = MasterFxSettings::maximum(param) - minimum;
+        const int value = fx.settings.get(param);
+        const int filled = span > 0 ? barWidth * (value - minimum) / span : 0;
+        if (!font.draw(renderer, fxRows[row].name, 9, y + 8, color, 8) ||
+            !fill(renderer, palette.surface, {barX, y, barWidth, 10}) ||
+            (filled > 0 && !fill(renderer, selected ? palette.accent : palette.muted, {barX, y, filled, 10})) ||
+            !font.draw(renderer, fxValueText(param, value).data(), 277, y + 8, color, 8)) {
+            return false;
+        }
+    }
+    // Scroll position, then the chain order.
+    std::array<char, 64> footer{};
+    std::snprintf(footer.data(), footer.size(), "%02zu/%02zu  DJ>DLY>VERB>VNL>TAPE>WOW>BITS>FLT>ISO>GAIN",
+                  fx.cursor.row + 1, fxRows.size());
+    return font.draw(renderer, footer.data(), 9, 61 + static_cast<int>(fxVisibleRows) * 18 + 8, palette.muted, 7) &&
+           drawMeter(renderer, palette, font, fx.meter, 9, 183, 150, 166);
+}
+
 bool drawSeq(SDL_Renderer* renderer, const Palette& palette, const PerformFont& font,
              const PerformWavPaths& paths, const SeqView& seq) {
     for (std::size_t line = 0; line < seqVisibleRows; ++line) {
@@ -487,12 +798,14 @@ bool drawChop(SDL_Renderer* renderer, const Palette& palette, const PerformFont&
         } else {
             std::snprintf(choke.data(), choke.size(), "%d", chop.choke());
         }
-        std::snprintf(second.data(), second.size(), "%s%cPITCH %+d%cREV %s%cLOOP %s%cGATE %s%cCHOKE %s%cSLICES %02d",
+        // Profile shown by its first three letters: CLE, VIN, DIG, ANA (PR-01).
+        const auto profile = soundProfileNames[static_cast<std::size_t>(chop.profile())].substr(0, 3);
+        std::snprintf(second.data(), second.size(), "%s%cPITCH %+d%cREV %s%cLOOP %s%cGATE %s%cCHOKE %s%cPRF %.3s%cSL %02d",
                       source.data(), mark(ChopParam::Pitch), chop.pitch(),
                       mark(ChopParam::Reverse), chop.reverse() ? "ON" : "OFF",
                       mark(ChopParam::Loop), chop.loop() ? "ON" : "OFF",
                       mark(ChopParam::Gate), chop.gate() ? "ON" : "OFF", mark(ChopParam::Choke), choke.data(),
-                      mark(ChopParam::Slices), chop.slices());
+                      mark(ChopParam::Profile), profile.data(), mark(ChopParam::Slices), chop.slices());
     }
     return line(first.data(), 177, palette.foreground) && line(second.data(), 193, palette.accent);
 }
@@ -500,7 +813,9 @@ bool drawChop(SDL_Renderer* renderer, const Palette& palette, const PerformFont&
 bool drawWorkspacePreview(SDL_Renderer* renderer, const Palette& palette, WorkspacePage page,
                           const PerformFont& font, const PerformWavPaths& paths,
                           std::size_t selectedPad, const Waveform& waveform, const VirtualKeyboard& keyboard,
-                          const BrowserState& browser, const ChopEditor& chop, const SeqView& seq) {
+                          const BrowserState& browser, const ChopEditor& chop, const SeqView& seq,
+                          const FxView& fx, const MixView& mix, const SettingsView& settings,
+                          const PresetsView& presets, const RecordView& record, const GrooveView& groove) {
     const auto text = [&](std::string_view label, int x, int baseline, int size = 8) {
         return font.draw(renderer, label, x, baseline, palette.foreground, size);
     };
@@ -510,30 +825,21 @@ bool drawWorkspacePreview(SDL_Renderer* renderer, const Palette& palette, Worksp
     if (page == WorkspacePage::Seq) {
         return drawSeq(renderer, palette, font, paths, seq);
     }
-    if (page == WorkspacePage::Fx || page == WorkspacePage::Mix) {
-        constexpr std::array<std::string_view, 7> effects{
-            "COMP", "DRIVE", "WOW", "FLUTTER", "NOISE", "TONE", "MIX"
-        };
-        const bool mixer = page == WorkspacePage::Mix;
-        const int rows = mixer ? 8 : static_cast<int>(effects.size());
-        for (int row = 0; row < rows; ++row) {
-            const int y = 61 + row * 18;
-            const auto index = static_cast<std::size_t>(row);
-            const auto name = mixer ? sampleName(paths[index]).substr(0, 10) : effects[index];
-            if (!text(name, 9, y + 8) || !fill(renderer, palette.surface, {74, y, 195, 10}) ||
-                !text("--", 291, y + 8)) {
-                return false;
-            }
-        }
-        return true;
+    if (page == WorkspacePage::Fx) {
+        return drawFx(renderer, palette, font, fx);
+    }
+    if (page == WorkspacePage::Mix) {
+        return drawMix(renderer, palette, font, paths, mix);
+    }
+    if (page == WorkspacePage::Settings) {
+        return drawSettings(renderer, palette, font, settings);
+    }
+    if (page == WorkspacePage::Presets) {
+        return drawPresets(renderer, palette, font, presets);
     }
 
     if (page == WorkspacePage::Record) {
-        return fill(renderer, palette.surface, {7, 44, 306, 70}) &&
-               fill(renderer, palette.muted, {12, 79, 296, 1}) &&
-               text("INPUT MONITOR", 8, 135) &&
-               fill(renderer, palette.surface, {8, 145, 304, 10}) &&
-               text("CAPTURE PREVIEW / INPUT OFF", 8, 180);
+        return drawRecord(renderer, palette, font, record);
     }
     if (page == WorkspacePage::Keyboard) {
         const auto draft = keyboard.draft();
@@ -578,41 +884,110 @@ bool drawWorkspacePreview(SDL_Renderer* renderer, const Palette& palette, Worksp
             if (!fill(renderer, selected ? palette.accent : palette.surface, {7, y, 306, libraryRowHeight - 2}) ||
                 !font.draw(renderer, selected ? ">" : "", 11, y + 12, color, 8) ||
                 !font.draw(renderer, std::string_view{entry.name}.substr(0, 48), 19, y + 12, color, 8) ||
-                !font.draw(renderer, file && entry.directory ? "DIR" : "", 291, y + 12, color, 7)) {
+                !font.draw(renderer, file && entry.directory ? "DIR" : entry.package ? "PKG"
+                                                                   : entry.recovery ? "AUTO" : "", 287, y + 12,
+                           color, 7)) {
                 return false;
             }
         }
         return true;
     }
 
-    std::span<const std::string_view> rows;
-    constexpr std::array<std::string_view, 6> settings{
-        "APPEARANCE", "AUDIO", "CONTROLLER", "STORAGE", "PERFORMANCE", "SYSTEM"
-    };
-    constexpr std::array<std::string_view, 5> presets{
-        "DUSTY SOUL", "CLEAN PRESSING", "BEDROOM TAPE", "BOOM BAP PUNCH", "JAZZ ECHO"
-    };
-    constexpr std::array<std::string_view, 4> system{"HOST DESKTOP", "VIDEO 640 X 480", "AUDIO", "STORAGE"};
-    constexpr std::array<std::string_view, 5> groove{"PROFILE", "SWING", "QUANTIZATION", "KICK OFFSET", "SNARE OFFSET"};
-    constexpr std::array<std::string_view, 5> midi{"INPUT", "CHANNEL", "CLOCK", "MAPPING", "MIDI THRU"};
-    constexpr std::array<std::string_view, 5> power{"PERFORMANCE PROFILE", "BUFFER", "VOICES", "FPS", "BATTERY"};
-    constexpr std::array<std::string_view, 6> profiles{
-        "CLEAN", "DUSTY 12", "POCKET 8", "UNDERGROUND", "WARM TAPE", "VINYL SOUL"
-    };
-    switch (page) {
-        case WorkspacePage::Settings: rows = settings; break;
-        case WorkspacePage::Presets: rows = presets; break;
-        case WorkspacePage::System: rows = system; break;
-        case WorkspacePage::Groove: rows = groove; break;
-        case WorkspacePage::Midi: rows = midi; break;
-        case WorkspacePage::Power: rows = power; break;
-        case WorkspacePage::SoundProfile: rows = profiles; break;
-        default: return false;
+    if (page == WorkspacePage::SoundProfile) {
+        // PR-01: the four profiles of the pad open in Chop; PRF in Chop changes it.
+        constexpr std::array<std::string_view, soundProfileCount> descriptions{
+            "ORIGINAL SOUND", "12 BIT  26K HOLD  SOFT TOP", "8 BIT  22K  NEAREST  ALIASED", "SOFT DRIVE  WARM TOP"};
+        for (std::size_t row = 0; row < soundProfileCount; ++row) {
+            const int y = 46 + static_cast<int>(row) * 25;
+            const bool current = chop.ready() && static_cast<std::size_t>(chop.profile()) == row;
+            const auto color = current ? palette.background : palette.foreground;
+            if (!fill(renderer, current ? palette.accent : palette.surface, {7, y, 306, 22}) ||
+                !font.draw(renderer, soundProfileNames[row], 13, y + 14, color, 9) ||
+                !font.draw(renderer, descriptions[row], 104, y + 14, color, 7)) {
+                return false;
+            }
+        }
+        std::array<char, 48> note{};
+        if (chop.ready()) {
+            std::snprintf(note.data(), note.size(), "PAD %s  %s  CHANGE WITH PRF IN CHOP",
+                          padId(chop.sourcePad()).data(),
+                          soundProfileNames[static_cast<std::size_t>(chop.profile())].data());
+        } else {
+            std::snprintf(note.data(), note.size(), "SELECT A PAD WITH A SAMPLE");
+        }
+        return font.draw(renderer, note.data(), 9, 46 + 4 * 25 + 14, palette.muted, 7);
     }
-
-    for (std::size_t row = 0; row < rows.size(); ++row) {
+    // GROOVE (GR-01): swing templates for the pattern being edited in SEQ.
+    if (page == WorkspacePage::Groove) {
+        std::array<char, 48> head{};
+        std::snprintf(head.data(), head.size(), "PTN%02zu  %d BPM  SWING %d%%", groove.patternIndex + 1,
+                      groove.pattern.bpm, groove.pattern.swing);
+        if (!font.draw(renderer, head.data(), 9, 55, palette.muted, 7)) {
+            return false;
+        }
+        for (std::size_t row = 0; row < grooveTemplates.size(); ++row) {
+            const int y = 62 + static_cast<int>(row) * 20;
+            const bool selected = row == groove.row;
+            const bool active = grooveTemplates[row].swing == groove.pattern.swing;
+            const auto color = selected ? palette.background : palette.foreground;
+            std::array<char, 16> value{};
+            std::snprintf(value.data(), value.size(), "%d%%", grooveTemplates[row].swing);
+            if (!fill(renderer, selected ? palette.accent : palette.surface, {7, y, 306, 17}) ||
+                !font.draw(renderer, grooveTemplates[row].name, 13, y + 12, color, 8) ||
+                !font.draw(renderer, value.data(), 150, y + 12, color, 8) ||
+                !font.draw(renderer, active ? "ACTIVE" : "", 250, y + 12, color, 7)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    // SYSTEM, POWER and MIDI (SY-01): live information, read-only.
+    std::vector<std::pair<std::string, std::string>> info;
+    const auto audioLine = settings.rate > 0 ? std::to_string(settings.rate) + " HZ  " + std::to_string(settings.frames) +
+                                                   " FR"
+                                             : std::string{"OFF"};
+    const auto upper = [](std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
+            return static_cast<char>(std::toupper(c));
+        });
+        return text;
+    };
+    if (page == WorkspacePage::System) {
+        const char* audioDriver = SDL_GetCurrentAudioDriver();
+        const char* videoDriver = SDL_GetCurrentVideoDriver();
+        info = {{"VERSION", POCKET_LOFI_VERSION},
+                {"PLATFORM", upper(SDL_GetPlatform())},
+                {"CPU", std::to_string(SDL_GetCPUCount()) + " CORES  " + std::to_string(SDL_GetSystemRAM()) + " MB"},
+                {"AUDIO", audioLine + "  " + upper(audioDriver != nullptr ? audioDriver : "-")},
+                {"VIDEO", "640 X 480  " + upper(videoDriver != nullptr ? videoDriver : "-")},
+                {"METER DROPS", std::to_string(settings.droppedMeterBlocks)}};
+    } else if (page == WorkspacePage::Power) {
+        int seconds = -1;
+        int percent = -1;
+        const auto state = SDL_GetPowerInfo(&seconds, &percent);
+        const char* stateName = state == SDL_POWERSTATE_ON_BATTERY ? "ON BATTERY"
+                              : state == SDL_POWERSTATE_CHARGING   ? "CHARGING"
+                              : state == SDL_POWERSTATE_CHARGED    ? "CHARGED"
+                              : state == SDL_POWERSTATE_NO_BATTERY ? "NO BATTERY"
+                                                                   : "UNKNOWN";
+        info = {{"POWER", stateName},
+                {"BATTERY", percent >= 0 ? std::to_string(percent) + "%" : std::string{"-"}},
+                {"TIME LEFT", seconds >= 0 ? std::to_string(seconds / 60) + " MIN" : std::string{"-"}},
+                {"AUDIO BLOCK", audioLine},
+                {"TIP", "RAISE AUDIO FRAMES ON CRACKLES"}};
+    } else if (page == WorkspacePage::Midi) {
+        info = {{"MIDI", "NOT IN 1.0"},
+                {"WHY", "NEEDS USB HOST TESTS ON THE CONSOLE"},
+                {"CLOCK", "INTERNAL ONLY"},
+                {"ROADMAP", "AFTER 1.0  SEE ROADMAP.MD"}};
+    } else {
+        return false;
+    }
+    for (std::size_t row = 0; row < info.size(); ++row) {
         const int y = 46 + static_cast<int>(row) * 25;
-        if (!fill(renderer, palette.surface, {7, y, 306, 22}) || !text(rows[row], 13, y + 14, 9)) {
+        if (!fill(renderer, palette.surface, {7, y, 306, 22}) ||
+            !font.draw(renderer, info[row].first, 13, y + 14, palette.foreground, 8) ||
+            !font.draw(renderer, std::string_view{info[row].second}.substr(0, 30), 110, y + 14, palette.accent, 7)) {
             return false;
         }
     }
@@ -653,7 +1028,9 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
                    const Waveform& fallback, const PerformFont& font,
                    const VirtualKeyboard& keyboard, const BrowserState& browser, const ChopEditor& chop,
                    const SeqView& seq, const SongEditor& song,
-                   const std::optional<audio::AudioOutput::ChainPlayback>& chainPlayback) {
+                   const std::optional<audio::AudioOutput::ChainPlayback>& chainPlayback, const FxView& fx,
+                   const MixView& mix, const SettingsView& settings, const PresetsView& presets,
+                   const RecordView& record, const GrooveView& groove) {
     const auto label = [&](std::string_view text, float x, int baseline, std::uint32_t color, int size) {
         return font.draw(renderer, text, x, baseline, color, size);
     };
@@ -743,7 +1120,7 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
     if (perform ? !drawPerform(renderer, palette, padInput, paths, waveform, font)
                 : page == WorkspacePage::Song ? !drawSong(renderer, palette, font, song, chainPlayback)
                 : !drawWorkspacePreview(renderer, palette, page, font, paths, selected, waveform, keyboard,
-                                        browser, chop, seq)) {
+                                        browser, chop, seq, fx, mix, settings, presets, record, groove)) {
         return false;
     }
 
@@ -761,8 +1138,13 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
             !label(action, 94, linkTop + 9, palette.accent, 7)) {
             return false;
         }
+        // Projects also exports the beat (EX-01): F3, or R1 on the controller.
+        if (project && (!fill(renderer, palette.surface, {173, linkTop, linkWidth, 12}) ||
+                        !label(browser.controller ? "R1 EXPORT" : "F3 EXPORT", 177, linkTop + 9, palette.accent, 7))) {
+            return false;
+        }
         if (project && !keyboard.confirmed().empty() &&
-            !label(keyboard.confirmed().substr(0, 31), 175, 205, palette.foreground, 7)) {
+            !label(keyboard.confirmed().substr(0, 10), 256, 205, palette.foreground, 7)) {
             return false;
         }
     }
@@ -796,7 +1178,9 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
         : page == WorkspacePage::Keyboard ? "ARROWS MOVE   L KEY   I DEL   J SPACE"
         : isWavBrowser(page) ? (browser.controller ? "DPAD BROWSE   A OPEN / ASSIGN   B BACK"
                                                           : "ARROWS BROWSE   ENTER ASSIGN   K BACK")
-        : page == WorkspacePage::Projects ? "ARROWS BROWSE   ENTER OPEN   F1 NAME   F2 SAVE"
+        : page == WorkspacePage::Projects
+            ? (browser.controller ? "A OPEN/IMPORT  Y NAME  X SAVE  R1 EXPORT WAV  L1 PACKAGE"
+                                  : "ENTER OPEN/IMPORT  F1 NAME  F2 SAVE  F3 WAV  F4 PACKAGE")
         : page == WorkspacePage::Song
             ? (browser.controller ? "DPAD EDIT  A ADD  X DEL  B BACK  START PLAY/STOP"
                                   : "ARROWS EDIT  L ADD  I DEL  K BACK  SPACE PLAY/STOP")
@@ -812,6 +1196,24 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
         : page == WorkspacePage::Seq
             ? (browser.controller ? "A STEP  B DEL  X EDIT  Y PREVIEW  START PLAY  SEL+START REC"
                                   : "L STEP  K DEL  I EDIT  J PREVIEW  SPACE PLAY  SHIFT+SPACE REC")
+        : page == WorkspacePage::Groove
+            ? (browser.controller ? "UP/DOWN TEMPLATE  A APPLY TO THE EDITED PATTERN  B BACK"
+                                  : "UP/DOWN TEMPLATE  L APPLY TO THE EDITED PATTERN  ESC BACK")
+        : page == WorkspacePage::Record
+            ? (browser.controller ? "A START / STOP  MAX 5 S  GOES TO THE SELECTED PAD  B BACK"
+                                  : "L START / STOP  MAX 5 S  GOES TO THE SELECTED PAD  ESC BACK")
+        : page == WorkspacePage::Presets
+            ? (browser.controller ? "UP/DOWN SELECT  A LOAD  X SAVE TO USER SLOT  B BACK"
+                                  : "UP/DOWN SELECT  L LOAD  I SAVE TO USER SLOT  ESC BACK")
+        : page == WorkspacePage::Settings
+            ? (browser.controller ? "UP/DOWN SETTING  LEFT/RIGHT CHANGE  L2/R2 -/+10 MS"
+                                  : "UP/DOWN SETTING  LEFT/RIGHT CHANGE  2/4 -/+10 MS")
+        : page == WorkspacePage::Mix
+            ? (browser.controller ? "DPAD PAD/FINE  L2/R2 COARSE  Y FIELD  A MUTE  X SOLO  L1/R1 BANK"
+                                  : "ARROWS PAD/FINE  2/4 COARSE  J FIELD  L MUTE  I SOLO  1/3 BANK")
+        : page == WorkspacePage::Fx
+            ? (browser.controller ? "UP/DOWN SELECT  LEFT/RIGHT -/+1  L2/R2 -/+10  Y OFF  X HOLD DJFX"
+                                  : "UP/DOWN SELECT  LEFT/RIGHT -/+1  2/4 -/+10  J OFF  I HOLD DJFX")
         : page == WorkspacePage::Chop && !chop.ready() ? (browser.controller ? "SEL + Y PERFORM" : "ESC PERFORM")
         : page == WorkspacePage::Chop && chop.assigning()
             ? (browser.controller ? "DPAD TARGET   A CONFIRM   B CANCEL" : "ARROWS TARGET   L CONFIRM   K CANCEL")
@@ -913,6 +1315,8 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                                               : audio::AudioOutput::Mode::Diagnostic;
     std::vector<Pattern> startupPatterns(maxPatterns); // From --kit (ADR-023, ADR-024).
     PatternChain startupSong{};                         // From --kit (ADR-028).
+    MasterFxSettings startupFx{};                       // From --kit (ADR-029).
+    MixerSettings startupMixer{};                       // From --kit (ADR-030).
     if (!smokeTest || localWav) {
         if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
             std::fprintf(stderr, "SDL audio unavailable: %s\n", SDL_GetError());
@@ -938,7 +1342,9 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             if (!storage::loadKitLayout(startupKit, layout, error) ||
                 !storage::prepareKitLayout(layout, audioOutput.sampleRate(), kit, error) ||
                 !storage::loadKitPatterns(startupKit, startupPatterns, error) ||
-                !storage::loadKitSong(startupKit, startupSong, error)) {
+                !storage::loadKitSong(startupKit, startupSong, error) ||
+                !storage::loadKitFx(startupKit, startupFx, error) ||
+                !storage::loadKitMixer(startupKit, startupMixer, error)) {
                 std::fprintf(stderr, "%s\n", error.c_str());
                 return 1;
             }
@@ -962,9 +1368,12 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             audioOutput.retireKit();
         }
     }
-    const auto& palette = paletteFor(theme);
-    const auto title = std::string{"Pocket Lo-Fi | "} +
-        (performDevelopment ? "Perform | " : "") + std::string{palette.name};
+    // The active theme can change at run time from SETTINGS (ST-01).
+    const Palette* currentPalette = &paletteFor(theme.empty() ? std::string_view{"amber"} : theme);
+    const auto windowTitle = [&] {
+        return std::string{"Pocket Lo-Fi | "} + (performDevelopment ? "Perform | " : "") +
+               std::string{currentPalette->name};
+    };
 
     std::string placementFile;
     DataFolders dataFolders;
@@ -996,10 +1405,59 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     }
     const auto& kitFolder = dataFolders.kits;
     const auto& sampleRoot = dataFolders.samples;
+    // Saved settings (ST-01): the theme unless --theme was given, and the REC offset.
+    AppSettings appSettings = dataFolders.root.empty() ? AppSettings{} : loadSettings(dataFolders.root);
+    if (theme.empty()) {
+        currentPalette = &paletteFor(appSettings.theme);
+    } else {
+        appSettings.theme = std::string{currentPalette->id};
+    }
+    if (audioOutput.available() && appSettings.recordingOffsetMs != 0) {
+        static_cast<void>(audioOutput.setRecordingCompensation(static_cast<std::uint32_t>(appSettings.recordingOffsetMs)));
+    }
+    SettingsCursor settingsCursor;
+    const std::string dataRootText = dataFolders.root.string();
+    // FX presets (FX-06): user slots are read at start and after each save.
+    PresetCursor presetCursor;
+    std::array<std::optional<MasterFxSettings>, userPresetSlots> userPresets{};
+    const auto reloadUserPresets = [&] {
+        for (std::size_t slot = 0; slot < userPresetSlots; ++slot) {
+            userPresets[slot] = loadUserPreset(dataFolders.root, slot);
+        }
+    };
+    reloadUserPresets();
+    // Resample (RS-01): main collects the captured master output, then the library
+    // saves it as samples/REC-NNN.wav and assigns it to the selected pad.
+    constexpr double recordSeconds = 5.0; // fits the 1 MiB WAV limit in stereo PCM16
+    bool captureActive = false;
+    bool recordingPending = false;
+    std::vector<float> captured;
+    std::size_t grooveRow = 0; // GROOVE page cursor (GR-01)
+    Uint32 lastAutosave = SDL_GetTicks();
+    std::string autosaveFingerprint;
+    // Start with a free or the oldest slot, so the newest autosave of an earlier run
+    // (the one to recover after a crash) is the last to be replaced.
+    int autosaveSlot = 0;
+    if (!dataFolders.recovery.empty()) {
+        std::optional<std::filesystem::file_time_type> oldest;
+        for (int slot = 0; slot < DesktopLibrary::autosaveSlots; ++slot) {
+            std::error_code error;
+            const auto marker = dataFolders.recovery / ("auto-" + std::to_string(slot + 1)) / "generation-1";
+            const auto time = std::filesystem::last_write_time(marker, error);
+            if (error) {
+                autosaveSlot = slot; // free slot
+                break;
+            }
+            if (!oldest || time < *oldest) {
+                oldest = time;
+                autosaveSlot = slot;
+            }
+        }
+    }
     const auto placement = smokeTest ? WindowPosition{SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED}
                                      : initialPosition(placementFile);
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window{
-        SDL_CreateWindow(title.c_str(), placement.x, placement.y,
+        SDL_CreateWindow(windowTitle().c_str(), placement.x, placement.y,
                          width * 2, height * 2,
                          (anbernicDevelopment || performDevelopment) ? 0 : SDL_WINDOW_ALLOW_HIGHDPI),
         SDL_DestroyWindow
@@ -1036,6 +1494,49 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     // one (ADR-023, ADR-024). seqCursor.pattern is the edited pattern.
     std::vector<Pattern> patterns = startupPatterns;
     SeqCursor seqCursor;
+    // Master FX (FX-01): main edits this copy and publishes it to audio. It starts
+    // from --kit and travels with the kit in Projects (ADR-029).
+    // Pad channels (MX-01): start from --kit and travel with the kit in Projects (ADR-030).
+    MixerSettings mixer = startupMixer;
+    MixCursor mixCursor;
+    // Master meter (ME-01), fed from the audio queue on every loop iteration.
+    LevelMeter levelMeter;
+    levelMeter.configure(audioOutput.available() ? audioOutput.sampleRate() : 48'000);
+    const LevelMeter* meterView = audioOutput.available() ? &levelMeter : nullptr;
+    std::string drawnMeter;
+    // F12 saves the next frame to DATA/screenshots/screen-NNN.bmp (QA aid; --perform-dev only).
+    bool screenshotRequested = false;
+    int screenshotNumber = 0;
+    const auto saveScreenshot = [&]() {
+        int width = 0;
+        int height = 0;
+        if (dataFolders.root.empty() || SDL_GetRendererOutputSize(renderer.get(), &width, &height) != 0) {
+            return false;
+        }
+        std::error_code error;
+        const auto folder = dataFolders.root / "screenshots";
+        std::filesystem::create_directory(folder, error);
+        std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> surface{
+            SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ARGB8888), &SDL_FreeSurface};
+        if (error || !surface ||
+            SDL_RenderReadPixels(renderer.get(), nullptr, SDL_PIXELFORMAT_ARGB8888, surface->pixels, surface->pitch) != 0) {
+            return false;
+        }
+        // The next free number, so captures from earlier runs are never overwritten.
+        std::array<char, 32> name{};
+        do {
+            std::snprintf(name.data(), name.size(), "screen-%03d.bmp", ++screenshotNumber);
+        } while (screenshotNumber < 999 && std::filesystem::exists(folder / name.data(), error));
+        return SDL_SaveBMP(surface.get(), (folder / name.data()).string().c_str()) == 0;
+    };
+    if (mixer != MixerSettings{} && !audioOutput.setMixer(mixer)) {
+        mixer = {};
+    }
+    MasterFxSettings masterFx = startupFx;
+    FxCursor fxCursor;
+    if (masterFx != MasterFxSettings{} && !audioOutput.setMasterFx(masterFx)) {
+        masterFx = {};
+    }
     SongEditor song;
     song.chain = startupSong;
     bool patternDirty = patterns.front().count != 0;
@@ -1058,18 +1559,29 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     browser.kits.folder = kitFolder;
     const auto drawFrame = [&] {
         const auto playback = audioOutput.chainPlayback();
-        return performDevelopment ? drawWorkspace(renderer.get(), palette, page, padInput, audioOutput, fallback, *performFont, keyboard, browser, chop,
+        return performDevelopment ? drawWorkspace(renderer.get(), *currentPalette, page, padInput, audioOutput, fallback, *performFont, keyboard, browser, chop,
                                                   SeqView{patterns[seqCursor.pattern], seqCursor, padInput.bank(), audioOutput.playStep(),
                                                           audioOutput.playing(), audioOutput.recording() && !audioOutput.chainBusy(),
                                                           playback ? playback->slot : playingPattern,
                                                           playback ? playback->bpm : patterns[playingPattern].bpm},
-                                                  song, playback) :
-                                    drawDiagnostics(renderer.get(), palette, inputs, audioOutput);
+                                                  song, playback, FxView{masterFx, fxCursor, meterView},
+                                                  MixView{mixer, mixCursor, meterView},
+                                                  SettingsView{appSettings, settingsCursor,
+                                                               audioOutput.available() ? audioOutput.sampleRate() : 0,
+                                                               audioOutput.available() ? audioOutput.blockFrames() : 0,
+                                                               dataRootText, audioOutput.droppedMeterBlocks()},
+                                                  PresetsView{presetCursor, userPresets, masterFx},
+                                                  RecordView{captureActive, recordingPending,
+                                                             static_cast<double>(captured.size() / 2) /
+                                                                 std::max(audioOutput.available() ? audioOutput.sampleRate() : 48'000, 1),
+                                                             recordSeconds, padInput.selectedPad(), meterView},
+                                                  GrooveView{patterns[seqCursor.pattern], seqCursor.pattern, grooveRow}) :
+                                    drawDiagnostics(renderer.get(), *currentPalette, inputs, audioOutput);
     };
     if (!renderer || SDL_RenderSetLogicalSize(renderer.get(), width, height) != 0 ||
         SDL_RenderSetIntegerScale(renderer.get(), SDL_TRUE) != 0 ||
         !drawFrame() ||
-        (smokeTest && !verifyFrame(renderer.get(), palette, performDevelopment))) {
+        (smokeTest && !verifyFrame(renderer.get(), *currentPalette, performDevelopment))) {
         return reportError();
     }
     SDL_RenderPresent(renderer.get());
@@ -1087,7 +1599,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         if (performDevelopment) {
             for (std::size_t view = 0; view < workspaceTitles.size(); ++view) {
                 page = static_cast<WorkspacePage>(view);
-                if (!drawFrame() || !verifyFrame(renderer.get(), palette, true)) {
+                if (!drawFrame() || !verifyFrame(renderer.get(), *currentPalette, true)) {
                     return reportError();
                 }
                 if (page == WorkspacePage::WavPicker) {
@@ -1098,7 +1610,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 Uint32 color = 0;
                 if (SDL_RenderReadPixels(renderer.get(), &cell, SDL_PIXELFORMAT_ARGB8888,
                                          &color, sizeof(color)) != 0 ||
-                    (color & 0xffffff) != palette.accent) {
+                    (color & 0xffffff) != currentPalette->accent) {
                     SDL_SetError("Missing active workspace tab");
                     return reportError();
                 }
@@ -1130,7 +1642,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         if (kitPad) {
             const auto& clip = kitPad.asset->clip;
             if (chop.begin(pad, clip.sourceFrames(), clip.sourceRate(), kitPad.region, kitPad.pitch,
-                           kitPad.reverse, kitPad.loop, kitPad.gate, kitPad.choke)) {
+                           kitPad.reverse, kitPad.loop, kitPad.gate, kitPad.choke, kitPad.profile)) {
                 chopAsset = kitPad.asset.get();
             }
         }
@@ -1138,6 +1650,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     const auto navigate = [&](WorkspacePage destination) {
         if (page != destination) {
             padInput.cancelHeld();
+            audioOutput.setDjfxHeld(false); // a momentary effect never outlives its page
             seqCursor.dialog = SeqDialog::None;
             song.confirmingDelete = false;
             page = destination;
@@ -1210,8 +1723,33 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             } else if (keyboard.confirmed().empty()) {
                 browser.status = "SET KIT NAME WITH F1";
             } else {
-                library.save(std::string{keyboard.confirmed()}, audioOutput.kit(), patterns, song.chain);
+                library.save(std::string{keyboard.confirmed()}, audioOutput.kit(), patterns, song.chain, masterFx,
+                             mixer);
                 browser.status = "SAVING KIT";
+            }
+            return true;
+        }
+        if (!isFile && code == SDL_SCANCODE_F4) {
+            // Kit package (PK-01): the selected kit into exports/NAME.plkit.
+            if (panel.entries.empty() || panel.entries[panel.selected].package) {
+                browser.status = "SELECT A KIT TO PACKAGE";
+            } else {
+                library.exportPackage(panel.entries[panel.selected].path);
+                browser.status = "PACKAGING KIT";
+            }
+            return true;
+        }
+        if (!isFile && code == SDL_SCANCODE_F3) {
+            // Offline render of the session snapshot on the library worker (EX-01).
+            if (keyboard.confirmed().empty()) {
+                browser.status = "SET A NAME WITH F1 TO EXPORT";
+            } else if (!audioOutput.available()) {
+                browser.status = "AUDIO UNAVAILABLE";
+            } else {
+                library.exportBeat(std::string{keyboard.confirmed()},
+                                   audio::BeatExportRequest{audioOutput.kit(), patterns, song.chain, seqCursor.pattern,
+                                                            masterFx, mixer, audioOutput.sampleRate()});
+                browser.status = "EXPORTING WAV";
             }
             return true;
         }
@@ -1235,6 +1773,9 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             browser.status = "READING FOLDER";
         } else if (isFile) {
             import(entry.path);
+        } else if (entry.package) {
+            library.importPackage(entry.path);
+            browser.status = "IMPORTING PACKAGE";
         } else if (audioOutput.available()) {
             library.open(entry.path, audioOutput.sampleRate());
             browser.status = "OPENING KIT";
@@ -1257,6 +1798,8 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                     panel.entries = std::move(result->entries);
                     panel.first = panel.selected = 0;
                 }
+            } else if (result->action == LibraryAction::Export || result->action == LibraryAction::Autosave) {
+                // Status only: exports and autosaves do not change the session.
             } else if (result->success) {
                 browser.pendingAudio = audioOutput.submitKit(std::move(result->assets));
                 if (!browser.pendingAudio) {
@@ -1266,6 +1809,12 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                     ++patternGeneration;
                     song = {};
                     song.chain = result->song; // The kit's chain replaces the session's (ADR-028).
+                    // So do its FX; a kit without FX turns them off (ADR-029).
+                    masterFx = result->fx;
+                    static_cast<void>(audioOutput.setMasterFx(masterFx));
+                    // So do its channels; a kit without a mixer opens with neutral ones (ADR-030).
+                    mixer = result->mixer;
+                    static_cast<void>(audioOutput.setMixer(mixer));
                     seqCursor.pattern = 0;
                     seqCursor.bar = 0;
                     playingPattern = 0;
@@ -1321,6 +1870,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 pad->loop = chop.loop();
                 pad->gate = chop.gate();
                 pad->choke = static_cast<std::uint8_t>(chop.choke());
+                pad->profile = chop.profile();
                 updated[target + index] = std::move(*pad);
             }
         } catch (...) {
@@ -1361,7 +1911,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             const bool sliced = chop.sliceCount() > 1;
             const auto region = sliced ? chop.slice(chop.sliceAt(chop.cursor())) : chop.region();
             browser.status = audioOutput.previewRegion(chop.sourcePad(), region, chop.pitch(), chop.reverse(),
-                                                       chop.loop())
+                                                       chop.loop(), chop.profile())
                 ? (chop.loop() ? "PREVIEW LOOP / B STOPS" : sliced ? "PREVIEW SLICE" : "PREVIEW REGION")
                 : audioOutput.available() ? "AUDIO BUSY" : "AUDIO UNAVAILABLE";
         } else if (outcome.command == ChopCommand::Assign) {
@@ -1384,17 +1934,23 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     while (true) {
         // A held Start needs a wake-up to fire the panic before it is released; a
         // pending pattern needs retries, and playback redraws the playhead.
+        // The meter pages poll at ~60 Hz so the bars move without input events.
+        const bool meterPage = meterView != nullptr && (page == WorkspacePage::Mix || page == WorkspacePage::Fx ||
+                                                        page == WorkspacePage::Record);
         const bool waitingForWork = library.busy() || browser.pendingAudio || startHold.down() || patternDirty ||
-                                    playRequested || awaitingSwitch || audioOutput.playing() || audioOutput.chainBusy();
+                                    playRequested || awaitingSwitch || audioOutput.playing() || audioOutput.chainBusy() ||
+                                    meterPage || captureActive || recordingPending;
         const bool probeWaiting = probe && probe->waiting();
         const int received = probeWaiting ? SDL_WaitEventTimeout(&event, 1)
-                           : waitingForWork ? SDL_WaitEventTimeout(&event, 16) : SDL_WaitEvent(&event);
+                           : waitingForWork ? SDL_WaitEventTimeout(&event, 16)
+                           : performDevelopment ? SDL_WaitEventTimeout(&event, 5'000) // wakes for autosave (RC-01)
+                                                : SDL_WaitEvent(&event);
         const auto inputCounter = probe && received == 1 && page == WorkspacePage::Perform
             ? SDL_GetPerformanceCounter() : 0;
         if (probe) {
             probe->collect();
         }
-        if (received != 1 && !waitingForWork && !probeWaiting) {
+        if (received != 1 && !waitingForWork && !probeWaiting && !performDevelopment) {
             break;
         }
         bool redraw = completeFileWork();
@@ -1590,6 +2146,95 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 } else if (outcome.command == SeqCommand::Preview && audioOutput.triggerPad(outcome.pad) == 0) {
                     browser.status = audioOutput.available() ? "AUDIO QUEUE FULL / PAD SKIPPED" : "AUDIO UNAVAILABLE";
                 }
+            } else if (page == WorkspacePage::Record && key && event.key.keysym.scancode == SDL_SCANCODE_L &&
+                       (event.key.keysym.mod & KMOD_SHIFT) == 0) {
+                if (captureActive) {
+                    audioOutput.stopCapture();
+                } else if (recordingPending || library.busy()) {
+                    browser.status = "STILL SAVING THE LAST RECORDING";
+                } else if (audioOutput.startCapture()) {
+                    captured.clear();
+                    captured.reserve(static_cast<std::size_t>(recordSeconds * audioOutput.sampleRate()) * 2);
+                    captureActive = true;
+                    browser.status = "RECORDING MASTER OUT";
+                } else {
+                    browser.status = "CAPTURE UNAVAILABLE";
+                }
+                redraw = true;
+            } else if (page == WorkspacePage::Groove && key && (event.key.keysym.mod & KMOD_SHIFT) == 0 &&
+                       (event.key.keysym.scancode == SDL_SCANCODE_UP || event.key.keysym.scancode == SDL_SCANCODE_DOWN ||
+                        event.key.keysym.scancode == SDL_SCANCODE_L)) {
+                if (event.key.keysym.scancode == SDL_SCANCODE_L) {
+                    // Apply the template's swing to the pattern edited in SEQ.
+                    patterns[seqCursor.pattern].swing = grooveTemplates[grooveRow].swing;
+                    patternDirty = true;
+                    std::array<char, 40> message{};
+                    std::snprintf(message.data(), message.size(), "SWING %d%% ON PTN%02zu",
+                                  grooveTemplates[grooveRow].swing, seqCursor.pattern + 1);
+                    browser.status = message.data();
+                } else {
+                    grooveRow = (grooveRow + (event.key.keysym.scancode == SDL_SCANCODE_UP ? grooveTemplates.size() - 1 : 1)) %
+                                grooveTemplates.size();
+                }
+                redraw = true;
+            } else if (page == WorkspacePage::Presets) {
+                const auto outcome = handlePresetsEvent(presetCursor, event);
+                const bool builtIn = presetCursor.row < builtInPresets().size();
+                const auto slot = presetCursor.row - builtInPresets().size();
+                if (outcome == PresetCommand::Load) {
+                    const auto chosen = builtIn ? std::optional{builtInPresets()[presetCursor.row].settings}
+                                                : userPresets[slot];
+                    if (!chosen) {
+                        browser.status = "EMPTY SLOT";
+                    } else {
+                        masterFx = *chosen;
+                        browser.status = audioOutput.setMasterFx(masterFx) ? "PRESET LOADED" : "FX REJECTED";
+                    }
+                } else if (outcome == PresetCommand::Save) {
+                    if (builtIn) {
+                        browser.status = "BUILT-IN PRESETS ARE READ ONLY";
+                    } else {
+                        browser.status = saveUserPreset(dataFolders.root, slot, masterFx) ? "PRESET SAVED"
+                                                                                          : "PRESET NOT SAVED";
+                        reloadUserPresets();
+                    }
+                }
+                redraw = redraw || outcome != PresetCommand::None;
+            } else if (page == WorkspacePage::Settings) {
+                const auto outcome = handleSettingsEvent(settingsCursor, appSettings, event);
+                if (outcome == SettingsCommand::Theme) {
+                    currentPalette = &paletteFor(appSettings.theme);
+                    SDL_SetWindowTitle(window.get(), windowTitle().c_str());
+                } else if (outcome == SettingsCommand::RecordingOffset) {
+                    static_cast<void>(audioOutput.setRecordingCompensation(
+                        static_cast<std::uint32_t>(appSettings.recordingOffsetMs)));
+                }
+                if (outcome == SettingsCommand::Theme || outcome == SettingsCommand::RecordingOffset) {
+                    browser.status = dataFolders.root.empty() || saveSettings(dataFolders.root, appSettings)
+                        ? "SETTINGS SAVED" : "SETTINGS NOT SAVED";
+                }
+                redraw = redraw || outcome != SettingsCommand::None;
+            } else if (page == WorkspacePage::Mix) {
+                const auto outcome = handleMixEvent(mixCursor, mixer, event);
+                if (outcome == MixCommand::Changed) {
+                    browser.status = audioOutput.setMixer(mixer) ? "" : "MIX REJECTED";
+                }
+                redraw = redraw || outcome != MixCommand::None;
+            } else if (page == WorkspacePage::Fx && (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) &&
+                       event.key.keysym.scancode == SDL_SCANCODE_I && (event.key.keysym.mod & KMOD_SHIFT) == 0) {
+                // X [I] holds the DJFX momentary effect (FX-05, INPUT_UI "X momentáneo").
+                if (event.key.repeat == 0) {
+                    const bool held = event.type == SDL_KEYDOWN;
+                    audioOutput.setDjfxHeld(held);
+                    browser.status = held ? (masterFx.djfx == 0 ? "CHOOSE A DJFX MODE" : "DJFX ON") : "";
+                    redraw = true;
+                }
+            } else if (page == WorkspacePage::Fx) {
+                const auto outcome = handleFxEvent(fxCursor, masterFx, event);
+                if (outcome == FxCommand::Changed) {
+                    browser.status = audioOutput.setMasterFx(masterFx) ? "" : "FX REJECTED";
+                }
+                redraw = redraw || outcome != FxCommand::None;
             } else if (page == WorkspacePage::Perform && selectPerformTarget(event, padInput)) {
                 browser.status.clear();
                 redraw = true;
@@ -1686,6 +2331,81 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 drawnChainEntry = entry;
                 redraw = redraw || page == WorkspacePage::Song || page == WorkspacePage::Seq;
             }
+            if (received == 1 && event.type == SDL_KEYDOWN && event.key.repeat == 0 &&
+                event.key.keysym.scancode == SDL_SCANCODE_F12) {
+                screenshotRequested = true;
+                redraw = true;
+            }
+            // Recovery (RC-01): every 30 s, if the session changed since the last autosave,
+            // save it to the next recovery slot on the library worker.
+            if (SDL_GetTicks() - lastAutosave >= 30'000U) {
+                lastAutosave = SDL_GetTicks();
+                std::string fingerprint = storage::formatFx(masterFx) + storage::formatMixer(mixer) +
+                                          storage::formatSong(song.chain);
+                for (const auto& pattern : patterns) {
+                    fingerprint += storage::formatPattern(pattern);
+                }
+                bool anyPad = false;
+                for (const auto& pad : audioOutput.kit()) {
+                    anyPad = anyPad || static_cast<bool>(pad);
+                    std::array<char, 96> item{};
+                    std::snprintf(item.data(), item.size(), "%p %u %u %d %d%d%d %u %u|",
+                                  static_cast<const void*>(pad.asset.get()), pad.region.start, pad.region.end, pad.pitch,
+                                  pad.reverse, pad.loop, pad.gate, pad.choke, static_cast<unsigned>(pad.profile));
+                    fingerprint += item.data();
+                }
+                if (anyPad && fingerprint != autosaveFingerprint && !dataFolders.root.empty() && !library.busy() &&
+                    !browser.pendingAudio) {
+                    library.autosave(autosaveSlot, audioOutput.kit(), patterns, song.chain, masterFx, mixer);
+                    autosaveFingerprint = std::move(fingerprint);
+                    autosaveSlot = (autosaveSlot + 1) % DesktopLibrary::autosaveSlots;
+                }
+            }
+            // Resample: drain the capture ring, stop at the limit, then hand it to the library.
+            if (captureActive) {
+                const auto limit = static_cast<std::size_t>(recordSeconds * audioOutput.sampleRate()) * 2;
+                std::array<float, 4096> chunk{};
+                for (std::size_t n; (n = audioOutput.popCapture(chunk)) != 0;) {
+                    captured.insert(captured.end(), chunk.begin(),
+                                    chunk.begin() + static_cast<std::ptrdiff_t>(std::min(n, limit - captured.size())));
+                    if (captured.size() >= limit) {
+                        audioOutput.stopCapture();
+                        break;
+                    }
+                }
+                if (!audioOutput.capturing()) {
+                    captureActive = false;
+                    recordingPending = !captured.empty();
+                    browser.status = audioOutput.captureOverflowed() ? "CAPTURE OVERFLOW / SAVING WHAT WAS CAPTURED"
+                                   : captured.empty() ? "NOTHING RECORDED" : "SAVING RECORDING";
+                }
+                redraw = redraw || page == WorkspacePage::Record;
+            }
+            if (recordingPending && !library.busy() && !browser.pendingAudio) {
+                recordingPending = false;
+                library.saveRecording(std::move(captured), audioOutput.sampleRate(), padInput.selectedPad(),
+                                      audioOutput.kit());
+                captured.clear();
+            }
+            // Meter: drain every block audio produced; redraw when the shown values change.
+            for (MeterBlock block; audioOutput.popMeterBlock(block);) {
+                levelMeter.add(block);
+            }
+            if (meterPage) {
+                int padActivity = 0;
+                for (std::size_t pad = 0; pad < performPadCount; ++pad) {
+                    padActivity += static_cast<int>(levelMeter.padPeak(pad) * 100.0F);
+                }
+                const auto bars = std::to_string(padActivity) + ' ' +
+                                  std::to_string(static_cast<int>(levelMeter.peak(0) * 200.0F)) + ' ' +
+                                  std::to_string(static_cast<int>(levelMeter.peak(1) * 200.0F)) + ' ' +
+                                  std::to_string(static_cast<int>(levelMeter.peakHold() * 200.0F)) + ' ' +
+                                  meterText(&levelMeter);
+                if (bars != drawnMeter) {
+                    drawnMeter = bars;
+                    redraw = true;
+                }
+            }
             // The playhead is redrawn only when its step changes.
             const auto step = audioOutput.playing() ? audioOutput.playStep() : patternSteps;
             if (page == WorkspacePage::Seq && step != drawnStep) {
@@ -1703,6 +2423,10 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         if (redraw) {
             if (!drawFrame()) {
                 return reportError();
+            }
+            if (screenshotRequested) {
+                screenshotRequested = false;
+                browser.status = saveScreenshot() ? "SCREENSHOT SAVED" : "SCREENSHOT FAILED";
             }
             SDL_RenderPresent(renderer.get());
         }

@@ -1,0 +1,10 @@
+# MX-02 (ADR-030): in a new process, open "AA" from Projects and play A01 and A04 again.
+# The channels come back with the kit: A01 stays muted and A04 matches mix-save.txt.
+repeat 6 Tab
+wait 500
+tap Return
+wait 1500
+tap J
+tap L
+wait 2500
+quit

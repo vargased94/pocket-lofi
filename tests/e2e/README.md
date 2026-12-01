@@ -23,6 +23,8 @@ Los botones del mando usan las etiquetas de la app: `a` (este), `b` (sur), `x` (
 
 `TECLA` es un nombre de scancode SDL: `J`, `Left`, `Space`, `Return`, `F1`, `Tab`…
 
+El arnés acepta `--theme ID`; sin él usa el tema guardado en SETTINGS (o Amber), igual que la app.
+
 ## Uso
 
 ```sh
@@ -50,5 +52,22 @@ python3 -I tools/e2e_onsets.py /tmp/plf/out.raw
 | `gamepad-reopen.txt` | Solo mando: abrir el kit guardado en otro proceso y reproducir SONG |
 | `gamepad-groups-import.txt` | Solo mando: Select+L2 importa un WAV; L2/R2 (ejes) cambian de grupo (`--pad A05 snare.wav`) |
 | `gamepad-menu-quit.txt` | Menu vuelve desde SEQ y cierra desde Perform |
+| `fx-master.txt` | Con `--pad A04 keys.wav`: el mismo pad seco, con BITS 6 (muestras en la rejilla de 1/32) y con GAIN +10 dB |
+| `mix-channels.txt` | Con `--pad A01 kick.wav --pad A04 keys.wav`: A04 seco, a −12 dB y L50, en mute, y A01 en solo |
+| `package-export.txt` / `package-import.txt` | Guardar `AA`, empaquetarlo con F4; copiado a `imports/`, Projects lo lista como PKG y lo importa como `AA-2` |
+| `recovery.txt` / `recovery-open.txt` | Un paso en SEQ y 36 s de espera: `recovery/auto-N` lo guarda; un segundo proceso abre el AUTOSAVE |
+| `pages.txt` | GROOVE aplica HEAVY (62 %) a PTN01; SYSTEM, MIDI y POWER muestran información en vivo (cuatro capturas) |
+| `resample.txt` | Con `--pad A01 kick.wav`: A01 ruteado al bus A con FILTER 50, patrón sonando, RECORD captura ~2 s del master en `samples/REC-001.wav` asignado a A01 |
+| `dj.txt` | Con `--pad A01 kick.wav`: patrón de negras sonando, DJFX STUT 1/16 mantenido con I (golpes cada 8 470 frames), carga de JAZZ ECHO y guardado en USER 1 |
+| `profile.txt` | Con `--pad A04 keys.wav`: golpe seco, PRF VINTAGE asignado en Chop, golpe de nuevo; F12 captura Chop y SOUND PROFILE |
+| `settings.txt` | SETTINGS: tema cambiado dos veces y REC OFFSET 10 ms; un segundo proceso sin `--theme` arranca con el tema guardado |
+| `meter.txt` | Con `--pad A01 kick.wav --pad A04 keys.wav`: patrón sonando, medidor en MIX, GAIN +12 en FX (LIM), exportación con LUFS; F12 guarda capturas en `DATA/screenshots/` |
+| `export-wav.txt` | Con `--pad A01 kick.wav --pad A04 keys.wav`: pasos en SEQ, DELAY 40, nombre `AA` y F3; deja `exports/AA.wav` con un compás más la cola |
+| `mix-save.txt` | Con `--pad A01 kick.wav --pad A04 keys.wav`: A01 en mute, A04 a −12 dB, L50 y corte de 100 Hz, golpes y guardado como `AA` (kit v7 con `mixer` versión 2) |
+| `mix-reopen.txt` | En otro proceso: abrir `AA` y repetir los golpes; debe coincidir muestra a muestra con `mix-save` |
+| `fx-save.txt` | Con `--pad A04 keys.wav`: DELAY 40, VINYL 60, GAIN −3, golpe y guardado como `AA` (kit v6 con `fx`) |
+| `fx-reopen.txt` | En otro proceso: abrir `AA` en Projects y repetir el golpe; debe coincidir muestra a muestra con `fx-save` |
+| `fx-space.txt` | Con `--pad A01 kick.wav`: seco, con DELAY 50 a 300 ms, y con VERB 60 |
+| `fx-dusty.txt` | Con `--pad A04 keys.wav`: seco, con VINYL 60 + TAPE 100 + WOW 100, y CRACKLE 100 sobre silencio |
 
 Los resultados esperados y los obtenidos están en HANDOFF.md.

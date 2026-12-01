@@ -1940,6 +1940,942 @@ bool outputLifecycle() {
 }
 }
 
+// Master FX travel with the kit (ADR-029): `fx` file and kit v6 only when they
+// differ from the defaults; strict reader; `fx` and v6 always together.
+bool kitFxRoundTripAndRejection() {
+    namespace fs = std::filesystem;
+    using namespace pocket_lofi::storage;
+    using pocket_lofi::MasterFxSettings;
+    using pocket_lofi::audio::KitAssets;
+    constexpr auto scratch = "audio-test-kit-fx";
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+    if (!fs::create_directory(scratch)) {
+        return false;
+    }
+    struct Cleanup {
+        const char* path;
+        ~Cleanup() {
+            std::error_code error;
+            fs::remove_all(path, error);
+        }
+    } cleanup{scratch};
+    const auto text = [](const fs::path& file) {
+        std::ifstream input{file, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{input}, {}};
+    };
+    const auto fail = [](const char* what, const std::string& error) {
+        std::fprintf(stderr, "Kit FX: %s (%s)\n", what, error.c_str());
+        return false;
+    };
+    pocket_lofi::PerformWavPaths paths{};
+    paths.front() = WavFixture::path;
+    KitAssets assets;
+    std::string error;
+    if (!preparePerformKit(paths, 48000, assets, error)) {
+        return fail("prepare", error);
+    }
+    const MasterFxSettings mixed{100, 0, 16, 1, -3, 60, 20, 0, 0, 30, 40, 30, 35, 25, 50};
+    const MasterFxSettings lowest{0, 0, 2, 1, -24, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0};
+    const MasterFxSettings highest{100, 100, 16, 32, 12, 100, 100, 100, 100, 100, 100, 100, 90, 100, 100};
+    const std::string mixedText = "pocket-lofi-fx 1\ndelay 40\ndelay-time 30\nfeedback 35\nreverb 25\n"
+                                  "reverb-size 50\nvinyl 60\ncrackle 20\ntape 0\nhiss 0\nwow 30\nbits 16\n"
+                                  "rate 1\ncutoff 100\nresonance 0\ngain -3\n";
+    if (formatFx(mixed) != mixedText) {
+        return fail("format text", formatFx(mixed));
+    }
+    // Defaults: no file, and a plain kit keeps the format older builds read.
+    const auto plain = fs::path{scratch} / "plain";
+    MasterFxSettings opened = mixed;
+    if (!savePerformAssets(plain.string().c_str(), assets, error, {}, {}, {}) ||
+        fs::exists(plain / "generation-1" / "fx") || fs::exists(plain / "generation-1" / "format") ||
+        !loadKitFx(plain.string().c_str(), opened, error) || opened != MasterFxSettings{}) {
+        return fail("defaults", error);
+    }
+    // FX: v6, exact text, the same settings back, pads still open.
+    const auto withFx = fs::path{scratch} / "with-fx";
+    KitLayout layout;
+    KitAssets reopened;
+    KitPaths legacy;
+    if (!savePerformAssets(withFx.string().c_str(), assets, error, {}, {}, mixed) ||
+        text(withFx / "generation-1" / "format") != kitFormatV6 ||
+        text(withFx / "generation-1" / "fx") != mixedText ||
+        !loadKitFx(withFx.string().c_str(), opened, error) || opened != mixed ||
+        !loadKitLayout(withFx.string().c_str(), layout, error) ||
+        !prepareKitLayout(layout, 48000, reopened, error) || !reopened[0] ||
+        loadPerformKit(withFx.string().c_str(), legacy, error)) {
+        return fail("round trip", error);
+    }
+    // Pad fields of v5 (pitch, mode, choke) are kept in v6.
+    auto pitched = assets;
+    pitched[0].pitch = 7;
+    pitched[0].gate = true;
+    pitched[0].choke = 3;
+    const auto withPads = fs::path{scratch} / "with-pads";
+    if (!savePerformAssets(withPads.string().c_str(), pitched, error, {}, {}, highest) ||
+        text(withPads / "generation-1" / "format") != kitFormatV6 ||
+        !loadKitLayout(withPads.string().c_str(), layout, error) || layout.pads[0].pitch != 7 ||
+        !layout.pads[0].gate || layout.pads[0].choke != 3 ||
+        !loadKitFx(withPads.string().c_str(), opened, error) || opened != highest) {
+        return fail("v6 pads", error);
+    }
+    MasterFxSettings parsed;
+    if (!parseFx(formatFx(lowest), parsed, error) || parsed != lowest ||
+        !parseFx(formatFx(highest), parsed, error) || parsed != highest) {
+        return fail("extremes", error);
+    }
+    // FX-05 settings write version 2 with five more keys; version 1 still reads.
+    auto performance = mixed;
+    performance.delaySync = 9;
+    performance.isoLow = -24;
+    performance.isoHigh = 3;
+    performance.djfx = 5;
+    const auto v2 = formatFx(performance);
+    if (v2.rfind("pocket-lofi-fx 2\n", 0) != 0 ||
+        v2.find("gain -3\ndelay-sync 9\niso-low -24\niso-mid 0\niso-high 3\ndjfx 5\n") == std::string::npos ||
+        !parseFx(v2, parsed, error) || parsed != performance || formatFx(mixed).rfind("pocket-lofi-fx 1\n", 0) != 0) {
+        return fail("version 2", v2);
+    }
+    for (const std::string& body : {std::string{"pocket-lofi-fx 1\n"} + v2.substr(17),          // v1 with v2 keys
+                                   v2.substr(0, v2.size() - 7),                                // missing djfx
+                                   [&] { auto t = v2; t.replace(t.find("djfx 5"), 6, "djfx 6"); return t; }(),
+                                   [&] { auto t = v2; t.replace(t.find("iso-low -24"), 11, "iso-low -25"); return t; }(),
+                                   [&] { auto t = v2; t.replace(t.find("delay-sync 9"), 12, "delay-sync -9"); return t; }()}) {
+        MasterFxSettings untouchedFx = mixed;
+        if (parseFx(body, untouchedFx, error) || untouchedFx != mixed) {
+            return fail("accepted bad version 2", body);
+        }
+    }
+    // Invalid settings are refused before anything is created.
+    const auto badSettings = fs::path{scratch} / "bad-settings";
+    MasterFxSettings invalid;
+    invalid.feedback = 95;
+    if (savePerformAssets(badSettings.string().c_str(), assets, error, {}, {}, invalid) || fs::exists(badSettings)) {
+        return fail("invalid settings saved", error);
+    }
+    // The strict reader rejects every malformed text and leaves the result unchanged.
+    const auto replace = [&](std::string_view from, std::string_view to) {
+        auto copy = mixedText;
+        const auto at = copy.find(from);
+        return at == std::string::npos ? std::string{} : copy.replace(at, from.size(), to);
+    };
+    const std::string bad[] = {
+        replace("pocket-lofi-fx 1", "pocket-lofi-fx 2"),
+        replace("delay 40\n", ""),                           // missing key
+        mixedText + "gain 0\n",                              // extra line
+        replace("delay 40\ndelay-time 30\n", "delay-time 30\ndelay 40\n"), // out of order
+        replace("feedback 35", "feedback 91"),               // out of range
+        replace("delay-time 30", "delay-time 0"),
+        replace("bits 16", "bits 1"),
+        replace("gain -3", "gain 13"),
+        replace("vinyl 60", "vinyl 060"),                    // leading zero
+        replace("gain -3", "gain -0"),
+        replace("vinyl 60", "vinyl -6"),                     // only gain may be negative
+        replace("vinyl 60", "vinyl +6"),
+        replace("vinyl 60", "vinyl  60"),
+        replace("vinyl 60", "vinyl 6O"),
+        replace("vinyl 60", "Vinyl 60"),
+        replace("vinyl 60", "vinyl 1000"),
+        mixedText.substr(0, mixedText.size() - 1),           // no final newline
+        mixedText + std::string(400, '\n'),                  // oversized
+    };
+    for (const auto& body : bad) {
+        parsed = mixed;
+        if (body.empty() || parseFx(body, parsed, error) || parsed != mixed) {
+            return fail("accepted malformed FX", body.substr(0, 40));
+        }
+    }
+    // `fx` needs format 6, and format 6 needs `fx`; symlinks and bad files keep the kit closed.
+    const auto fxFile = withFx / "generation-1" / "fx";
+    const auto formatFile = withFx / "generation-1" / "format";
+    std::ofstream{formatFile, std::ios::binary | std::ios::trunc} << kitFormatV5;
+    opened = lowest;
+    if (loadKitFx(withFx.string().c_str(), opened, error) || opened != lowest) {
+        return fail("fx with format 5", error);
+    }
+    std::ofstream{formatFile, std::ios::binary | std::ios::trunc} << kitFormatV6;
+    std::ofstream{fxFile, std::ios::binary | std::ios::trunc} << replace("wow 30", "wow 101");
+    if (loadKitFx(withFx.string().c_str(), opened, error) || opened != lowest) {
+        return fail("invalid fx file", error);
+    }
+    fs::remove(fxFile);
+    if (loadKitFx(withFx.string().c_str(), opened, error)) {
+        return fail("format 6 without fx", error);
+    }
+    std::error_code link;
+    fs::create_symlink(fs::absolute(withPads / "generation-1" / "fx"), fxFile, link);
+    if (!link && loadKitFx(withFx.string().c_str(), opened, error)) {
+        return fail("symlinked fx", error);
+    }
+    // A plain kit (no format file) with a stray `fx` is also rejected.
+    std::ofstream{plain / "generation-1" / "fx", std::ios::binary} << mixedText;
+    if (loadKitFx(plain.string().c_str(), opened, error)) {
+        return fail("fx without format", error);
+    }
+    return true;
+}
+
+// Pad channels (MX-01): defaults are bit-exact, gains and pan apply per pad,
+// mute wins, solo isolates, changes glide while a pad sounds, preview is not mixed.
+bool padMixerChannels() {
+    using namespace pocket_lofi::audio;
+    using pocket_lofi::MixerSettings;
+    constexpr std::uint32_t frames = 4'800;
+    auto wav = makeSyntheticPcm16Wav();
+    wav.resize(44 + frames * 2);
+    writeU32(wav, 4, static_cast<std::uint32_t>(wav.size() - 8));
+    writeU32(wav, 24, 48000);
+    writeU32(wav, 28, 96000);
+    writeU32(wav, 40, frames * 2);
+    for (std::size_t frame = 0; frame < frames; ++frame) {
+        writeU16(wav, 44 + frame * 2, 16384); // 0.5
+    }
+    WavClip clip;
+    if (!clip.loadPcm16(wav, 48000)) {
+        return false;
+    }
+    PadVoices::Views views{};
+    views[0] = {&clip, 0, clip.frames()};
+    views[1] = {&clip, 0, clip.frames()};
+    const auto play = [&](PadVoices& voices, std::size_t pad, std::size_t count) {
+        std::vector<float> out(count * 2, 1.0F);
+        voices.trigger(pad, 1, views);
+        voices.render(out.data(), count, 0, views, clip);
+        return out;
+    };
+    const auto fail = [](const char* what) {
+        std::fprintf(stderr, "Pad mixer: %s\n", what);
+        return false;
+    };
+    PadVoices plain;
+    PadVoices neutral;
+    neutral.setMixer(MixerSettings{}, 480);
+    const auto reference = play(plain, 0, 256);
+    // Per-pad meter (MT-02): the voice reports its pad's peak once.
+    std::array<float, pocket_lofi::performPadCount> peaks{};
+    plain.takePadPeaks(peaks);
+    if (peaks[0] != 0.25F || peaks[1] != 0.0F) {
+        return fail("pad peaks");
+    }
+    plain.takePadPeaks(peaks);
+    if (peaks[0] != 0.0F) {
+        return fail("pad peaks reset");
+    }
+    if (play(neutral, 0, 256) != reference || reference[0] != 0.25F) {
+        return fail("default channels are not bit-exact");
+    }
+    // -6 dB, hard left, set while silent: applies at once.
+    MixerSettings settings;
+    settings.pads[0] = {-6, pocket_lofi::minPadPan, false, false};
+    PadVoices panned;
+    panned.setMixer(settings, 480);
+    const auto left = pocket_lofi::channelGains(settings, 0).left;
+    const auto hard = play(panned, 0, 256);
+    for (std::size_t i = 0; i < hard.size(); i += 2) {
+        if (hard[i + 1] != 0.0F || std::fabs(hard[i] - 0.5F * (0.5F * left)) > 1e-7F) {
+            return fail("volume and pan");
+        }
+    }
+    // Mute wins; solo silences the other pads.
+    MixerSettings muted;
+    muted.pads[0].mute = true;
+    muted.pads[0].solo = true;
+    PadVoices mutedVoices;
+    mutedVoices.setMixer(muted, 480);
+    MixerSettings solo;
+    solo.pads[1].solo = true;
+    PadVoices soloVoices;
+    soloVoices.setMixer(solo, 480);
+    const auto silent = play(mutedVoices, 0, 128);
+    const auto others = play(soloVoices, 0, 128);
+    PadVoices soloOnly;
+    soloOnly.setMixer(solo, 480);
+    const auto soloed = play(soloOnly, 1, 128);
+    if (std::any_of(silent.begin(), silent.end(), [](float v) { return v != 0.0F; }) ||
+        std::any_of(others.begin(), others.end(), [](float v) { return v != 0.0F; }) || soloed[0] != 0.25F) {
+        return fail("mute and solo");
+    }
+    // While a pad sounds, a change glides over the ramp without allocating.
+    PadVoices gliding;
+    std::vector<float> before(100 * 2);
+    std::vector<float> glide(600 * 2);
+    gliding.trigger(0, 1, views);
+    heapOperations.store(0, std::memory_order_relaxed);
+    watchHeap.store(true, std::memory_order_relaxed);
+    gliding.render(before.data(), 100, 0, views, clip);
+    MixerSettings quiet;
+    quiet.pads[0].volumeDb = pocket_lofi::minPadVolumeDb;
+    gliding.setMixer(quiet, 480);
+    gliding.render(glide.data(), 600, 0, views, clip);
+    watchHeap.store(false, std::memory_order_relaxed);
+    const float end = 0.25F * pocket_lofi::channelGains(quiet, 0).left;
+    float previous = before[198];
+    float largest = 0.0F;
+    for (std::size_t i = 0; i < glide.size(); i += 2) {
+        largest = std::max(largest, std::fabs(glide[i] - previous));
+        if (glide[i] > previous + 1e-7F) {
+            return fail("glide is not monotonic");
+        }
+        previous = glide[i];
+    }
+    if (heapOperations.load() != 0 || largest > 0.25F / 480.0F * 1.01F || std::fabs(glide[479 * 2] - end) > 1e-7F ||
+        glide[599 * 2] != glide[480 * 2]) {
+        return fail("glide");
+    }
+    // The preview ignores the channels (MIXER.md: preview is independent): a muted
+    // pad's preview sounds at the unmixed level of a voice (0.5 x 0.5).
+    PadVoices previewing;
+    previewing.setMixer(muted, 480);
+    previewing.startPreview(0, 0, clip.frames(), views);
+    std::vector<float> preview(64 * 2, 1.0F);
+    previewing.render(preview.data(), 64, 0, views, clip);
+    if (preview[0] != 0.25F || preview[1] != 0.25F) {
+        return fail("preview mixed");
+    }
+    // Buses (ADR-033): routing, bus gain and mute, bus filter; DRY pads are untouched.
+    {
+        MixerSettings routed;
+        routed.pads[0].bus = 1;
+        routed.buses[0].volumeDb = -6;
+        PadVoices bused;
+        bused.setMixer(routed, 480, 48000);
+        const auto viaBus = play(bused, 0, 600); // longer than one 256-frame bus chunk
+        const float expected = 0.25F * static_cast<float>(std::pow(10.0, -6.0 / 20.0));
+        for (std::size_t i = 0; i < viaBus.size(); ++i) {
+            if (std::fabs(viaBus[i] - expected) > 1e-6F) {
+                return fail("bus gain");
+            }
+        }
+        routed.buses[0].mute = true;
+        PadVoices mutedBus;
+        mutedBus.setMixer(routed, 480, 48000);
+        const auto silentBus = play(mutedBus, 0, 300);
+        const auto dryPad = play(mutedBus, 1, 300); // pad 1 stays on DRY
+        if (std::any_of(silentBus.begin(), silentBus.end(), [](float v) { return v != 0.0F; }) || dryPad[0] != 0.25F) {
+            return fail("bus mute");
+        }
+        // A bus filter darkens: a DC clip passes, but its onset edge is smoothed.
+        routed.buses[0] = {0, false, 20, 0};
+        PadVoices filtered;
+        filtered.setMixer(routed, 480, 48000);
+        const auto smooth = play(filtered, 0, 2'000);
+        if (!(smooth[0] < 0.05F && std::fabs(smooth[3'000] - 0.25F) < 0.01F)) {
+            return fail("bus filter");
+        }
+        // Full drive (x5 into the soft clip, /5 out) compresses a 0.25 level to
+        // softClip(1.25) / 5 = 0.1739.
+        routed.buses[0] = {0, false, pocket_lofi::maxBusFilter, pocket_lofi::maxBusDrive};
+        PadVoices driven;
+        driven.setMixer(routed, 480, 48000);
+        const auto saturated = play(driven, 0, 100);
+        if (std::fabs(saturated[0] - 1.25F * (27.0F + 1.5625F) / (27.0F + 9.0F * 1.5625F) / 5.0F) > 1e-5F) {
+            return fail("bus drive");
+        }
+    }
+    // Low cut (ADR-031): 12 dB/oct high-pass at the chosen frequency.
+    const auto sineClip = [&](double hz, WavClip& out) {
+        auto sineWav = wav;
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            const double v = 0.5 * std::sin(2.0 * std::numbers::pi * hz * static_cast<double>(frame) / 48000.0);
+            writeU16(sineWav, 44 + frame * 2, static_cast<std::uint16_t>(static_cast<std::int16_t>(std::lround(v * 32767.0))));
+        }
+        return out.loadPcm16(sineWav, 48000);
+    };
+    const auto ratioAt = [&](double hz, int cut) {
+        WavClip tone;
+        if (!sineClip(hz, tone)) {
+            return -1.0;
+        }
+        PadVoices::Views toneViews{};
+        toneViews[0] = {&tone, 0, tone.frames()};
+        MixerSettings settings;
+        settings.pads[0].lowCut = cut;
+        PadVoices dry;
+        PadVoices cutVoices;
+        cutVoices.setMixer(settings, 480, 48000);
+        std::vector<float> a(frames * 2);
+        std::vector<float> b(frames * 2);
+        dry.trigger(0, 1, toneViews);
+        cutVoices.trigger(0, 1, toneViews);
+        dry.render(a.data(), frames, 0, toneViews, tone);
+        cutVoices.render(b.data(), frames, 0, toneViews, tone);
+        double ea = 0.0;
+        double eb = 0.0;
+        for (std::size_t i = frames; i < frames * 2; i += 2) { // second half, settled
+            ea += static_cast<double>(a[i]) * a[i];
+            eb += static_cast<double>(b[i]) * b[i];
+        }
+        return std::sqrt(eb / ea);
+    };
+    const auto atCut = ratioAt(200.0, 200);
+    const auto above = ratioAt(1'000.0, 200);
+    const auto below = ratioAt(50.0, 200);
+    if (std::fabs(atCut - std::sqrt(0.5)) > 0.05 || above < 0.95 || below > 0.08) {
+        std::fprintf(stderr, "Pad mixer: low cut response %.3f %.3f %.3f\n", atCut, above, below);
+        return false;
+    }
+    // Turning the cut off while a pad plays fades back without a jump (DC clip:
+    // the high-pass removes it, then it returns over the 10 ms fade).
+    MixerSettings cutting;
+    cutting.pads[0].lowCut = 100;
+    PadVoices fading;
+    fading.setMixer(cutting, 480, 48000);
+    fading.trigger(0, 1, views);
+    std::vector<float> settled(2'000 * 2);
+    std::vector<float> released(1'000 * 2);
+    fading.render(settled.data(), 2'000, 0, views, clip);
+    fading.setMixer(MixerSettings{}, 480, 48000);
+    fading.render(released.data(), 1'000, 0, views, clip);
+    float jump = std::fabs(released[0] - settled[settled.size() - 2]);
+    for (std::size_t i = 2; i < released.size(); i += 2) {
+        jump = std::max(jump, std::fabs(released[i] - released[i - 2]));
+    }
+    if (std::fabs(settled[settled.size() - 2]) > 0.01F || jump > 0.25F / 480.0F * 1.5F || released[999 * 2] != 0.25F) {
+        return fail("low cut fade");
+    }
+    return true;
+}
+
+// Mixer channels travel with the kit (ADR-030): `mixer` file and kit v7 only when a
+// channel differs from neutral; v7 also carries FX; strict reader and consistency.
+bool kitMixerRoundTripAndRejection() {
+    namespace fs = std::filesystem;
+    using namespace pocket_lofi::storage;
+    using pocket_lofi::MasterFxSettings;
+    using pocket_lofi::MixerSettings;
+    using pocket_lofi::PadChannel;
+    using pocket_lofi::audio::KitAssets;
+    constexpr auto scratch = "audio-test-kit-mixer";
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+    if (!fs::create_directory(scratch)) {
+        return false;
+    }
+    struct Cleanup {
+        const char* path;
+        ~Cleanup() {
+            std::error_code error;
+            fs::remove_all(path, error);
+        }
+    } cleanup{scratch};
+    const auto text = [](const fs::path& file) {
+        std::ifstream input{file, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{input}, {}};
+    };
+    const auto fail = [](const char* what, const std::string& error) {
+        std::fprintf(stderr, "Kit mixer: %s (%s)\n", what, error.c_str());
+        return false;
+    };
+    pocket_lofi::PerformWavPaths paths{};
+    paths.front() = WavFixture::path;
+    KitAssets assets;
+    std::string error;
+    if (!preparePerformKit(paths, 48000, assets, error)) {
+        return fail("prepare", error);
+    }
+    MixerSettings mixed;
+    mixed.pads[0] = {-3, 0, false, false};
+    mixed.pads[3] = {-12, -50, true, false};
+    mixed.pads[17] = {0, 25, false, true};
+    mixed.pads[63] = {6, -10, true, true}; // D16 has no sample: its channel is kept
+    const std::string mixedText = "pocket-lofi-mixer 1\nA01 -3 0 -\nA04 -12 -50 M\nB02 0 25 S\nD16 6 -10 MS\n";
+    if (formatMixer(mixed) != mixedText) {
+        return fail("format text", formatMixer(mixed));
+    }
+    // Neutral channels: no file and no format change.
+    const auto plain = fs::path{scratch} / "plain";
+    MixerSettings opened = mixed;
+    if (!savePerformAssets(plain.string().c_str(), assets, error) || fs::exists(plain / "generation-1" / "mixer") ||
+        fs::exists(plain / "generation-1" / "format") || !loadKitMixer(plain.string().c_str(), opened, error) ||
+        opened != MixerSettings{}) {
+        return fail("neutral", error);
+    }
+    // Channels: v7, exact text, same settings back, pads still open, no FX.
+    const auto withMixer = fs::path{scratch} / "with-mixer";
+    KitLayout layout;
+    KitAssets reopened;
+    MasterFxSettings fx = MasterFxSettings{};
+    fx.vinyl = 9;
+    if (!savePerformAssets(withMixer.string().c_str(), assets, error, {}, {}, {}, mixed) ||
+        text(withMixer / "generation-1" / "format") != kitFormatV7 ||
+        text(withMixer / "generation-1" / "mixer") != mixedText || fs::exists(withMixer / "generation-1" / "fx") ||
+        !loadKitMixer(withMixer.string().c_str(), opened, error) || opened != mixed ||
+        !loadKitFx(withMixer.string().c_str(), fx, error) || fx != MasterFxSettings{} ||
+        !loadKitLayout(withMixer.string().c_str(), layout, error) ||
+        !prepareKitLayout(layout, 48000, reopened, error) || !reopened[0]) {
+        return fail("round trip", error);
+    }
+    // Every channel changed, with FX: v7 holds both files.
+    MixerSettings full;
+    for (std::size_t pad = 0; pad < full.pads.size(); ++pad) {
+        full.pads[pad] = {pocket_lofi::minPadVolumeDb + static_cast<int>(pad % 55),
+                          pocket_lofi::minPadPan + static_cast<int>((pad * 7) % 101), pad % 2 == 0, pad % 3 == 0};
+        if (full.pads[pad] == PadChannel{}) {
+            full.pads[pad].mute = true;
+        }
+    }
+    MasterFxSettings someFx;
+    someFx.reverb = 30;
+    const auto both = fs::path{scratch} / "both";
+    MasterFxSettings openedFx;
+    if (!savePerformAssets(both.string().c_str(), assets, error, {}, {}, someFx, full) ||
+        text(both / "generation-1" / "format") != kitFormatV7 || !fs::exists(both / "generation-1" / "fx") ||
+        !loadKitMixer(both.string().c_str(), opened, error) || opened != full ||
+        !loadKitFx(both.string().c_str(), openedFx, error) || openedFx != someFx) {
+        return fail("v7 with FX", error);
+    }
+    // A v6 kit (FX only) still opens its FX and neutral channels.
+    const auto fxOnly = fs::path{scratch} / "fx-only";
+    opened = mixed;
+    if (!savePerformAssets(fxOnly.string().c_str(), assets, error, {}, {}, someFx) ||
+        text(fxOnly / "generation-1" / "format") != kitFormatV6 ||
+        !loadKitMixer(fxOnly.string().c_str(), opened, error) || opened != MixerSettings{} ||
+        !loadKitFx(fxOnly.string().c_str(), openedFx, error) || openedFx != someFx) {
+        return fail("v6 compatibility", error);
+    }
+    // Invalid channels are refused before anything is created.
+    MixerSettings invalid;
+    invalid.pads[2].volumeDb = 7;
+    const auto badSettings = fs::path{scratch} / "bad-settings";
+    if (savePerformAssets(badSettings.string().c_str(), assets, error, {}, {}, {}, invalid) ||
+        fs::exists(badSettings)) {
+        return fail("invalid channels saved", error);
+    }
+    // A low cut (ADR-031) writes version 2 with five fields; version 1 still reads.
+    MixerSettings cut = mixed;
+    cut.pads[3].lowCut = 120;
+    cut.pads[40] = {0, 0, false, false, 800}; // only a cut: not neutral
+    const std::string cutText = "pocket-lofi-mixer 2\nA01 -3 0 0 -\nA04 -12 -50 120 M\nB02 0 25 0 S\n"
+                                "C09 0 0 800 -\nD16 6 -10 0 MS\n";
+    MixerSettings parsedCut;
+    if (formatMixer(cut) != cutText || !parseMixer(cutText, parsedCut, error) || parsedCut != cut ||
+        !parseMixer(mixedText, parsedCut, error) || parsedCut != mixed) {
+        return fail("mixer version 2", formatMixer(cut));
+    }
+    const auto withCut = fs::path{scratch} / "with-cut";
+    if (!savePerformAssets(withCut.string().c_str(), assets, error, {}, {}, {}, cut) ||
+        text(withCut / "generation-1" / "mixer") != cutText ||
+        text(withCut / "generation-1" / "format") != kitFormatV7 ||
+        !loadKitMixer(withCut.string().c_str(), opened, error) || opened != cut) {
+        return fail("version 2 round trip", error);
+    }
+    const std::string badV2[] = {
+        "pocket-lofi-mixer 2\nA01 -3 0 90 -\n",   // not a listed cut
+        "pocket-lofi-mixer 2\nA01 -3 0 -\n",      // version 2 needs five fields
+        "pocket-lofi-mixer 1\nA01 -3 0 80 -\n",   // version 1 has four
+        "pocket-lofi-mixer 2\nA01 0 0 0 -\n",     // neutral
+        "pocket-lofi-mixer 2\nA01 -3 0 080 -\n",  // leading zero
+        "pocket-lofi-mixer 3\nA01 -3 0 80 -\n",   // unknown version
+    };
+    for (const auto& body : badV2) {
+        MixerSettings parsed = mixed;
+        if (parseMixer(body, parsed, error) || parsed != mixed) {
+            return fail("accepted malformed mixer v2", body);
+        }
+    }
+    // Buses (ADR-033) write version 3: a BUS column and bus lines after the pads.
+    MixerSettings bused = cut;
+    bused.pads[3].bus = 2;
+    bused.pads[50].bus = 3; // only routed: not neutral
+    bused.buses[1] = {-6, false, 45, 30};
+    bused.buses[2] = {0, true, pocket_lofi::maxBusFilter, 0};
+    const auto busText = formatMixer(bused);
+    MixerSettings parsedBus;
+    if (busText.rfind("pocket-lofi-mixer 3\n", 0) != 0 || busText.find("A04 -12 -50 120 B M\n") == std::string::npos ||
+        busText.find("D03 0 0 0 C -\n") == std::string::npos ||
+        busText.find("BUSB -6 45 30 -\nBUSC 0 100 0 M\n") == std::string::npos ||
+        !parseMixer(busText, parsedBus, error) || parsedBus != bused || !parseMixer(cutText, parsedBus, error) ||
+        parsedBus != cut) {
+        return fail("mixer version 3", busText);
+    }
+    const std::string badV3[] = {
+        "pocket-lofi-mixer 3\nA01 -3 0 0 D -\n",          // unknown bus
+        "pocket-lofi-mixer 3\nA01 -3 0 0 -\n",            // missing BUS column
+        "pocket-lofi-mixer 3\nBUSA -6 45 30 -\nA01 -3 0 0 - -\n", // pads after buses
+        "pocket-lofi-mixer 3\nBUSB -6 45 30 -\nBUSA -6 45 30 -\n", // buses out of order
+        "pocket-lofi-mixer 3\nBUSA 0 100 0 -\n",           // neutral bus
+        "pocket-lofi-mixer 3\nBUSA -6 101 30 -\n",         // filter out of range
+        "pocket-lofi-mixer 3\nBUSA -6 45 30 S\n",          // buses have no solo
+        "pocket-lofi-mixer 2\nBUSA -6 45 30 -\n",          // buses need version 3
+    };
+    for (const auto& body : badV3) {
+        MixerSettings parsed = mixed;
+        if (parseMixer(body, parsed, error) || parsed != mixed) {
+            return fail("accepted malformed mixer v3", body);
+        }
+    }
+    // The strict reader rejects malformed text and leaves the result unchanged.
+    const auto replace = [&](std::string_view from, std::string_view to) {
+        auto copy = mixedText;
+        const auto at = copy.find(from);
+        return at == std::string::npos ? std::string{} : copy.replace(at, from.size(), to);
+    };
+    const std::string bad[] = {
+        replace("pocket-lofi-mixer 1", "pocket-lofi-mixer 2"),
+        std::string{mixerHeader},                               // no channels
+        replace("A04 -12 -50 M\n", "A04 0 0 -\n"),              // a neutral channel
+        replace("A04 -12 -50 M\nB02 0 25 S\n", "B02 0 25 S\nA04 -12 -50 M\n"), // out of order
+        replace("B02", "A04"),                                  // repeated pad
+        replace("A01", "E01"),
+        replace("A01", "A17"),
+        replace("-12 -50", "-49 -50"),                          // volume below range
+        replace("D16 6", "D16 7"),                              // volume above range
+        replace("-50 M", "-51 M"),                              // pan out of range
+        replace("25 S", "+25 S"),
+        replace("25 S", "025 S"),
+        replace("A01 -3 0 -", "A01 -3 -0 -"),
+        replace(" MS", " SM"),
+        replace(" S\n", " X\n"),
+        replace("A01 -3 0 -", "A01 -3 0"),                      // missing field
+        replace("A01 -3 0 -", "A01 -3 0 - -"),                  // extra field
+        replace("A01 -3 0 -", "A01  -3 0 -"),
+        mixedText.substr(0, mixedText.size() - 1),              // no final newline
+        mixedText + std::string(2'100, '\n'),                   // oversized
+    };
+    for (const auto& body : bad) {
+        MixerSettings parsed = mixed;
+        if (body.empty() || parseMixer(body, parsed, error) || parsed != mixed) {
+            return fail("accepted malformed mixer", body.substr(0, 48));
+        }
+    }
+    // `mixer` needs format 7 and format 7 needs `mixer`; `fx` is also allowed in v7.
+    const auto mixerFile = withMixer / "generation-1" / "mixer";
+    const auto formatFile = withMixer / "generation-1" / "format";
+    std::ofstream{formatFile, std::ios::binary | std::ios::trunc} << kitFormatV6;
+    opened = full;
+    if (loadKitMixer(withMixer.string().c_str(), opened, error) || opened != full) {
+        return fail("mixer with format 6", error);
+    }
+    std::ofstream{formatFile, std::ios::binary | std::ios::trunc} << kitFormatV7;
+    fs::remove(mixerFile);
+    if (loadKitMixer(withMixer.string().c_str(), opened, error)) {
+        return fail("format 7 without mixer", error);
+    }
+    std::error_code link;
+    fs::create_symlink(fs::absolute(both / "generation-1" / "mixer"), mixerFile, link);
+    if (!link && loadKitMixer(withMixer.string().c_str(), opened, error)) {
+        return fail("symlinked mixer", error);
+    }
+    std::ofstream{plain / "generation-1" / "mixer", std::ios::binary} << mixedText;
+    if (loadKitMixer(plain.string().c_str(), opened, error)) {
+        return fail("mixer without format", error);
+    }
+    return true;
+}
+
+// Pad sound profiles (PR-01, ADR-032): voices and kit v8.
+bool soundProfileVoicesAndKit() {
+    namespace fs = std::filesystem;
+    using namespace pocket_lofi::audio;
+    using namespace pocket_lofi::storage;
+    using pocket_lofi::SoundProfile;
+    const auto fail = [](const char* what, const std::string& detail = {}) {
+        std::fprintf(stderr, "Sound profile: %s %s\n", what, detail.c_str());
+        return false;
+    };
+    // A ramp clip, played a fifth up: fractional positions on every frame.
+    constexpr std::uint32_t frames = 4'800;
+    auto wav = makeSyntheticPcm16Wav();
+    wav.resize(44 + frames * 2);
+    writeU32(wav, 4, static_cast<std::uint32_t>(wav.size() - 8));
+    writeU32(wav, 24, 48000);
+    writeU32(wav, 28, 96000);
+    writeU32(wav, 40, frames * 2);
+    for (std::size_t frame = 0; frame < frames; ++frame) {
+        writeU16(wav, 44 + frame * 2, static_cast<std::uint16_t>(static_cast<std::int16_t>(
+                                          -29000 + static_cast<int>(frame) * 12)));
+    }
+    WavClip clip;
+    if (!clip.loadPcm16(wav, 48000)) {
+        return fail("clip");
+    }
+    PadVoices::Views views{};
+    views[0] = {&clip, 0, clip.frames(), pocket_lofi::pitchStep(7)};
+    views[1] = views[0];
+    views[1].profile = SoundProfile::Digital;
+    PadVoices voices;
+    std::vector<float> clean(2'000 * 2);
+    std::vector<float> digital(2'000 * 2);
+    heapOperations.store(0, std::memory_order_relaxed);
+    watchHeap.store(true, std::memory_order_relaxed);
+    voices.trigger(0, 1, views);
+    voices.render(clean.data(), 2'000, 0, views, clip);
+    PadVoices crushed;
+    crushed.trigger(1, 1, views);
+    crushed.render(digital.data(), 2'000, 0, views, clip);
+    watchHeap.store(false, std::memory_order_relaxed);
+    if (heapOperations.load() != 0) {
+        return fail("heap");
+    }
+    // Digital: nearest neighbour, 8 bits, held: every output (x2 for the voice gain) on a 1/128 grid.
+    bool differs = false;
+    for (std::size_t i = 0; i < digital.size(); ++i) {
+        const float v = digital[i] * 2.0F * 128.0F;
+        if (std::fabs(v - std::round(v)) > 1e-3F) {
+            return fail("digital grid");
+        }
+        differs = differs || digital[i] != clean[i];
+    }
+    if (!differs) {
+        return fail("digital equals clean");
+    }
+    // Changing a pad's profile retires its voice, like other sound changes.
+    auto changed = views;
+    changed[0].profile = SoundProfile::Analog;
+    voices.retireChanged(views, changed);
+    if (voices.voiceActive(0)) {
+        return fail("voice not retired");
+    }
+
+    // Kit v8: profile codes in the eighth column, minimal format, strict reader.
+    constexpr auto scratch = "audio-test-kit-profile";
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+    if (!fs::create_directory(scratch)) {
+        return false;
+    }
+    struct Cleanup {
+        const char* path;
+        ~Cleanup() {
+            std::error_code error;
+            fs::remove_all(path, error);
+        }
+    } cleanup{scratch};
+    pocket_lofi::PerformWavPaths paths{};
+    paths.front() = WavFixture::path;
+    KitAssets assets;
+    std::string error;
+    if (!preparePerformKit(paths, 48000, assets, error)) {
+        return fail("prepare", error);
+    }
+    assets[1] = assets[0];
+    assets[1].profile = SoundProfile::Vintage;
+    const auto text = [](const fs::path& file) {
+        std::ifstream input{file, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{input}, {}};
+    };
+    const auto kit = fs::path{scratch} / "profiled";
+    pocket_lofi::MixerSettings mixer;
+    mixer.pads[0].volumeDb = -3;
+    pocket_lofi::MasterFxSettings fx;
+    fx.tape = 10;
+    KitLayout layout;
+    KitAssets reopened;
+    pocket_lofi::MixerSettings openedMixer;
+    pocket_lofi::MasterFxSettings openedFx;
+    if (!savePerformAssets(kit.string().c_str(), assets, error, {}, {}, fx, mixer) ||
+        text(kit / "generation-1" / "format") != kitFormatV8 ||
+        text(kit / "generation-1" / "pads").find(" C\nA02 S01 ") == std::string::npos ||
+        text(kit / "generation-1" / "pads").back() != '\n' ||
+        text(kit / "generation-1" / "pads").find(" V\n") == std::string::npos ||
+        !loadKitLayout(kit.string().c_str(), layout, error) || layout.pads[1].profile != SoundProfile::Vintage ||
+        layout.pads[0].profile != SoundProfile::Clean || !prepareKitLayout(layout, 48000, reopened, error) ||
+        reopened[1].profile != SoundProfile::Vintage || !loadKitMixer(kit.string().c_str(), openedMixer, error) ||
+        openedMixer != mixer || !loadKitFx(kit.string().c_str(), openedFx, error) || openedFx != fx) {
+        return fail("v8 round trip", error + " " + text(kit / "generation-1" / "pads"));
+    }
+    // Without profiles the kit keeps a lower version.
+    const auto plain = fs::path{scratch} / "plain";
+    assets[1].profile = SoundProfile::Clean;
+    if (!savePerformAssets(plain.string().c_str(), assets, error, {}, {}, fx) ||
+        text(plain / "generation-1" / "format") != kitFormatV6) {
+        return fail("minimal format", error);
+    }
+    // Unknown or malformed codes keep the kit closed.
+    const auto padsFile = kit / "generation-1" / "pads";
+    const auto good = text(padsFile);
+    for (const auto& [from, to] : {std::pair{std::string{" V\n"}, std::string{" X\n"}},
+                                  std::pair{std::string{" V\n"}, std::string{" VV\n"}},
+                                  std::pair{std::string{" V\n"}, std::string{"\n"}}}) {
+        auto bad = good;
+        bad.replace(bad.find(from), from.size(), to);
+        std::ofstream{padsFile, std::ios::binary | std::ios::trunc} << bad;
+        if (loadKitLayout(kit.string().c_str(), layout, error)) {
+            return fail("accepted bad profile", bad);
+        }
+    }
+    return true;
+}
+
+// Resample (RS-01): the capture ring with a real (dummy) device, overflow, and the
+// library saving REC-NNN.wav and assigning it.
+bool resampleCapture() {
+    namespace fs = std::filesystem;
+    using namespace pocket_lofi::ui;
+    const auto fail = [](const char* what) {
+        std::fprintf(stderr, "Resample: %s\n", what);
+        return false;
+    };
+    if (SDL_WasInit(SDL_INIT_AUDIO) == 0 && SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+        return fail("audio init");
+    }
+    AudioOutput output;
+    pocket_lofi::PerformWavPaths paths{};
+    paths.front() = WavFixture::path;
+    if (!output.open(paths, AudioOutput::Mode::Perform)) {
+        return fail("open");
+    }
+    std::vector<float> captured;
+    if (output.capturing() || !output.startCapture() || output.startCapture()) {
+        return fail("start");
+    }
+    static_cast<void>(output.playPad(0));
+    std::array<float, 4096> chunk{};
+    for (int i = 0; i < 200 && captured.size() < 9'600; ++i) {
+        for (std::size_t n; (n = output.popCapture(chunk)) != 0;) {
+            captured.insert(captured.end(), chunk.begin(), chunk.begin() + static_cast<std::ptrdiff_t>(n));
+        }
+        SDL_Delay(5);
+    }
+    output.stopCapture();
+    if (captured.size() < 9'600 || captured.size() % 2 != 0 || output.captureOverflowed() ||
+        !std::all_of(captured.begin(), captured.end(), [](float v) { return std::isfinite(v) && std::fabs(v) <= 1.0F; }) ||
+        !std::any_of(captured.begin(), captured.end(), [](float v) { return v != 0.0F; })) {
+        return fail("captured block");
+    }
+    // Nobody drains: after more than the ring holds the capture stops on its own.
+    if (!output.startCapture()) {
+        return fail("restart");
+    }
+    for (int i = 0; i < 400 && output.capturing(); ++i) {
+        SDL_Delay(10);
+    }
+    if (output.capturing() || !output.captureOverflowed()) {
+        return fail("overflow");
+    }
+    const auto kit = output.kit();
+    output.close();
+
+    constexpr auto scratch = "resample-test-work";
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+    struct Cleanup {
+        ~Cleanup() {
+            std::error_code error;
+            fs::remove_all("resample-test-work", error);
+        }
+    } cleanup;
+    std::string error;
+    const auto folders = prepareDataFolders(scratch, error);
+    if (!folders) {
+        return fail("folders");
+    }
+    DesktopLibrary library{*folders};
+    const auto wait = [&]() -> std::optional<LibraryResult> {
+        for (int i = 0; i < 2'000; ++i) {
+            if (auto result = library.poll()) {
+                return result;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        return std::nullopt;
+    };
+    library.saveRecording(captured, 48'000, 5, kit);
+    auto result = wait();
+    if (!result || !result->success || result->action != LibraryAction::Import || !result->assets[5] ||
+        result->assets[5].asset->clip.frames() != captured.size() / 2 ||
+        !fs::exists(folders->samples / "REC-001.wav") || result->message != "RECORDED REC-001.WAV TO A06") {
+        return fail(result ? result->message.c_str() : "no result");
+    }
+    library.saveRecording(captured, 48'000, 0, kit);
+    result = wait();
+    if (!result || !result->success || !fs::exists(folders->samples / "REC-002.wav") ||
+        fs::exists(folders->samples / ".recording.tmp")) {
+        return fail("second recording");
+    }
+    library.saveRecording({}, 48'000, 0, kit);
+    result = wait();
+    if (!result || result->success) {
+        return fail("empty recording accepted");
+    }
+    return true;
+}
+
+// Recovery (RC-01): autosave slots, listing after the kits, opening from recovery/.
+bool recoveryLibrary() {
+    namespace fs = std::filesystem;
+    using namespace pocket_lofi::ui;
+    const auto fail = [](const std::string& what) {
+        std::fprintf(stderr, "Recovery: %s\n", what.c_str());
+        return false;
+    };
+    constexpr auto scratch = "recovery-test-work";
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+    struct Cleanup {
+        ~Cleanup() {
+            std::error_code error;
+            fs::remove_all("recovery-test-work", error);
+        }
+    } cleanup;
+    std::string error;
+    const auto folders = prepareDataFolders(scratch, error);
+    if (!folders || !fs::is_directory(folders->recovery) || !fs::is_directory(folders->imports)) {
+        return fail("folders");
+    }
+    pocket_lofi::PerformWavPaths paths{};
+    paths.front() = WavFixture::path;
+    pocket_lofi::audio::KitAssets assets;
+    if (!pocket_lofi::storage::preparePerformKit(paths, 48000, assets, error)) {
+        return fail("prepare");
+    }
+    std::vector<pocket_lofi::Pattern> patterns(pocket_lofi::maxPatterns);
+    static_cast<void>(patterns[0].setStep(0, 0, true));
+    DesktopLibrary library{*folders};
+    const auto wait = [&]() -> std::optional<LibraryResult> {
+        for (int i = 0; i < 2'000; ++i) {
+            if (auto result = library.poll()) {
+                return result;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        return std::nullopt;
+    };
+    pocket_lofi::MasterFxSettings fx;
+    fx.tape = 20;
+    library.autosave(0, assets, patterns, {}, fx, {});
+    auto result = wait();
+    if (!result || !result->success || result->action != LibraryAction::Autosave ||
+        !fs::exists(folders->recovery / "auto-1" / "generation-1" / "pattern")) {
+        return fail("first autosave");
+    }
+    // The same slot is replaced (the old generation goes), other slots stay.
+    library.autosave(0, assets, patterns, {}, {}, {});
+    result = wait();
+    library.autosave(1, assets, {}, {}, {}, {});
+    auto second = wait();
+    if (!result || !result->success || !second || !second->success ||
+        fs::exists(folders->recovery / "auto-1" / "generation-1" / "fx") ||
+        !fs::exists(folders->recovery / "auto-2" / "generation-1" / "pads")) {
+        return fail("slot replace");
+    }
+    library.autosave(DesktopLibrary::autosaveSlots, assets, {}, {}, {}, {});
+    result = wait();
+    if (!result || result->success) {
+        return fail("bad slot accepted");
+    }
+    // Listed after the kits as AUTOSAVE entries, and they open like kits.
+    library.list(folders->kits, true);
+    result = wait();
+    if (!result || result->entries.size() != 2 || !result->entries[0].recovery ||
+        result->entries[0].name.rfind("AUTOSAVE ", 0) != 0) {
+        return fail("listing");
+    }
+    library.open(folders->recovery / "auto-1", 48000);
+    result = wait();
+    if (!result || !result->success || result->patterns.size() != pocket_lofi::maxPatterns ||
+        result->patterns[0].count != 1 || !result->assets[0]) {
+        return fail(result ? result->message : "open");
+    }
+    // Outside kits/ and recovery/ is refused.
+    library.open(folders->root, 48000);
+    result = wait();
+    if (!result || result->success) {
+        return fail("outside accepted");
+    }
+    return true;
+}
+
 int main() {
     SDL_SetMainReady();
     const WavFixture fixture;
@@ -1953,11 +2889,13 @@ int main() {
     const bool padsPassed = padVoicesMixAndRetrigger();
     const bool kitPassed = kitRoundTripAndRejection();
     const bool workflowPassed = desktopKitWorkflow();
-    const bool lifecyclePassed = outputLifecycle();
+    const bool lifecyclePassed = outputLifecycle() && resampleCapture() && recoveryLibrary();
     const bool chopPassed = chopRegionsShareClips() && pitchedVoices() && reverseAndLoopVoices() &&
-                            gateChokeAndPanic() && commandQueueLimits() && sequencedRender() && chainRender();
+                            gateChokeAndPanic() && commandQueueLimits() && sequencedRender() && chainRender() &&
+                            padMixerChannels() && soundProfileVoicesAndKit();
     const bool chopOutputPassed = chopOutput();
-    const bool kitFormatPassed = regionKitRejectsInvalidInput();
+    const bool kitFormatPassed = regionKitRejectsInvalidInput() && kitFxRoundTripAndRejection() &&
+                                 kitMixerRoundTripAndRejection();
     if (!validationPassed || !callbackPassed || !wavPassed || !padsPassed || !kitPassed || !workflowPassed ||
         !lifecyclePassed || !chopPassed || !chopOutputPassed || !kitFormatPassed) {
         std::fprintf(stderr, "Audio tests: validation=%d callback=%d wav=%d pads=%d kit=%d workflow=%d lifecycle=%d chop=%d chopOutput=%d kitFormat=%d\n",

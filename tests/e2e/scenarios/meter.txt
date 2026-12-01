@@ -1,0 +1,34 @@
+# ME-01: play a two-pad pattern, look at the meter on MIX, push GAIN +12 dB on FX so
+# the limiter lights LIM, then export and read the loudness. F12 saves screenshots.
+wait 500
+repeat 2 Tab
+tap L
+repeat 8 Right
+repeat 3 Down
+tap L
+tap Space
+wait 1500
+repeat 2 Tab
+wait 1500
+tap F12
+wait 300
+tap Escape
+repeat 3 Tab
+tap Up
+repeat 2 4
+wait 1500
+tap F12
+wait 300
+tap Escape
+tap Space
+wait 300
+repeat 6 Tab
+tap F1
+tap L
+tap L
+tap Return
+tap F3
+wait 3000
+tap F12
+wait 500
+quit

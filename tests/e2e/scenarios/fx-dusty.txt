@@ -1,0 +1,28 @@
+# FX-01b: A04 dry; then VINYL 60, TAPE 100 and WOW 100; then CRACKLE 100 alone over silence.
+wait 500
+tap L
+wait 1500
+# FX page: VINYL is seven rows down; 4 is +10.
+repeat 3 Tab
+repeat 7 Down
+repeat 6 4
+repeat 2 Down
+repeat 10 4
+repeat 2 Down
+repeat 10 4
+tap Escape
+wait 300
+tap L
+wait 2000
+# Back on WOW: J turns a row off. WOW, TAPE and VINYL off; CRACKLE to 100.
+repeat 3 Tab
+tap J
+repeat 2 Up
+tap J
+tap Up
+repeat 10 4
+tap Up
+tap J
+tap Escape
+wait 2000
+quit

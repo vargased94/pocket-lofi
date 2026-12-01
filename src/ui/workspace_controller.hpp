@@ -18,9 +18,18 @@ namespace pocket_lofi::ui {
     if (index < keys.size()) {
         code = keys[index];
     }
+    // Secondary pages from the controller (NV-01): Select+Right/Left are the F1/F2 page
+    // links outside Perform (where they change banks); Select+Down is F3 on SETTINGS.
+    if (select && page != WorkspacePage::Perform && page != WorkspacePage::Keyboard) {
+        if (action == Action::Right) code = SDL_SCANCODE_F1;
+        if (action == Action::Left) code = SDL_SCANCODE_F2;
+        if (action == Action::Down && page == WorkspacePage::Settings) code = SDL_SCANCODE_F3;
+    }
     if (!select && page == WorkspacePage::Projects) {
         if (action == Action::North) code = SDL_SCANCODE_F1;
         if (action == Action::West) code = SDL_SCANCODE_F2;
+        if (action == Action::R1) code = SDL_SCANCODE_F3; // export the beat (EX-01)
+        if (action == Action::L1) code = SDL_SCANCODE_F4; // package the selected kit (PK-01)
     }
     // Chop, Seq and Song keep B for local stop/cancel/delete.
     if (!select && page != WorkspacePage::Perform && page != WorkspacePage::Keyboard &&

@@ -306,8 +306,11 @@ bool buildViews(const KitAssets& kit, PadVoices::Views& views) noexcept {
         if (!validPadPitch(kit[pad].pitch) || kit[pad].choke > maxChokeGroup) {
             return false;
         }
+        if (kit[pad].profile >= SoundProfile::Count) {
+            return false;
+        }
         built[pad] = {&clip, output->start, output->end, pitchStep(kit[pad].pitch), kit[pad].reverse,
-                      kit[pad].loop, kit[pad].gate, kit[pad].choke};
+                      kit[pad].loop, kit[pad].gate, kit[pad].choke, kit[pad].profile};
     }
     views = built;
     return true;
@@ -325,11 +328,12 @@ void PadVoices::retireChanged(const Views& oldViews, const Views& newViews) noex
 }
 
 void PadVoices::startPreview(std::size_t pad, std::size_t start, std::size_t end,
-                             const Views& views, std::uint64_t step, bool reverse, bool loop) noexcept {
+                             const Views& views, std::uint64_t step, bool reverse, bool loop,
+                             SoundProfile profile) noexcept {
     preview_ = {};
     if (pad < count && views[pad].clip != nullptr && start < end && end <= views[pad].clip->frames() &&
-        step >= pitchStep(minPadPitch) && step <= pitchStep(maxPadPitch)) {
-        preview_ = {pad, 0, start, end, step, reverse, loop, 0, true};
+        step >= pitchStep(minPadPitch) && step <= pitchStep(maxPadPitch) && profile < SoundProfile::Count) {
+        preview_ = {pad, 0, start, end, step, reverse, loop, 0, true, profile, {}};
     }
 }
 
@@ -356,7 +360,69 @@ void PadVoices::trigger(std::size_t pad, std::uint32_t id, const Views& views, b
     }
     const auto end = view.clip != nullptr ? view.end : 0;
     const auto start = view.clip != nullptr ? view.start : 0;
+    // A pad that was silent starts at its channel's current target, never mid-glide,
+    // with a clean low-cut filter.
+    if (!voice.active) {
+        auto& channel = gains_[pad];
+        channel.left.jump(channel.left.target());
+        channel.right.jump(channel.right.target());
+        channel.cutMix.jump(channel.cutMix.target());
+        channel.cutG.jump(channel.cutG.target());
+        channel.band = {};
+        channel.low = {};
+    }
     voice = {0, id, 0, view.clip == nullptr || start < end, static_cast<float>(velocity) / 100.0F};
+}
+
+void PadVoices::setMixer(const MixerSettings& settings, std::uint32_t rampFrames, int sampleRate) noexcept {
+    profileCoefficients_ = soundProfileCoefficients(sampleRate);
+    for (std::size_t pad = 0; pad < count; ++pad) {
+        const auto target = channelGains(settings, pad);
+        const auto frames = voices_[pad].active ? rampFrames : 0;
+        auto& channel = gains_[pad];
+        channel.left.setTarget(target.left, frames);
+        channel.right.setTarget(target.right, frames);
+        const int cut = settings.pads[pad].lowCut;
+        if (cut > 0 && sampleRate > 0) {
+            const double hz = std::min(static_cast<double>(cut), 0.45 * sampleRate);
+            const auto g = static_cast<float>(std::tan(std::numbers::pi * hz / sampleRate));
+            // From off the frequency starts where it should; while cutting it glides.
+            channel.cutG.setTarget(g, channel.cutMix.current() == 0.0F ? 0 : frames);
+        }
+        channel.cutMix.setTarget(cut > 0 ? 1.0F : 0.0F, frames);
+    }
+    // Routing and buses (ADR-033). A bus that had no pads jumps to its settings; one
+    // that was already sounding glides.
+    std::array<bool, mixerBusCount> wasRouted{};
+    for (std::size_t pad = 0; pad < count; ++pad) {
+        if (padBus_[pad] != 0) {
+            wasRouted[padBus_[pad] - 1U] = true;
+        }
+    }
+    busesInUse_ = false;
+    for (std::size_t pad = 0; pad < count; ++pad) {
+        padBus_[pad] = static_cast<std::uint8_t>(std::clamp(settings.pads[pad].bus, 0, 3));
+        busesInUse_ = busesInUse_ || padBus_[pad] != 0;
+    }
+    for (std::size_t b = 0; b < busStates_.size(); ++b) {
+        const auto& channel = settings.buses[b];
+        auto& bus = busStates_[b];
+        const auto frames = wasRouted[b] ? rampFrames : 0;
+        const float gain = channel.mute ? 0.0F
+                         : channel.volumeDb == 0 ? 1.0F
+                                                 : static_cast<float>(std::pow(10.0, channel.volumeDb / 20.0));
+        bus.gain.setTarget(gain, frames);
+        if (channel.filter < maxBusFilter && sampleRate > 0) {
+            const double hz = std::min(fxCutoffHz(channel.filter), 0.45 * sampleRate);
+            bus.g.setTarget(static_cast<float>(std::tan(std::numbers::pi * hz / sampleRate)),
+                            bus.filterMix.current() == 0.0F ? 0 : frames);
+        }
+        bus.filterMix.setTarget(channel.filter < maxBusFilter ? 1.0F : 0.0F, frames);
+        if (channel.drive > 0) {
+            bus.driveGain = 1.0F + 4.0F * static_cast<float>(channel.drive) / maxBusDrive;
+        }
+        bus.driveMix.setTarget(channel.drive > 0 ? 1.0F : 0.0F, frames);
+    }
 }
 
 void PadVoices::release(std::size_t pad, std::uint32_t id, const Views& views) noexcept {
@@ -463,15 +529,39 @@ void PadVoices::render(float* output, std::size_t frames, std::uint64_t triggers
             trigger(pad, 0, views);
         }
     }
+    // Buses (ADR-033) use fixed scratch buffers, so routed blocks are rendered in
+    // chunks of busBlockFrames; without routing the block is rendered at once.
+    if (!busesInUse_ && !busesRinging()) {
+        renderBlock(output, frames, views, fallback);
+        return;
+    }
+    for (std::size_t done = 0; done < frames;) {
+        const auto chunk = std::min(busBlockFrames, frames - done);
+        renderBlock(output + done * 2, chunk, views, fallback);
+        done += chunk;
+    }
+}
+
+void PadVoices::renderBlock(float* output, std::size_t frames, const Views& views, const WavClip& fallback) noexcept {
     std::fill_n(output, frames * 2, 0.0F);
+    const bool buses = busesInUse_ || busesRinging();
+    if (buses) {
+        for (auto& buffer : busBuffers_) {
+            std::fill_n(buffer.data(), frames * 2, 0.0F);
+        }
+    }
     // Varispeed over a region in playback order k = 0..length-1. Reverse reads
     // end - 1 - k. Neighbours wrap around a loop and are clamped otherwise, so
     // interpolation never reads outside the region. Whole frames are copied exactly.
     // A non-zero fade scales each frame by fade / releaseFadeFrames, counts down
     // and ends the voice after its last faded frame.
-    const auto mix = [output, frames](const WavClip& clip, std::uint64_t& position, std::uint32_t& fade,
-                                      std::size_t start, std::size_t end, std::uint64_t step, bool reverse,
-                                      bool loop, float level) {
+    // channelGain, if given, is the pad's mixer gain pair; it advances one frame per rendered frame.
+    // profile colours the voice (PR-01) right after interpolation; Clean leaves it untouched.
+    const auto mix = [frames, coefficients = &profileCoefficients_](
+                         float* destination, float* peak, const WavClip& clip, std::uint64_t& position, std::uint32_t& fade, std::size_t start,
+                         std::size_t end, std::uint64_t step, bool reverse, bool loop, float level, Gain* channelGain,
+                         SoundProfile profile, SoundProfileState& profileState) {
+        const bool nearest = soundProfileParameters(profile).nearest;
         const auto stop = std::min(end, clip.frames());
         if (start >= stop) {
             return false;
@@ -509,13 +599,59 @@ void PadVoices::render(float* output, std::size_t frames, std::uint64_t triggers
             }
             const auto k = static_cast<std::size_t>(position >> pitchFractionBits);
             const auto fraction = static_cast<std::uint32_t>(position);
+            // A unity channel gain multiplies by exactly 1, so default channels are bit-exact.
+            const float channelGains[2] = {channelGain != nullptr ? channelGain->left.next() : 1.0F,
+                                           channelGain != nullptr ? channelGain->right.next() : 1.0F};
+            // Low cut (ADR-031): trapezoidal SVF high-pass, Q 0.707, faded in and out.
+            const bool cutting = channelGain != nullptr &&
+                                 (channelGain->cutMix.current() != 0.0F || !channelGain->cutMix.settled());
+            float cutMix = 0.0F;
+            float a1 = 0.0F;
+            float a2 = 0.0F;
+            float a3 = 0.0F;
+            constexpr float damping = 1.41421356F; // 1 / Q
+            if (cutting) {
+                cutMix = channelGain->cutMix.next();
+                const float g = channelGain->cutG.next();
+                a1 = 1.0F / (1.0F + g * (g + damping));
+                a2 = g * a1;
+                a3 = g * a2;
+            }
+            std::array<float, 2> values{};
             for (std::size_t channel = 0; channel < 2; ++channel) {
                 float value = at(k, channel);
                 if (fraction != 0) {
-                    value = hermite(at(neighbour(k, -1), channel), value, at(neighbour(k, 1), channel),
-                                    at(neighbour(k, 2), channel), static_cast<float>(fraction) * fractionScale);
+                    value = nearest ? (fraction >= 0x80000000U ? at(neighbour(k, 1), channel) : value)
+                                    : hermite(at(neighbour(k, -1), channel), value, at(neighbour(k, 1), channel),
+                                              at(neighbour(k, 2), channel),
+                                              static_cast<float>(fraction) * fractionScale);
                 }
-                output[frame * 2 + channel] += value * gain;
+                values[channel] = value;
+            }
+            if (profile != SoundProfile::Clean) {
+                applySoundProfile(profile, *coefficients, profileState, values[0], values[1]);
+            }
+            for (std::size_t channel = 0; channel < 2; ++channel) {
+                float value = values[channel];
+                if (cutting) {
+                    auto& band = channelGain->band[channel];
+                    auto& low = channelGain->low[channel];
+                    const float v3 = value - low;
+                    const float v1 = a1 * band + a2 * v3;
+                    const float v2 = low + a2 * band + a3 * v3;
+                    band = 2.0F * v1 - band;
+                    low = 2.0F * v2 - low;
+                    if (!std::isfinite(band) || !std::isfinite(low)) {
+                        band = low = 0.0F;
+                    }
+                    const float high = value - damping * v1 - v2;
+                    value = cutMix == 1.0F ? high : value + (high - value) * cutMix;
+                }
+                const float contribution = value * (gain * channelGains[channel]);
+                destination[frame * 2 + channel] += contribution;
+                if (peak != nullptr) {
+                    *peak = std::max(*peak, std::fabs(contribution));
+                }
             }
             position += step;
             if (fading && fade == 0) {
@@ -542,21 +678,79 @@ void PadVoices::render(float* output, std::size_t frames, std::uint64_t triggers
         const auto step = view.clip != nullptr ? view.step : unityPitchStep;
         const bool reverse = view.clip != nullptr && view.reverse;
         const bool loop = view.clip != nullptr && view.loop;
-        voice.active = mix(clip, voice.position, voice.fade, start, end, step, reverse, loop, voice.level);
+        float* destination = buses && padBus_[pad] > 0 ? busBuffers_[padBus_[pad] - 1].data() : output;
+        voice.active = mix(destination, &padPeaks_[pad], clip, voice.position, voice.fade, start, end, step, reverse, loop, voice.level,
+                           &gains_[pad], view.clip != nullptr ? view.profile : SoundProfile::Clean, voice.profile);
         if (!voice.active) {
             voice = {};
         }
     }
     if (preview_.active) {
         const auto* clip = views[preview_.pad].clip;
-        preview_.active = clip != nullptr && mix(*clip, preview_.position, preview_.fade, preview_.start,
-                                                 preview_.end, preview_.step, preview_.reverse, preview_.loop, 1.0F);
+        preview_.active = clip != nullptr && mix(output, nullptr, *clip, preview_.position, preview_.fade, preview_.start,
+                                                 preview_.end, preview_.step, preview_.reverse, preview_.loop, 1.0F,
+                                                 nullptr, preview_.profile, preview_.profileState);
         if (!preview_.active) {
             preview_ = {};
         }
     }
+    if (buses) {
+        processBuses(output, frames);
+    }
     for (std::size_t sample = 0; sample < frames * 2; ++sample) {
         output[sample] = std::clamp(output[sample], -1.0F, 1.0F);
+    }
+}
+
+bool PadVoices::busesRinging() const noexcept {
+    for (const auto& bus : busStates_) {
+        if (!bus.filterMix.settled() || !bus.driveMix.settled() || !bus.gain.settled()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Each bus: low-pass (trapezoidal SVF, faded in and out), drive (soft clip, faded),
+// gain (muted = 0), then summed into the output.
+void PadVoices::processBuses(float* output, std::size_t frames) noexcept {
+    constexpr float damping = 1.41421356F;
+    for (std::size_t b = 0; b < busStates_.size(); ++b) {
+        auto& bus = busStates_[b];
+        const float* input = busBuffers_[b].data();
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            std::array<float, 2> x{input[frame * 2], input[frame * 2 + 1]};
+            const float filterMix = bus.filterMix.next();
+            const float g = bus.g.next();
+            if (filterMix != 0.0F) {
+                const float a1 = 1.0F / (1.0F + g * (g + damping));
+                const float a2 = g * a1;
+                const float a3 = g * a2;
+                for (std::size_t c = 0; c < 2; ++c) {
+                    const float v3 = x[c] - bus.low[c];
+                    const float v1 = a1 * bus.band[c] + a2 * v3;
+                    const float v2 = bus.low[c] + a2 * bus.band[c] + a3 * v3;
+                    bus.band[c] = 2.0F * v1 - bus.band[c];
+                    bus.low[c] = 2.0F * v2 - bus.low[c];
+                    if (!std::isfinite(bus.band[c]) || !std::isfinite(bus.low[c])) {
+                        bus.band[c] = bus.low[c] = 0.0F;
+                    }
+                    x[c] += (v2 - x[c]) * filterMix;
+                }
+            } else if (bus.filterMix.settled()) {
+                bus.band = {};
+                bus.low = {};
+            }
+            const float driveMix = bus.driveMix.next();
+            if (driveMix != 0.0F) {
+                for (auto& v : x) {
+                    v += (softClip(bus.driveGain * v) / bus.driveGain - v) * driveMix;
+                }
+            }
+            const float gain = bus.gain.next();
+            output[frame * 2] += x[0] * gain;
+            output[frame * 2 + 1] += x[1] * gain;
+        }
     }
 }
 

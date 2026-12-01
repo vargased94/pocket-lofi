@@ -167,19 +167,26 @@ bool parameterList() {
         editor.loop() || editor.parameter() != ChopParam::Pitch) {
         return false;
     }
-    // Down: REV, LOOP, GATE, CHOKE, SLICES, ZOOM, then wraps to STEP; up wraps back to ZOOM.
+    // Down: REV, LOOP, GATE, CHOKE, PROFILE, SLICES, ZOOM, then wraps to STEP; up wraps back to ZOOM.
     if (!editor.selectParameter(1) || editor.parameter() != ChopParam::Reverse || !editor.adjust(-1) ||
         editor.reverse() || !editor.adjust(1) || !editor.reverse() ||
         !editor.selectParameter(1) || editor.parameter() != ChopParam::Loop || !editor.adjust(1) || !editor.loop() ||
         !editor.selectParameter(1) || editor.parameter() != ChopParam::Gate || !editor.adjust(1) || !editor.gate() ||
         !editor.selectParameter(1) || editor.parameter() != ChopParam::Choke || editor.adjust(-1) ||
         !editor.adjust(1) || editor.choke() != 1 ||
+        // PROFILE (PR-01) cycles CLEAN -> VINTAGE -> ... and wraps both ways; undo restores it.
+        !editor.selectParameter(1) || editor.parameter() != ChopParam::Profile ||
+        editor.profile() != pocket_lofi::SoundProfile::Clean || !editor.adjust(1) ||
+        editor.profile() != pocket_lofi::SoundProfile::Vintage || !editor.adjust(-1) || !editor.adjust(-1) ||
+        editor.profile() != pocket_lofi::SoundProfile::Analog || !editor.undo() ||
+        editor.profile() != pocket_lofi::SoundProfile::Clean || !editor.redo() ||
+        editor.profile() != pocket_lofi::SoundProfile::Analog ||
         !editor.selectParameter(1) || editor.parameter() != ChopParam::Slices ||
         !editor.selectParameter(1) || editor.parameter() != ChopParam::Zoom ||
         !editor.selectParameter(1) || editor.parameter() != ChopParam::Step ||
         !editor.adjust(-1) || editor.step() != ChopEditor::defaultStep + 1 ||
         !editor.selectParameter(-1) || editor.parameter() != ChopParam::Zoom || editor.adjust(0) ||
-        !editor.selectParameter(-2) || editor.parameter() != ChopParam::Choke) {
+        !editor.selectParameter(-3) || editor.parameter() != ChopParam::Choke) {
         return false;
     }
     // Choke groups stop at 16; begin validates them.
@@ -206,7 +213,7 @@ bool slicesAndZoom() {
     if (!editor.begin(0, 1000, 1000, {100, 107}) || editor.sliceCount() != 1 || editor.slice(0) != SampleRegion{100, 107}) {
         return false;
     }
-    editor.selectParameter(5); // SLICES
+    editor.selectParameter(6); // SLICES
     for (int i = 0; i < 3; ++i) {
         static_cast<void>(editor.adjust(1));
     }
@@ -323,7 +330,7 @@ bool undoAndZoomInput() {
         handleChopEvent(editor, key(SDL_SCANCODE_UP, false, KMOD_SHIFT)).command == ChopCommand::None;
     editor.cancelAssign();
     // At 4x around frame 500 the view is [375, 625]: the middle of the panel is frame 500.
-    editor.selectParameter(6);
+    editor.selectParameter(7); // ZOOM (PROFILE sits before SLICES)
     static_cast<void>(editor.adjust(1));
     static_cast<void>(editor.adjust(1));
     editor.setCursor(500);

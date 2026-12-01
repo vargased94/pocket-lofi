@@ -1,0 +1,14 @@
+# PK-01: save the session as kit "AA" in Projects, then package it with F4
+# (exports/AA.plkit). Copy it into imports/ and run package-import.txt.
+wait 500
+repeat 6 Tab
+tap F1
+tap L
+tap L
+tap Return
+tap F2
+wait 1500
+tap F4
+wait 1500
+tap F12
+quit

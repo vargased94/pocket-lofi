@@ -1,0 +1,23 @@
+# PR-01: A04 dry, then PRF VINTAGE assigned to A04 in Chop, then A04 again (darker,
+# 12-bit). F12 captures Chop and the SOUND PROFILE page.
+wait 500
+tap L
+wait 1500
+repeat 3 Right
+tap Tab
+repeat 5 Down
+tap 4
+tap F12
+tap J
+tap Left
+tap L
+wait 400
+tap F1
+wait 300
+tap F12
+tap Escape
+tap Escape
+wait 300
+tap L
+wait 1500
+quit

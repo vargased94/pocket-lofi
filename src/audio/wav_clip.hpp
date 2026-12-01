@@ -1,9 +1,13 @@
 #pragma once
 
+#include "core/linear_ramp.hpp"
+#include "core/master_fx.hpp"
+#include "core/mixer.hpp"
 #include "core/perform_bank.hpp"
 #include "core/pitch.hpp"
 #include "core/sample_region.hpp"
 #include "core/sequencer.hpp"
+#include "core/sound_profile.hpp"
 
 #include <SDL.h>
 
@@ -67,6 +71,7 @@ struct PadView {
     bool loop = false;
     bool gate = false;
     std::uint8_t choke = 0; // 0 = off, 1..maxChokeGroup
+    SoundProfile profile = SoundProfile::Clean; // PR-01
     friend bool operator==(const PadView&, const PadView&) = default;
 };
 
@@ -80,7 +85,8 @@ public:
     // Plays output frames [start, end) of the pad clip at the given step, reversed
     // and/or looped. A looped preview runs until stopped. Invalid requests stop the preview.
     void startPreview(std::size_t pad, std::size_t start, std::size_t end, const Views& views,
-                      std::uint64_t step = unityPitchStep, bool reverse = false, bool loop = false) noexcept;
+                      std::uint64_t step = unityPitchStep, bool reverse = false, bool loop = false,
+                      SoundProfile profile = SoundProfile::Clean) noexcept;
     void stopPreview() noexcept { preview_ = {}; }
     [[nodiscard]] bool previewActive() const noexcept { return preview_.active; }
     [[nodiscard]] bool voiceActive(std::size_t pad) const noexcept { return pad < count && voices_[pad].active; }
@@ -96,6 +102,20 @@ public:
     void release(std::size_t pad, std::uint32_t id, const Views& views) noexcept;
     // Fades out every voice and the preview.
     void panic() noexcept;
+    // Mixer channels (MX-01): each pad's left/right gain glides to its new value
+    // over rampFrames while it plays and jumps while it is silent. The low cut
+    // (ADR-031) is a 12 dB/oct high-pass before the gains; switching it fades,
+    // its frequency glides. The preview is not mixed (MIXER.md). Audio thread only;
+    // no allocation.
+    void setMixer(const MixerSettings& settings, std::uint32_t rampFrames, int sampleRate = 48'000) noexcept;
+    // Per-pad meter (MT-02): the largest contribution of each pad since the last call.
+    void takePadPeaks(std::array<float, count>& out) noexcept {
+        out = padPeaks_;
+        padPeaks_ = {};
+    }
+    [[nodiscard]] ChannelGains channelGain(std::size_t pad) const noexcept {
+        return pad < count ? ChannelGains{gains_[pad].left.current(), gains_[pad].right.current()} : ChannelGains{};
+    }
 
     // Triggers in the mask use identifier 0 and are applied before rendering.
     void render(float* output, std::size_t frames, std::uint64_t triggers,
@@ -111,6 +131,7 @@ private:
         std::uint32_t fade = 0;
         bool active = false;
         float level = 1.0F; // velocity / 100
+        SoundProfileState profile{};
     };
     struct Preview {
         std::size_t pad = 0;
@@ -122,8 +143,40 @@ private:
         bool loop = false;
         std::uint32_t fade = 0;
         bool active = false;
+        SoundProfile profile = SoundProfile::Clean;
+        SoundProfileState profileState{};
+    };
+    struct Gain {
+        LinearRamp left{1.0F};
+        LinearRamp right{1.0F};
+        // Low cut: wet mix (0 = off) and the SVF coefficient g = tan(pi fc / rate).
+        LinearRamp cutMix{0.0F};
+        LinearRamp cutG{0.0F};
+        std::array<float, 2> band{};
+        std::array<float, 2> low{};
     };
     std::array<Voice, count> voices_{};
+    std::array<Gain, count> gains_{};
+    std::array<float, count> padPeaks_{};
+    // Buses (ADR-033): routing per pad, fixed scratch per bus and processing state.
+    static constexpr std::size_t busBlockFrames = 256;
+    struct BusState {
+        LinearRamp gain{1.0F};
+        LinearRamp filterMix{0.0F};
+        LinearRamp g{0.0F};
+        LinearRamp driveMix{0.0F};
+        float driveGain = 1.0F;
+        std::array<float, 2> band{};
+        std::array<float, 2> low{};
+    };
+    std::array<std::uint8_t, count> padBus_{};
+    bool busesInUse_ = false;
+    std::array<BusState, mixerBusCount> busStates_{};
+    std::array<std::array<float, busBlockFrames * 2>, mixerBusCount> busBuffers_{};
+    void renderBlock(float* output, std::size_t frames, const Views& views, const WavClip& fallback) noexcept;
+    void processBuses(float* output, std::size_t frames) noexcept;
+    [[nodiscard]] bool busesRinging() const noexcept;
+    SoundProfileCoefficients profileCoefficients_ = soundProfileCoefficients(48'000);
     Preview preview_{};
 };
 
@@ -161,6 +214,7 @@ struct KitPad {
     bool loop = false;
     bool gate = false;
     std::uint8_t choke = 0; // 0 = off, 1..maxChokeGroup
+    SoundProfile profile = SoundProfile::Clean;
 
     explicit operator bool() const noexcept { return asset != nullptr; }
     [[nodiscard]] bool wholeClip() const noexcept;

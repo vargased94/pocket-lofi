@@ -228,9 +228,12 @@ int main(int argc, char* argv[]) {
     pocket_lofi::PerformWavPaths paths{};
     const char* dataRoot = nullptr;
     const char* kit = nullptr;
+    std::string_view theme; // like the app: without --theme the saved setting applies (ST-01)
     for (int arg = 2; arg < argc; ++arg) {
         const std::string_view option{argv[arg]};
-        if (option == "--data-root" && arg + 1 < argc) {
+        if (option == "--theme" && arg + 1 < argc) {
+            theme = argv[++arg];
+        } else if (option == "--data-root" && arg + 1 < argc) {
             dataRoot = argv[++arg];
         } else if (option == "--kit" && arg + 1 < argc) {
             kit = argv[++arg];
@@ -247,7 +250,7 @@ int main(int argc, char* argv[]) {
         }
     }
     std::thread driver{run, std::cref(steps)};
-    const int status = pocket_lofi::ui::runWindow("dusty-jazz", false, false, true, paths, {}, dataRoot, kit, false);
+    const int status = pocket_lofi::ui::runWindow(theme, false, false, true, paths, {}, dataRoot, kit, false);
     driver.join();
     return status;
 }

@@ -1,0 +1,9 @@
+# RC-01: put A01 on step 1 in SEQ, then wait past the 30 s autosave interval while
+# the window idles. recovery/auto-N must hold the kit with that pattern. A second run
+# (recovery-open.txt) lists the AUTOSAVE entry in Projects and opens it.
+wait 500
+repeat 2 Tab
+tap L
+tap Escape
+wait 36000
+quit

@@ -1,0 +1,22 @@
+# FX-04 (ADR-029): DELAY 40, VINYL 60 and GAIN -3 (stages without free-running state),
+# play A04, then save the kit as "AA" from Projects. Reopen with fx-reopen.txt.
+wait 500
+repeat 3 Tab
+tap Down
+repeat 4 4
+repeat 6 Down
+repeat 6 4
+repeat 12 Down
+repeat 3 Left
+tap Escape
+wait 300
+tap L
+wait 2500
+repeat 6 Tab
+tap F1
+tap L
+tap L
+tap Return
+tap F2
+wait 2000
+quit

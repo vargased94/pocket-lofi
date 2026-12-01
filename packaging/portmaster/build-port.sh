@@ -24,11 +24,20 @@ cmake --build "$BUILD" -j"$(nproc)"
 (cd "$BUILD" && LD_LIBRARY_PATH="$SDL2_PREFIX/lib" ctest --output-on-failure)
 
 rm -rf "$STAGE"
-mkdir -p "$PORT/licenses" "$PORT/userdata/samples" "$PORT/userdata/kits"
+mkdir -p "$PORT/licenses" "$PORT/userdata/samples" "$PORT/userdata/kits" "$PORT/userdata/exports" "$PORT/userdata/imports"
 cp "$ROOT/packaging/portmaster/Pocket Lo-Fi.sh" "$STAGE/"
 chmod 755 "$STAGE/Pocket Lo-Fi.sh"
 install -m 755 "$BUILD/pocket-lofi" "$PORT/pocket-lofi.aarch64"
 strip "$PORT/pocket-lofi.aarch64"
+# The port promises glibc 2.17 (aarch64 baseline); fail if a symbol needs more.
+# perf-bench (PF-01) travels with the port to measure the render cost on the console.
+mkdir -p "$PORT/tools"
+install -m 755 "$BUILD/perf-bench" "$PORT/tools/perf-bench.aarch64"
+strip "$PORT/tools/perf-bench.aarch64"
+for binary in "$PORT/pocket-lofi.aarch64" "$PORT/tools/perf-bench.aarch64"; do
+    GLIBC_MAX="$(objdump -T "$binary" | grep -o 'GLIBC_[0-9.]*' | sort -V -u | tail -1)"
+    [ "$GLIBC_MAX" = "GLIBC_2.17" ] || { echo "$binary needs $GLIBC_MAX; see src/core/glibc_compat.hpp" >&2; exit 1; }
+done
 cp "$ROOT/packaging/portmaster/port.json" "$ROOT/packaging/portmaster/gameinfo.xml" "$PORT/"
 cp "$ROOT/packaging/portmaster/PORT_README.md" "$PORT/README.md"
 cp "$ROOT/LICENSE" "$PORT/licenses/Pocket-Lo-Fi-MIT.txt"

@@ -12,6 +12,9 @@ pocketlofi/
   licenses/                     MIT, DejaVu, SDL2 (zlib), libstdc++
   userdata/samples/             cuatro WAV de prueba sintéticos y originales
   userdata/kits/                kits guardados desde Projects
+  userdata/exports/             beats exportados a WAV (R1) y paquetes .plkit (L1)
+  userdata/imports/             paquetes .plkit para importar (PKG en Projects)
+  tools/perf-bench.aarch64      medición del coste de render (PF-01), por SSH
 ```
 
 El binario solo necesita `libSDL2-2.0.so.0` del sistema (SDL ≥ 2.0.14) y glibc ≥ 2.17. libstdc++ y libgcc van enlazadas de forma estática. Se usa la SDL2 de muOS, que incluye sus parches para Mali; no se empaqueta otra.
@@ -37,8 +40,13 @@ Lista corta:
 3. Select+B abre SEQ; A pone pasos; Start reproduce sin cortes ni crujidos.
 4. Projects (Select+R1): Y nombre, A letra, Start confirma, X guarda; reinicia la app y abre el kit con A.
 5. Menu vuelve atrás y cierra desde Perform.
+6. Select+A abre FX: VINYL, TAPE, DELAY y VERB cambian el sonido sin crujidos; guarda el kit, reinicia y comprueba que los FX vuelven al abrirlo.
+7. Select+L1 abre MIX: baja el volumen de un pad, panéalo y prueba A (mute) y X (solo); guarda, reinicia y comprueba que la mezcla vuelve.
+8. En Projects, con nombre puesto, R1 exporta el beat a `ports/pocketlofi/userdata/exports/NOMBRE.wav`; cópialo a un ordenador y escúchalo.
 
 **Si el audio cruje**, edita `Pocket Lo-Fi.sh` en la SD y cambia `AUDIO_FRAMES=128` por `256` (o `512`). Valores admitidos: 128, 256, 512 y 1024; otro valor impide arrancar y `log.txt` muestra la línea de uso. Bloques mayores suman latencia: 512 frames son 10,7 ms a 48 kHz. La línea `AUDIO … f` del log confirma el bloque negociado.
+
+La aceptación completa de la 1.0 está en [ACCEPTANCE_1_0](../../docs/user-guide/ACCEPTANCE_1_0.md) y el uso en el [manual](../../docs/user-guide/MANUAL.md).
 
 Anotar cualquier botón que no responda o que haga otra cosa (el mapeo físico no se ha validado), crujidos de audio y el contenido de `log.txt`.
 
@@ -50,13 +58,16 @@ En una máquina Linux arm64 con glibc 2.31 (Debian 11). En esta Mac se usa OrbSt
 orb create --arch arm64 debian:bullseye plf-build
 ```
 
-Dependencias en la máquina (Debian 11 está en `archive.debian.org`): `build-essential`, `cmake` de bullseye-backports (3.25), `zip`, `python3`, `librsvg2-bin`, `binutils`. SDL2 2.32.10 se compila desde el código oficial (sha256 `5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165`, igual en libsdl.org y en GitHub) e instala en `/opt/sdl2`, solo para enlazar. Después, desde la raíz del repositorio:
+Dependencias en la máquina (Debian 11 está en `archive.debian.org`): `build-essential`, `cmake` de bullseye-backports (3.25), `zip`, `python3`, `librsvg2-bin`, `binutils`. SDL2 2.32.10 se compila desde el código oficial (sha256 `5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165`, igual en libsdl.org y en GitHub) e instala en `/opt/sdl2`, solo para enlazar. `setup-build-machine.sh` lo hace todo y verifica el sha256. Después, desde la raíz del repositorio:
 
 ```sh
+orb -m plf-build -u root packaging/portmaster/setup-build-machine.sh
 orb -m plf-build -u root packaging/portmaster/build-port.sh
 ```
 
-El script compila en `build/muos-aarch64`, ejecuta CTest en aarch64 y deja `build/portmaster/pocketlofi.zip` con su `.sha256`.
+El script compila en `build/muos-aarch64`, ejecuta CTest en aarch64 y deja `build/portmaster/pocketlofi.zip` con su `.sha256`. Falla si el binario pide un glibc mayor que 2.17: `src/core/glibc_compat.hpp` fija `pow`, `exp` y `powf` (usadas por los FX) a la versión base de aarch64.
+
+Si `brew install --cask orbstack` falla en el paso `brew-postflight` (macOS lo terminó con KILL en esta Mac el 2026-12-01), instalar OrbStack a mano desde orbstack.dev y abrirlo una vez.
 
 ## Fuentes
 

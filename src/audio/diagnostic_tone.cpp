@@ -178,6 +178,7 @@ bool AudioOutput::open(const PerformWavPaths& padWavPaths, Mode mode, const Perf
 
     if (obtained_.freq <= 0 || obtained_.format != AUDIO_F32SYS ||
         obtained_.channels != requestedChannels || obtained_.samples == 0 ||
+        !prepareMasterFx() ||
         !tone_.prepare(obtained_.freq, DiagnosticTone::frequencyHz,
                        static_cast<std::uint64_t>(obtained_.freq) * toneDurationSeconds,
                        static_cast<std::uint64_t>(obtained_.freq) * fadeMilliseconds / 1000)) {
@@ -232,8 +233,21 @@ bool AudioOutput::open(const PerformWavPaths& padWavPaths, Mode mode, const Perf
     std::snprintf(status_.data(), status_.size(), "AUDIO %dHz F32 %uch %uf P:TONE V:WAV READY",
                   obtained_.freq, static_cast<unsigned>(obtained_.channels),
                   static_cast<unsigned>(obtained_.samples));
-    // The callback is not running yet, so the clock can be configured here.
+    // The callback is not running yet, so the clock and the master chain can be set here.
     clock_.configure(static_cast<std::uint32_t>(obtained_.freq));
+    appliedMasterFx_ = fxWords({}); // prepare restored the defaults
+    appliedMixer_ = MixerSettings{}.pack(); // close reset the voices and their channels
+    mixer_ = {};
+    padVoices_.setMixer(mixer_, 0, obtained_.freq); // profile coefficients for this rate
+    meterWeighting_.prepare(obtained_.freq);
+    try {
+        captureRing_.assign(captureCapacity, 0.0F); // main thread, before the device starts
+    } catch (...) {
+        captureRing_.clear(); // capture unavailable; playback is unaffected
+    }
+    captureWrite_.store(0, std::memory_order_relaxed);
+    captureRead_.store(0, std::memory_order_relaxed);
+    capturing_.store(false, std::memory_order_relaxed);
     SDL_PauseAudioDevice(device_, 0);
     return true;
 }
@@ -251,6 +265,7 @@ void AudioOutput::close() noexcept {
     clipCursor_ = 0;
     commands_.reset();
     triggerReceipts_.reset();
+    meterBlocks_.reset();
     droppedTriggerReceipts_.store(0, std::memory_order_relaxed);
     callbackFrame_ = 0;
     recorded_.reset();
@@ -328,6 +343,52 @@ void AudioOutput::releasePad(std::size_t pad, std::uint32_t trigger) noexcept {
         fallbackRelease_[pad].store(trigger, std::memory_order_relaxed);
         fallbackMask_.fetch_or(std::uint64_t{1} << pad, std::memory_order_release);
     }
+}
+
+bool AudioOutput::prepareMasterFx() noexcept {
+    try {
+        return masterFx_.prepare(obtained_.freq, obtained_.samples);
+    } catch (...) {
+        return false; // the wow delay line could not be allocated
+    }
+}
+
+bool AudioOutput::setMasterFx(const MasterFxSettings& settings) noexcept {
+    if (!settings.valid()) {
+        return false;
+    }
+    masterFxWords_.publish(fxWords(settings));
+    return true;
+}
+
+bool AudioOutput::startCapture() noexcept {
+    if (device_ == 0 || captureRing_.size() != captureCapacity || capturing()) {
+        return false;
+    }
+    // Audio does not write while not capturing, so main can drop old data here.
+    captureRead_.store(captureWrite_.load(std::memory_order_acquire), std::memory_order_release);
+    captureOverflow_.store(false, std::memory_order_relaxed);
+    capturing_.store(true, std::memory_order_release);
+    return true;
+}
+
+std::size_t AudioOutput::popCapture(std::span<float> out) noexcept {
+    const auto read = captureRead_.load(std::memory_order_relaxed);
+    const auto write = captureWrite_.load(std::memory_order_acquire);
+    const auto count = std::min<std::size_t>((write - read) & ~std::size_t{1}, out.size() & ~std::size_t{1});
+    for (std::size_t i = 0; i < count; ++i) {
+        out[i] = captureRing_[(read + i) & (captureCapacity - 1)];
+    }
+    captureRead_.store(read + count, std::memory_order_release);
+    return count;
+}
+
+bool AudioOutput::setMixer(const MixerSettings& settings) noexcept {
+    if (!settings.valid()) {
+        return false;
+    }
+    mixerWords_.publish(settings.pack());
+    return true;
 }
 
 void AudioOutput::panic() noexcept {
@@ -439,8 +500,9 @@ void AudioOutput::stopTransport() noexcept {
 }
 
 bool AudioOutput::previewRegion(std::size_t pad, SampleRegion region, int pitch, bool reverse,
-                                bool loop) noexcept {
-    if (device_ == 0 || kitPending() || pad >= performPadCount || !validPadPitch(pitch)) {
+                                bool loop, SoundProfile profile) noexcept {
+    if (device_ == 0 || kitPending() || pad >= performPadCount || !validPadPitch(pitch) ||
+        profile >= SoundProfile::Count) {
         return false;
     }
     const auto& kitPad = kit()[pad];
@@ -452,6 +514,7 @@ bool AudioOutput::previewRegion(std::size_t pad, SampleRegion region, int pitch,
     if (!output) {
         return false;
     }
+    pendingPreviewProfile_.store(static_cast<std::uint8_t>(profile), std::memory_order_relaxed);
     pendingPreview_.store(previewPresent |
                               (static_cast<std::uint64_t>(pitch - minPadPitch) << previewPitchShift) |
                               (static_cast<std::uint64_t>(pad) << previewPadShift) |
@@ -514,6 +577,23 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
         output->activeKit_.store(slot, std::memory_order_release);
         output->pendingKit_.store(-1, std::memory_order_release);
     }
+    // Master FX: the latest published settings, once per block.
+    // A torn read (main writing meanwhile) is dropped and retried on the next block.
+    if (std::array<std::uint64_t, 2> fx{};
+        output->masterFxWords_.read(fx) && fx != output->appliedMasterFx_) {
+        MasterFxSettings settings;
+        if (MasterFxSettings::unpack({fx[0], fx[1]}, settings)) {
+            static_cast<void>(output->masterFx_.apply(settings));
+        }
+        output->appliedMasterFx_ = fx;
+    }
+    if (MixerSettings::Words mix{}; output->mixerWords_.read(mix) && mix != output->appliedMixer_) {
+        if (MixerSettings::unpack(mix, output->mixer_)) {
+            output->padVoices_.setMixer(output->mixer_, static_cast<std::uint32_t>(output->obtained_.freq / 100),
+                                          output->obtained_.freq);
+        }
+        output->appliedMixer_ = mix;
+    }
     const auto preview = output->pendingPreview_.exchange(0, std::memory_order_acquire);
     if ((preview & previewPresent) != 0) {
         if ((preview & previewStop) != 0) {
@@ -525,7 +605,10 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
                                             output->kitViews_[slot],
                                             pitchStep(static_cast<int>((preview >> previewPitchShift) & 0x3fU) +
                                                       minPadPitch),
-                                            (preview & previewReverse) != 0, (preview & previewLoop) != 0);
+                                            (preview & previewReverse) != 0, (preview & previewLoop) != 0,
+                                            static_cast<SoundProfile>(std::min<std::uint8_t>(
+                                                output->pendingPreviewProfile_.load(std::memory_order_relaxed),
+                                                static_cast<std::uint8_t>(SoundProfile::Count) - 1)));
         }
     }
 
@@ -629,6 +712,7 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
         output->playback_ = Request::None;
     } else if (request != Request::None) {
         output->padVoices_ = {};
+        output->padVoices_.setMixer(output->mixer_, 0, output->obtained_.freq); // keep the channels across the reset
         output->playback_ = request;
         output->clipCursor_ = 0;
         if (request == Request::Tone) {
@@ -652,6 +736,40 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
             patternSlot = queuedSlot;
             output->activePattern_.store(patternSlot, std::memory_order_release);
             output->queuedPattern_.store(-1, std::memory_order_release);
+        }
+    }
+    // Every source goes through the master chain; its defaults leave samples unchanged.
+    // Synced delay times and stutters follow the tempo that is playing (FX-05).
+    output->masterFx_.setTempo(chaining ? output->chainPatterns_[output->chain_.slots[chainEntry]].bpm
+                                        : output->patterns_[patternSlot].bpm);
+    output->masterFx_.setMomentary(output->djfxHeld_.load(std::memory_order_relaxed));
+    output->masterFx_.process(samples, samples + 1, frames, callbackChannels);
+    // Meter: read-only pass over the finished block (bounded, no allocation).
+    MeterBlock meter;
+    for (std::size_t i = 0; i < frames; ++i) {
+        meter.peakLeft = std::max(meter.peakLeft, std::fabs(samples[i * 2]));
+        meter.peakRight = std::max(meter.peakRight, std::fabs(samples[i * 2 + 1]));
+    }
+    meter.kSumSquares = output->meterWeighting_.sumSquares(samples, samples + 1, frames, callbackChannels);
+    meter.frames = static_cast<std::uint32_t>(frames);
+    meter.limiterEnvelope = output->masterFx_.takeLowestEnvelope();
+    output->padVoices_.takePadPeaks(meter.padPeaks);
+    if (!output->meterBlocks_.push(meter)) {
+        output->droppedMeterBlocks_.fetch_add(1, std::memory_order_relaxed);
+    }
+    // Resample capture (RS-01): bounded copy, or stop on overflow.
+    if (output->capturing_.load(std::memory_order_acquire)) {
+        const auto write = output->captureWrite_.load(std::memory_order_relaxed);
+        const auto read = output->captureRead_.load(std::memory_order_acquire);
+        const auto floats = frames * 2;
+        if (captureCapacity - (write - read) < floats) {
+            output->captureOverflow_.store(true, std::memory_order_release);
+            output->capturing_.store(false, std::memory_order_release);
+        } else {
+            for (std::size_t i = 0; i < floats; ++i) {
+                output->captureRing_[(write + i) & (captureCapacity - 1)] = samples[i];
+            }
+            output->captureWrite_.store(write + floats, std::memory_order_release);
         }
     }
     output->playing_.store(output->clock_.playing(), std::memory_order_relaxed);

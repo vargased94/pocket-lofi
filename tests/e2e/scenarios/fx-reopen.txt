@@ -1,0 +1,9 @@
+# FX-04 (ADR-029): in a new process, open "AA" from Projects and play A04 again.
+# The FX come back with the kit, so the hit must match fx-save.txt sample for sample.
+repeat 6 Tab
+wait 500
+tap Return
+wait 1500
+tap L
+wait 2500
+quit

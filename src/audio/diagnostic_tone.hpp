@@ -3,6 +3,10 @@
 #include <SDL.h>
 
 #include "core/audio_command.hpp"
+#include "core/loudness.hpp"
+#include "core/master_fx.hpp"
+#include "core/mixer.hpp"
+#include "core/seqlock.hpp"
 #include "wav_clip.hpp"
 
 #include <array>
@@ -142,7 +146,8 @@ public:
     // Previews a source-frame region of an assigned pad at a pitch, reversed and/or
     // looped, without changing the kit. A looped preview runs until stopPreview.
     [[nodiscard]] bool previewRegion(std::size_t pad, SampleRegion region, int pitch = 0,
-                                     bool reverse = false, bool loop = false) noexcept;
+                                     bool reverse = false, bool loop = false,
+                                     SoundProfile profile = SoundProfile::Clean) noexcept;
     void stopPreview() noexcept;
     [[nodiscard]] bool submitKit(KitAssets kit) noexcept;
     void retireKit() noexcept;
@@ -157,11 +162,37 @@ public:
     [[nodiscard]] SDL_AudioDeviceID device() const noexcept { return device_; }
     [[nodiscard]] int sampleRate() const noexcept { return obtained_.freq; }
     [[nodiscard]] Uint16 blockFrames() const noexcept { return obtained_.samples; }
+    // Main only (FX-01). Publishes the master FX settings as two words under a
+    // sequence counter (seqlock): audio reads them at the next block start and,
+    // if it caught a write in progress, simply tries again on the next block.
+    // Newer calls replace older ones. Kept across close/open. Fails on invalid settings.
+    [[nodiscard]] bool setMasterFx(const MasterFxSettings& settings) noexcept;
+    // Main only (MX-01). Publishes the 64 pad channels the same way; gains glide
+    // over 10 ms on sounding pads. Kept across close/open. Fails on invalid settings.
+    [[nodiscard]] bool setMixer(const MixerSettings& settings) noexcept;
+    // Resample (RS-01): audio copies the finished master output into a preallocated
+    // SPSC ring while capturing; main drains it. If main falls behind the capture
+    // stops and captureOverflowed() is set: audio never waits.
+    static constexpr std::size_t captureCapacity = std::size_t{1} << 18; // floats (~1.4 s stereo at 48 kHz)
+    [[nodiscard]] bool startCapture() noexcept;
+    void stopCapture() noexcept { capturing_.store(false, std::memory_order_release); }
+    [[nodiscard]] bool capturing() const noexcept { return capturing_.load(std::memory_order_acquire); }
+    [[nodiscard]] bool captureOverflowed() const noexcept { return captureOverflow_.load(std::memory_order_acquire); }
+    // Main only: moves up to out.size() floats (whole frames) and returns how many.
+    [[nodiscard]] std::size_t popCapture(std::span<float> out) noexcept;
+    // Main only (FX-05): the DJFX momentary button; audio applies it at the next block.
+    void setDjfxHeld(bool held) noexcept { djfxHeld_.store(held, std::memory_order_relaxed); }
+    // Level meter (ME-01): one block per callback, measured after the master chain.
+    // Audio produces, main consumes; a full queue drops the block and counts it.
+    [[nodiscard]] bool popMeterBlock(MeterBlock& block) noexcept { return meterBlocks_.pop(block); }
+    [[nodiscard]] std::uint32_t droppedMeterBlocks() const noexcept {
+        return droppedMeterBlocks_.load(std::memory_order_relaxed);
+    }
 
 private:
     enum class Request : std::uint8_t { None, Tone, Wav };
     static_assert(std::atomic<Request>::is_always_lock_free && std::atomic<std::uint64_t>::is_always_lock_free &&
-                  std::atomic<int>::is_always_lock_free,
+                  std::atomic<int>::is_always_lock_free && std::atomic<std::uint32_t>::is_always_lock_free,
                   "Audio playback requests must not use a lock in the callback.");
 
     static void callback(void* userdata, Uint8* stream, int length) noexcept;
@@ -169,6 +200,28 @@ private:
     SDL_AudioDeviceID device_ = 0;
     SDL_AudioSpec obtained_{};
     DiagnosticTone tone_{};
+    // Master chain: prepared by open before the callback runs, then audio-owned.
+    MasterFx masterFx_{};
+    // Seqlocks: main publishes, audio reads at the block start and retries a torn read.
+    static std::array<std::uint64_t, 2> fxWords(const MasterFxSettings& settings) noexcept {
+        const auto words = settings.pack();
+        return {words.first, words.second};
+    }
+    SeqlockWords<2> masterFxWords_{fxWords({})};
+    std::array<std::uint64_t, 2> appliedMasterFx_ = fxWords({}); // audio only
+    SeqlockWords<MixerSettings::wordCount> mixerWords_{MixerSettings{}.pack()};
+    MixerSettings::Words appliedMixer_ = MixerSettings{}.pack(); // audio only
+    MixerSettings mixer_{};                                       // audio only: last applied
+    KWeighting meterWeighting_{};                                 // audio only after open
+    std::atomic<bool> djfxHeld_{false};
+    std::vector<float> captureRing_;                 // allocated by open, never resized while open
+    std::atomic<std::size_t> captureWrite_{0};       // audio
+    std::atomic<std::size_t> captureRead_{0};        // main
+    std::atomic<bool> capturing_{false};
+    std::atomic<bool> captureOverflow_{false};
+    SpscQueue<MeterBlock, 256> meterBlocks_{};
+    std::atomic<std::uint32_t> droppedMeterBlocks_{0};
+    [[nodiscard]] bool prepareMasterFx() noexcept; // main, before the device starts
     WavClip clip_{};
     // Owners are written and retired by main only. Audio reads raw pointers from
     // the active slot and acknowledges the switch before main may reuse the old slot.
@@ -226,6 +279,8 @@ private:
     // Latest preview request packed in one word: present, stop, loop, reverse,
     // pitch, pad, start and length of the output frames. Newer requests replace older ones before the next block.
     std::atomic<std::uint64_t> pendingPreview_{0};
+    // Profile of the latest preview request, stored before pendingPreview_ (release).
+    std::atomic<std::uint8_t> pendingPreviewProfile_{0};
     Request playback_ = Request::None;
     std::size_t clipCursor_ = 0;
     std::array<char, 64> status_{'A', 'U', 'D', 'I', 'O', ' ', 'O', 'F', 'F', '\0'};
