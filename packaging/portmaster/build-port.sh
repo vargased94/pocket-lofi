@@ -1,0 +1,46 @@
+#!/bin/bash
+# Builds the aarch64 binary and the PortMaster zip for muOS (RG35XX Pro).
+#
+# Run inside a Linux arm64 build machine with glibc 2.31 (Debian 11 bullseye),
+# GCC 10+, CMake 3.21+, zip, python3, rsvg-convert and SDL2 2.32.10 installed in
+# SDL2_PREFIX (headers and the library to link against; the console provides its
+# own libSDL2-2.0.so.0 at run time). See packaging/portmaster/README.md.
+#
+# Usage: packaging/portmaster/build-port.sh   (from the repository root)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+SDL2_PREFIX="${SDL2_PREFIX:-/opt/sdl2}"
+BUILD="$ROOT/build/muos-aarch64"
+OUT="$ROOT/build/portmaster"
+STAGE="$OUT/stage"
+PORT="$STAGE/pocketlofi"
+
+[ "$(uname -m)" = "aarch64" ] || { echo "Run on an aarch64 build machine" >&2; exit 1; }
+
+cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DSDL2_DIR="$SDL2_PREFIX/lib/cmake/SDL2" \
+    -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
+cmake --build "$BUILD" -j"$(nproc)"
+(cd "$BUILD" && LD_LIBRARY_PATH="$SDL2_PREFIX/lib" ctest --output-on-failure)
+
+rm -rf "$STAGE"
+mkdir -p "$PORT/licenses" "$PORT/userdata/samples" "$PORT/userdata/kits"
+cp "$ROOT/packaging/portmaster/Pocket Lo-Fi.sh" "$STAGE/"
+chmod 755 "$STAGE/Pocket Lo-Fi.sh"
+install -m 755 "$BUILD/pocket-lofi" "$PORT/pocket-lofi.aarch64"
+strip "$PORT/pocket-lofi.aarch64"
+cp "$ROOT/packaging/portmaster/port.json" "$ROOT/packaging/portmaster/gameinfo.xml" "$PORT/"
+cp "$ROOT/packaging/portmaster/PORT_README.md" "$PORT/README.md"
+cp "$ROOT/LICENSE" "$PORT/licenses/Pocket-Lo-Fi-MIT.txt"
+cp "$ROOT/assets/fonts/DejaVu-LICENSE.txt" "$PORT/licenses/DejaVu-LICENSE.txt"
+cp /usr/share/doc/libstdc++6/copyright "$PORT/licenses/libstdc++-copyright.txt"
+cp "$SDL2_PREFIX/share/licenses/SDL2/LICENSE.txt" "$PORT/licenses/SDL2-zlib.txt" 2>/dev/null ||
+    echo "SDL2 is provided by the system under the zlib license: https://www.libsdl.org/license.php" > "$PORT/licenses/SDL2-zlib.txt"
+python3 -I "$ROOT/tools/make_test_samples.py" "$PORT/userdata/samples"
+rsvg-convert -w 640 -h 480 "$ROOT/design/mockups/dusty-jazz/perform.svg" -o "$PORT/screenshot.png"
+
+rm -f "$OUT/pocketlofi.zip"
+(cd "$STAGE" && zip -q -r -X "$OUT/pocketlofi.zip" "Pocket Lo-Fi.sh" pocketlofi)
+(cd "$OUT" && sha256sum pocketlofi.zip > pocketlofi.zip.sha256)
+file "$PORT/pocket-lofi.aarch64"
+cat "$OUT/pocketlofi.zip.sha256"

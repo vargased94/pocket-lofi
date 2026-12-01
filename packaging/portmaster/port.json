@@ -1,0 +1,27 @@
+{
+    "version": 2,
+    "name": "pocketlofi.zip",
+    "items": [
+        "Pocket Lo-Fi.sh",
+        "pocketlofi"
+    ],
+    "items_opt": null,
+    "attr": {
+        "title": "Pocket Lo-Fi",
+        "desc": "Offline pixel-art sampler and step sequencer for lo-fi and boom bap.",
+        "inst": "Ready to run. Put PCM16 WAV files in ports/pocketlofi/userdata/samples.",
+        "genres": [
+            "other"
+        ],
+        "porter": [
+            "Pocket Lo-Fi contributors"
+        ],
+        "image": {},
+        "rtr": true,
+        "runtime": null,
+        "reqs": [],
+        "arch": [
+            "aarch64"
+        ]
+    }
+}

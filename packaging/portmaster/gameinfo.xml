@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<gameList>
+  <game>
+    <path>./Pocket Lo-Fi.sh</path>
+    <name>Pocket Lo-Fi</name>
+    <desc>Offline pixel-art sampler and step sequencer for lo-fi and boom bap.</desc>
+    <image>./pocketlofi/screenshot.png</image>
+    <developer>Pocket Lo-Fi contributors</developer>
+    <genre>Music</genre>
+  </game>
+</gameList>
