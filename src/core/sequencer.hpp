@@ -378,6 +378,44 @@ public:
         return rate_ == 0 ? 0 : static_cast<std::uint64_t>(ticks) * timeScale * rate_ * 60 / (bpm_ * sequencePpq * timeScale);
     }
 
+    // Note repeat (ADR-037): first frame at or after `from` on a grid of
+    // divisionTicks, with the pattern swing on odd sixteenths as in playTime.
+    // Grid lines before the current tempo anchor are skipped. Returns from when
+    // the clock has no rate.
+    [[nodiscard]] std::uint64_t gridFrameFrom(std::uint64_t from, std::uint32_t divisionTicks,
+                                              int swing) const noexcept {
+        if (rate_ == 0 || divisionTicks == 0) {
+            return from;
+        }
+        const auto unit = static_cast<std::uint64_t>(divisionTicks) * timeScale;
+        const auto now = timeAt(std::max(from, anchorFrame_));
+        // Swing delays an odd sixteenth by at most half a sixteenth, so a line
+        // two units back can still land after from.
+        auto k = now / unit;
+        k = k > 2 ? k - 2 : 0;
+        for (std::size_t guard = 0; guard < 8; ++guard, ++k) {
+            const auto tick = k * divisionTicks;
+            const bool odd = tick % stepTicks == 0 && (tick / stepTicks) % 2 == 1;
+            const auto time = tick * timeScale + (odd ? static_cast<std::uint64_t>(2 * swing - 100) * stepTicks : 0);
+            if (time >= anchorTime_ && frameOf(time) >= from) {
+                return frameOf(time);
+            }
+        }
+        return from;
+    }
+
+    // Frames since the latest straight grid line of divisionTicks at the current
+    // frame (DJFX beat repeat, ADR-038). Zero while stopped.
+    [[nodiscard]] std::uint64_t framesSinceGrid(std::uint32_t divisionTicks) const noexcept {
+        if (!playing_ || rate_ == 0 || divisionTicks == 0) {
+            return 0;
+        }
+        const auto unit = static_cast<std::uint64_t>(divisionTicks) * timeScale;
+        const auto line = timeAt(frame_) / unit * unit;
+        const auto at = frameOf(line);
+        return at < frame_ ? frame_ - at : 0;
+    }
+
     [[nodiscard]] std::uint64_t frameOf(std::uint64_t time) const noexcept {
         if (time <= anchorTime_ || rate_ == 0) {
             return anchorFrame_;

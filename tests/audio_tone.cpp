@@ -178,7 +178,7 @@ struct WavFixture {
         file.close();
 
         std::ofstream oversized{oversizedPath, std::ios::binary | std::ios::trunc};
-        oversized.seekp(1024 * 1024);
+        oversized.seekp(static_cast<std::streamoff>(pocket_lofi::audio::maxWavFileBytes)); // one byte past the limit
         oversized.put('x');
         oversized.close();
         return file.good() && oversized.good();
@@ -2038,7 +2038,7 @@ bool kitFxRoundTripAndRejection() {
     }
     for (const std::string& body : {std::string{"pocket-lofi-fx 1\n"} + v2.substr(17),          // v1 with v2 keys
                                    v2.substr(0, v2.size() - 7),                                // missing djfx
-                                   [&] { auto t = v2; t.replace(t.find("djfx 5"), 6, "djfx 6"); return t; }(),
+                                   [&] { auto t = v2; t.replace(t.find("djfx 5"), 6, "djfx 11"); return t; }(), // ADR-038: 0-10
                                    [&] { auto t = v2; t.replace(t.find("iso-low -24"), 11, "iso-low -25"); return t; }(),
                                    [&] { auto t = v2; t.replace(t.find("delay-sync 9"), 12, "delay-sync -9"); return t; }()}) {
         MasterFxSettings untouchedFx = mixed;
@@ -2876,6 +2876,139 @@ bool recoveryLibrary() {
     return true;
 }
 
+// Samples of up to 30 s (ADR-035): every rate and channel count reaches 30 s,
+// one frame more is rejected, the file and converted limits hold, the kit keeps
+// only the clip (not the conversion buffer) and the 120 MiB kit budget binds.
+std::vector<Uint8> pcm16Wav(std::uint32_t frames, std::uint16_t channels, std::uint32_t rate) {
+    auto wav = pocket_lofi::audio::makeSyntheticPcm16Wav();
+    const auto dataBytes = frames * channels * 2U;
+    wav.resize(44 + static_cast<std::size_t>(dataBytes));
+    writeU32(wav, 4, static_cast<std::uint32_t>(wav.size() - 8));
+    writeU16(wav, 22, channels);
+    writeU32(wav, 24, rate);
+    writeU32(wav, 28, rate * channels * 2U);
+    writeU16(wav, 32, static_cast<std::uint16_t>(channels * 2U));
+    writeU16(wav, 34, 16);
+    writeU32(wav, 40, dataBytes);
+    for (std::uint32_t frame = 0; frame < frames; ++frame) {
+        const auto value = static_cast<std::int16_t>(
+            8000.0 * std::sin(2.0 * std::numbers::pi * 220.0 * frame / static_cast<double>(rate)));
+        for (std::uint16_t channel = 0; channel < channels; ++channel) {
+            writeU16(wav, 44 + (static_cast<std::size_t>(frame) * channels + channel) * 2,
+                     static_cast<std::uint16_t>(value));
+        }
+    }
+    return wav;
+}
+
+bool longSamples() {
+    using namespace pocket_lofi::audio;
+    constexpr std::uint32_t seconds = maxWavSeconds;
+    constexpr std::size_t outputFrames = 48'000 * seconds;
+    const auto near = [](std::size_t frames, std::size_t expected) {
+        return frames + 64 >= expected && frames <= expected + 64;
+    };
+    struct Case {
+        std::uint32_t frames;
+        std::uint16_t channels;
+        std::uint32_t rate;
+        bool accepted;
+    };
+    const std::array cases{
+        Case{48'000 * seconds, 2, 48'000, true},       // 5.5 MiB file
+        Case{48'000 * seconds + 1, 2, 48'000, false},  // one frame too long
+        Case{8'000 * seconds, 1, 8'000, true},          // 6x upsampling, mono
+        Case{44'100 * seconds, 2, 44'100, true},        // the CD rate: 40 MiB work buffer
+        Case{44'100 * seconds, 1, 44'100, true},
+        Case{96'000 * seconds, 2, 96'000, true},        // 11 MiB file, 44 MiB work buffer
+        Case{192'000 * 16, 2, 192'000, true},           // 16 s at 192 kHz: under 12 MiB
+        Case{192'000 * 17, 2, 192'000, false},          // 12.5 MiB file: over the limit
+        Case{192'000 * 16, 1, 192'000, true},           // 47 MiB work buffer
+        Case{192'000 * 17, 1, 192'000, false},          // 6.2 MiB file, but 50 MiB work buffer
+    };
+    for (const auto& item : cases) {
+        const auto wav = pcm16Wav(item.frames, item.channels, item.rate);
+        WavClip clip;
+        const bool loaded = clip.loadPcm16(wav, 48'000);
+        if (loaded != item.accepted) {
+            std::fprintf(stderr, "Long WAV %u frames %u ch %u Hz: loaded=%d\n", item.frames, item.channels,
+                         item.rate, loaded);
+            return false;
+        }
+        if (!loaded) {
+            continue;
+        }
+        const auto expected = static_cast<std::size_t>(item.frames) * 48'000 / item.rate;
+        // The kit keeps exactly the clip: float32 stereo, no conversion slack.
+        if (clip.sourceFrames() != item.frames || clip.sourceRate() != item.rate || !near(clip.frames(), expected) ||
+            clip.bytes() != clip.frames() * 2 * sizeof(float) || clip.bytes() > maxConvertedClipBytes) {
+            std::fprintf(stderr, "Long WAV %u Hz: %zu frames, %zu bytes\n", item.rate, clip.frames(), clip.bytes());
+            return false;
+        }
+    }
+    // The converted clip is limited too: 30 s at a 96 kHz output is 22 MiB.
+    WavClip highOutput;
+    if (highOutput.loadPcm16(pcm16Wav(48'000 * seconds, 1, 48'000), 96'000) ||
+        !highOutput.loadPcm16(pcm16Wav(48'000 * 15, 1, 48'000), 96'000)) {
+        std::fputs("Converted clip limit failed\n", stderr);
+        return false;
+    }
+
+    // Rendering the end of a 30 s clip: exact frames, silence after, no heap.
+    WavClip clip;
+    if (!clip.loadPcm16(pcm16Wav(48'000 * seconds, 2, 48'000), 48'000) || clip.frames() != outputFrames) {
+        return false;
+    }
+    std::vector<float> block(256 * 2, 1.0F);
+    std::size_t cursor = outputFrames - 100;
+    heapOperations.store(0, std::memory_order_relaxed);
+    watchHeap.store(true, std::memory_order_relaxed);
+    clip.render(block.data(), 256, cursor);
+    watchHeap.store(false, std::memory_order_relaxed);
+    if (heapOperations.load(std::memory_order_relaxed) != 0 ||
+        !std::all_of(block.begin() + 200, block.end(), [](float value) { return value == 0.0F; }) ||
+        !std::all_of(block.begin(), block.begin() + 200, [](float value) { return std::isfinite(value); })) {
+        std::fputs("Rendering the end of a 30 s clip failed\n", stderr);
+        return false;
+    }
+
+    // Kit budget: seven distinct 30 s stereo clips fit in 120 MiB, eight do not.
+    const auto path = std::filesystem::temp_directory_path() / "pocket-lofi-long-sample.wav";
+    {
+        const auto wav = pcm16Wav(48'000 * seconds, 2, 48'000);
+        std::ofstream file{path, std::ios::binary | std::ios::trunc};
+        file.write(reinterpret_cast<const char*>(wav.data()), static_cast<std::streamsize>(wav.size()));
+        if (!file) {
+            return false;
+        }
+    }
+    KitAssets kit{};
+    bool budget = true;
+    for (std::size_t pad = 0; pad < 8 && budget; ++pad) {
+        auto asset = preparePerformAsset(path.string().c_str(), 48'000);
+        budget = asset != nullptr && asset->wav.size() < maxWavFileBytes;
+        kit[pad] = wholePad(std::move(asset));
+        const bool fits = kitBytes(kit) <= maxPerformKitBytes;
+        budget = budget && fits == (pad < 7);
+    }
+    // Chopping a long clip adds no memory: a region shares the asset.
+    if (budget) {
+        auto region = regionPad(kit[0].asset, {48'000, 96'000});
+        budget = region.has_value() && region->asset == kit[0].asset;
+        if (budget) {
+            kit[7] = std::move(*region);
+            budget = kitBytes(kit) <= maxPerformKitBytes;
+        }
+    }
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    if (!budget) {
+        std::fputs("Kit budget with 30 s clips failed\n", stderr);
+        return false;
+    }
+    return true;
+}
+
 int main() {
     SDL_SetMainReady();
     const WavFixture fixture;
@@ -2885,7 +3018,7 @@ int main() {
     }
     const bool validationPassed = toneValidation();
     const bool callbackPassed = toneCallback();
-    const bool wavPassed = wavLoadingAndPlayback();
+    const bool wavPassed = wavLoadingAndPlayback() && longSamples();
     const bool padsPassed = padVoicesMixAndRetrigger();
     const bool kitPassed = kitRoundTripAndRejection();
     const bool workflowPassed = desktopKitWorkflow();

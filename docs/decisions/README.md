@@ -35,3 +35,8 @@ Filosofías híbridas aprobadas por usuario; detalles técnicos candidatos, no t
 - [ADR-032: Perfiles de sonido por pad en el kit](ADR-032.md) · aprobada por delegación
 - [ADR-033: Buses A/B/C y mixer versión 3](ADR-033.md) · aprobada por delegación
 - [ADR-034: Proyecto, paquetes y recuperación para la 1.0](ADR-034.md) · aprobada por delegación
+- [ADR-035: Samples de hasta 30 s](ADR-035.md) · aprobada
+- [ADR-036: PCM24, skip-back del master y RECALL de golpes](ADR-036.md) · aprobada por delegación
+- [ADR-037: Note repeat (ROLL)](ADR-037.md) · aprobada por delegación
+- [ADR-038: Auto-chop, escalas, aplanar pad y DJFX de interpretación](ADR-038.md) · aprobada por delegación
+- [ADR-039: Ducking por sidechain, color de pad y monitor de SYSTEM](ADR-039.md) · aprobada por delegación

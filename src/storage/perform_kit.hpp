@@ -28,6 +28,7 @@ inline constexpr std::string_view kitFormatV5 = "pocket-lofi-kit 5\n";
 inline constexpr std::string_view kitFormatV6 = "pocket-lofi-kit 6\n";
 inline constexpr std::string_view kitFormatV7 = "pocket-lofi-kit 7\n";
 inline constexpr std::string_view kitFormatV8 = "pocket-lofi-kit 8\n"; // ADR-032: pad sound profiles
+inline constexpr std::string_view kitFormatV9 = "pocket-lofi-kit 9\n"; // ADR-039: pad colour tags
 
 struct KitPadEntry {
     std::size_t sample = 0;
@@ -39,6 +40,7 @@ struct KitPadEntry {
     int choke = 0;                      // 0 = off, 1..16
     bool assigned = false;
     SoundProfile profile = SoundProfile::Clean; // v8 (ADR-032)
+    int color = 0;                              // v9 (ADR-039): 0 none, 1..6
 };
 
 // Validated kit contents before decoding: each WAV is listed once.
@@ -100,6 +102,9 @@ inline constexpr std::string_view mixerHeader = "pocket-lofi-mixer 1\n";
 inline constexpr std::string_view mixerHeaderV2 = "pocket-lofi-mixer 2\n";
 // Version 3 (ADR-033) adds the BUS column (-, A, B, C) and BUSA..BUSC lines after the pads.
 inline constexpr std::string_view mixerHeaderV3 = "pocket-lofi-mixer 3\n";
+// Version 4 (ADR-039) is version 3 plus a last line "DUCK KEY RELEASE A B C": the key
+// pad (or -), the release in ms and the depth of each bus in percent.
+inline constexpr std::string_view mixerHeaderV4 = "pocket-lofi-mixer 4\n";
 [[nodiscard]] bool parseMixer(std::string_view text, MixerSettings& settings, std::string& error);
 [[nodiscard]] std::string formatMixer(const MixerSettings& settings);
 [[nodiscard]] bool loadKitMixer(const char* directory, MixerSettings& settings, std::string& error);

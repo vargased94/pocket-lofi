@@ -2,7 +2,10 @@
 
 #include <SDL.h>
 
+#include "callback_load.hpp"
 #include "core/audio_command.hpp"
+#include "core/hit_history.hpp"
+#include "core/note_repeat.hpp"
 #include "core/loudness.hpp"
 #include "core/master_fx.hpp"
 #include "core/mixer.hpp"
@@ -13,6 +16,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace pocket_lofi::audio {
 
@@ -138,6 +142,30 @@ public:
     [[nodiscard]] bool recording() const noexcept { return recordArmed_.load(std::memory_order_relaxed); }
     [[nodiscard]] bool popRecorded(RecordedHit& hit) noexcept;
     [[nodiscard]] std::uint32_t droppedRecords() const noexcept { return droppedRecords_.load(std::memory_order_relaxed); }
+    // Retroactive recording (ADR-036): while the transport runs (not a SONG), every
+    // pad hit audio applies, live or repeated, armed or not, also goes to this queue
+    // with its device frame; main keeps them in a HitHistory for RECALL. A full
+    // queue drops the hit and counts it.
+    [[nodiscard]] bool popHistory(HistoryHit& hit) noexcept { return history_.pop(hit); }
+    [[nodiscard]] std::uint32_t droppedHistory() const noexcept { return droppedHistory_.load(std::memory_order_relaxed); }
+    // Note repeat (ADR-037). Main only; audio applies it to the next presses.
+    // Off stops every roll at the next block.
+    void setRoll(RollDivision division) noexcept {
+        rollDivision_.store(static_cast<std::uint8_t>(division), std::memory_order_relaxed);
+    }
+    [[nodiscard]] RollDivision roll() const noexcept {
+        return static_cast<RollDivision>(rollDivision_.load(std::memory_order_relaxed));
+    }
+    // Skip-back (ADR-036): audio keeps the last skipBackSeconds of the master output
+    // in a ring allocated by open. requestSkipBack asks audio to pause writing it;
+    // takeSkipBack, called on later main iterations, copies the newest audio once
+    // audio has paused (leading silence removed; empty if all silent), resumes the
+    // ring and returns true. While it waits it returns false. Main only.
+    static constexpr std::uint32_t skipBackSeconds = 30;
+    [[nodiscard]] bool requestSkipBack() noexcept;
+    [[nodiscard]] bool skipBackPending() const noexcept { return skipToken_ != 0; }
+    [[nodiscard]] bool takeSkipBack(std::vector<float>& out);
+    [[nodiscard]] std::size_t skipBackBytes() const noexcept { return skipRing_.capacity() * sizeof(float); }
     // Published by the callback after each block.
     [[nodiscard]] bool playing() const noexcept { return playing_.load(std::memory_order_relaxed); }
     [[nodiscard]] std::uint32_t playStep() const noexcept { return playStep_.load(std::memory_order_relaxed); }
@@ -188,6 +216,9 @@ public:
     [[nodiscard]] std::uint32_t droppedMeterBlocks() const noexcept {
         return droppedMeterBlocks_.load(std::memory_order_relaxed);
     }
+    // Callback load (CON-06): render time per block against its deadline and the
+    // gap between block starts, counted since open. Main only.
+    [[nodiscard]] CallbackLoadSnapshot callbackLoad() const noexcept { return callbackLoad_.snapshot(); }
 
 private:
     enum class Request : std::uint8_t { None, Tone, Wav };
@@ -241,6 +272,11 @@ private:
     SpscQueue<TriggerReceipt, 256> triggerReceipts_{};
     std::atomic<std::uint32_t> droppedTriggerReceipts_{0};
     std::uint64_t callbackFrame_ = 0;
+    // CON-06: audio writes the counters; counterHz_ is set by open before the device
+    // starts, and lastCallbackStart_ belongs to audio while the device is open.
+    CallbackLoad callbackLoad_{};
+    std::uint64_t counterHz_ = 0;
+    std::uint64_t lastCallbackStart_ = 0;
     // Releases that did not fit: trigger identifier per pad plus a mask of pending pads.
     std::array<std::atomic<std::uint32_t>, performPadCount> fallbackRelease_{};
     std::atomic<std::uint64_t> fallbackMask_{0};
@@ -271,6 +307,25 @@ private:
     std::atomic<std::uint32_t> droppedRecords_{0};
     // Audio only: frame until which sequencer hits of a pad just recorded live are skipped.
     std::array<std::uint64_t, performPadCount> liveUntil_{};
+    SpscQueue<HistoryHit, 256> history_{};
+    std::atomic<std::uint32_t> droppedHistory_{0};
+    // Note repeat: main sets the division; the state is audio-owned. rollOnClock_
+    // is the frame domain of the held pads (transport or device frames).
+    std::atomic<std::uint8_t> rollDivision_{0};
+    NoteRepeat roll_{};
+    bool rollOnClock_ = false;
+    // Skip-back ring (frames of float stereo). Audio writes it after the master
+    // chain unless skipFreeze_ holds a token; it then stores that token in
+    // skipFrozen_ and writes nothing until the freeze is lifted. Main reads the
+    // ring only while skipFrozen_ equals its own token.
+    std::vector<float> skipRing_;
+    std::size_t skipFrames_ = 0;
+    std::size_t skipWrite_ = 0;  // audio (main reads it while frozen)
+    std::size_t skipFilled_ = 0; // audio (main reads it while frozen)
+    std::atomic<std::uint32_t> skipFreeze_{0};
+    std::atomic<std::uint32_t> skipFrozen_{0};
+    std::uint32_t skipToken_ = 0;     // main: outstanding request, 0 = none
+    std::uint32_t skipCounter_ = 0;   // main: last token issued
     std::atomic<std::uint32_t> playStep_{0};
     // Main-thread bookkeeping and telemetry.
     std::uint32_t nextTrigger_ = 0;

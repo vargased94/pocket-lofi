@@ -1,0 +1,102 @@
+# SMP-02 (ADR-036..039), with --pad A01 kick.wav --pad A04 keys.wav:
+# ROLL 1/16 with the transport running, SKIP-BACK into A03, RECALL into PTN01,
+# TAG 3 on A04 in Chop, FLATTEN A04, sidechain ducking of A04 by A01 on bus A,
+# DJFX TAPE STOP and the SYSTEM monitor. F12 captures each page.
+wait 500
+# ROLL 1/16 (85 BPM: a repeat every 8470 frames) while playing, then 1/32 and OFF.
+tap Space
+wait 300
+repeat 2 Down shift
+hold J 1500
+repeat 2 Down shift
+wait 300
+tap Space
+wait 500
+# SKIP-BACK of the roll into A03, then play it.
+repeat 2 Right
+tap Up shift
+wait 1500
+tap K
+wait 2000
+# RECALL: play A01 and A04 with the transport running and REC off, then recall
+# the last pass into PTN01 from SEQ (RECALL is nine X steps from no field).
+tap Space
+wait 400
+tap J
+wait 700
+tap L
+wait 700
+tap J
+wait 2400
+repeat 2 Tab
+repeat 9 I
+tap L
+wait 300
+tap F12
+tap Escape
+wait 3000
+tap Space
+wait 500
+# TAG 3 on A04 in Chop (TAG is ten steps down from PITCH), assigned back to A04.
+# J played last, so A01 is selected: three steps right reach A04.
+repeat 3 Right
+tap Tab
+repeat 10 Down
+repeat 3 4
+tap J
+tap Left
+tap L
+wait 400
+tap F12
+tap Escape
+wait 300
+tap F12
+# FLATTEN A04 on the RECORD page (FILE F1, J).
+repeat 5 Tab
+tap F1
+wait 300
+tap J
+wait 1500
+# The new pad opens Perform, like an import.
+tap F12
+wait 300
+tap L
+wait 1500
+# MIX: A04 to bus A; bus A DUCK 100; SIDECHAIN key A01.
+repeat 4 Tab
+repeat 3 Down
+repeat 3 J
+tap Right
+# The buses view keeps row 3 (A04), which is now SIDECHAIN: go up to bus A.
+tap 1
+repeat 3 Up
+repeat 3 J
+repeat 10 Right
+tap Up
+tap Right
+wait 300
+tap F12
+tap Escape
+wait 300
+tap L
+wait 400
+tap J
+wait 1500
+# DJFX TAPE STOP held over the playing pattern.
+tap Space
+wait 1000
+repeat 3 Tab
+repeat 6 Right
+hold I 1500
+wait 500
+tap F12
+tap Escape
+tap Space
+wait 500
+# SYSTEM: AUDIO LOAD and MEMORY.
+repeat 7 Tab
+tap F1
+wait 1500
+tap F12
+tap Escape
+quit

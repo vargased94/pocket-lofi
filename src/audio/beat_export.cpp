@@ -26,6 +26,73 @@ bool validPattern(const Pattern& pattern) {
 }
 }
 
+bool renderPadOffline(const KitAssets& kit, std::size_t pad, int rate, std::vector<float>& out, bool& cut,
+                      std::string& error) {
+    out.clear();
+    cut = false;
+    if (pad >= kit.size() || !kit[pad] || rate < 8'000 || rate > 384'000) {
+        error = "NO WAV ON PAD";
+        return false;
+    }
+    PadVoices::Views views{};
+    if (!buildViews(kit, views)) {
+        error = "INVALID PAD";
+        return false;
+    }
+    const auto& view = views[pad];
+    if (view.clip == nullptr || view.start >= view.end || view.step == 0) {
+        error = "INVALID PAD";
+        return false;
+    }
+    const auto limit = static_cast<std::size_t>(rate) * maxWavSeconds;
+    // A loop pad renders one pass: region length / step, rounded up (32.32 steps).
+    const auto regionFrames = static_cast<std::uint64_t>(view.end - view.start);
+    const auto pass = static_cast<std::size_t>(((regionFrames << 32) + view.step - 1) / view.step);
+    // Neutral mixer: the channel's volume, pan and bus stay on the pad.
+    PadVoices voices;
+    voices.setMixer(MixerSettings{}, 0, rate);
+    WavClip fallback;
+    voices.trigger(pad, 1, views, false, defaultVelocity);
+    std::vector<float> block(exportBlockFrames * 2);
+    while (true) {
+        const bool looping = view.loop;
+        if (looping && out.size() / 2 >= pass) {
+            break;
+        }
+        if (!looping && !voices.voiceActive(pad)) {
+            break;
+        }
+        if (out.size() / 2 >= limit) {
+            cut = true;
+            break;
+        }
+        auto frames = std::min<std::size_t>(exportBlockFrames, limit - out.size() / 2);
+        if (looping) {
+            frames = std::min(frames, pass - out.size() / 2);
+        }
+        voices.render(block.data(), frames, 0, views, fallback);
+        out.insert(out.end(), block.begin(), block.begin() + static_cast<std::ptrdiff_t>(frames * 2));
+    }
+    // Trailing silence after a one-shot ends is not kept.
+    while (!view.loop && out.size() >= 2 && out[out.size() - 1] == 0.0F && out[out.size() - 2] == 0.0F) {
+        out.resize(out.size() - 2);
+    }
+    if (cut) {
+        const auto fade = std::min(out.size() / 2, static_cast<std::size_t>(rate / 100));
+        for (std::size_t i = 0; i < fade; ++i) {
+            const auto frame = out.size() / 2 - fade + i;
+            const float gain = static_cast<float>(fade - 1 - i) / static_cast<float>(fade);
+            out[frame * 2] *= gain;
+            out[frame * 2 + 1] *= gain;
+        }
+    }
+    if (out.empty()) {
+        error = "PAD IS SILENT";
+        return false;
+    }
+    return true;
+}
+
 bool renderBeat(const BeatExportRequest& request, const BeatSink& sink, BeatExportResult& result, std::string& error) {
     result = {};
     if (request.sampleRate < 8'000 || request.sampleRate > 384'000 || request.patterns.size() != maxPatterns ||

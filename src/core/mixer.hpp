@@ -52,15 +52,32 @@ struct PadChannel {
 inline constexpr std::size_t mixerBusCount = 3;
 inline constexpr int maxBusFilter = 100; // 100 = off; 0..99 maps like the master cutoff
 inline constexpr int maxBusDrive = 100;  // 0 = off
+// Sidechain ducking (ADR-039): each hit of the key pad lowers the ducked buses by
+// their depth (percent) with a 2 ms attack, then they recover over the release.
+inline constexpr int maxBusDuck = 100; // percent; the UI moves in steps of 10
+inline constexpr int noDuckKey = -1;
+inline constexpr std::array<int, 8> duckReleases{60, 100, 150, 200, 250, 300, 400, 500}; // ms
+inline constexpr int defaultDuckRelease = 200;
+
+[[nodiscard]] constexpr int duckReleaseIndex(int milliseconds) noexcept {
+    for (std::size_t i = 0; i < duckReleases.size(); ++i) {
+        if (duckReleases[i] == milliseconds) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
 struct BusChannel {
     int volumeDb = 0;
     bool mute = false;
     int filter = maxBusFilter;
     int drive = 0;
+    int duck = 0; // percent, ADR-039
     friend bool operator==(const BusChannel&, const BusChannel&) = default;
     [[nodiscard]] constexpr bool valid() const noexcept {
         return volumeDb >= minPadVolumeDb && volumeDb <= maxPadVolumeDb && filter >= 0 && filter <= maxBusFilter &&
-               drive >= 0 && drive <= maxBusDrive;
+               drive >= 0 && drive <= maxBusDrive && duck >= 0 && duck <= maxBusDuck;
     }
 };
 
@@ -73,14 +90,24 @@ struct ChannelGains {
 struct MixerSettings {
     std::array<PadChannel, performPadCount> pads{};
     std::array<BusChannel, mixerBusCount> buses{};
+    int duckKey = noDuckKey;                // pad that keys the ducking, or none
+    int duckRelease = defaultDuckRelease;   // ms, one of duckReleases
     friend bool operator==(const MixerSettings&, const MixerSettings&) = default;
+
+    [[nodiscard]] constexpr bool ducking() const noexcept {
+        return duckKey != noDuckKey || duckRelease != defaultDuckRelease ||
+               buses[0].duck != 0 || buses[1].duck != 0 || buses[2].duck != 0;
+    }
 
     // 32 bits per pad, two pads per word: volume + 48 (6 bits), pan + 50 (7 bits),
     // mute, solo, low-cut index (4 bits), bus (2 bits); bits 21-31 stay clear.
     // One more word holds the buses, 21 bits each: volume + 48 (6), mute, filter (7), drive (7).
+    // The last word holds the ducking (ADR-039): depth A/B/C (7 bits each), key + 1
+    // (7 bits at 21, 0 = none) and the release index (3 bits at 28); bits 31-63 stay clear.
     static constexpr std::size_t padsPerWord = 2;
     static constexpr std::size_t padWordCount = performPadCount / padsPerWord;
-    static constexpr std::size_t wordCount = padWordCount + 1;
+    static constexpr std::size_t duckWord = padWordCount + 1;
+    static constexpr std::size_t wordCount = padWordCount + 2;
     using Words = std::array<std::uint64_t, wordCount>;
 
     [[nodiscard]] constexpr bool valid() const noexcept {
@@ -94,7 +121,8 @@ struct MixerSettings {
                 return false;
             }
         }
-        return true;
+        return (duckKey == noDuckKey || (duckKey >= 0 && duckKey < static_cast<int>(performPadCount))) &&
+               duckReleaseIndex(duckRelease) >= 0;
     }
     [[nodiscard]] constexpr bool anySolo() const noexcept {
         for (const auto& pad : pads) {
@@ -125,7 +153,10 @@ struct MixerSettings {
                                         static_cast<std::uint64_t>(channel.filter) << 7 |
                                         static_cast<std::uint64_t>(channel.drive) << 14;
             words[padWordCount] |= field << (21 * bus);
+            words[duckWord] |= static_cast<std::uint64_t>(channel.duck) << (7 * bus);
         }
+        words[duckWord] |= static_cast<std::uint64_t>(duckKey + 1) << 21 |
+                           static_cast<std::uint64_t>(std::max(duckReleaseIndex(duckRelease), 0)) << 28;
         return words;
     }
     // Fails on an out-of-range field or a set spare bit, leaving out unchanged.
@@ -157,6 +188,15 @@ struct MixerSettings {
             channel.filter = static_cast<int>((field >> 7) & 0x7fU);
             channel.drive = static_cast<int>((field >> 14) & 0x7fU);
         }
+        const auto duck = words[duckWord];
+        if ((duck >> 31) != 0) {
+            return false;
+        }
+        for (std::size_t bus = 0; bus < settings.buses.size(); ++bus) {
+            settings.buses[bus].duck = static_cast<int>((duck >> (7 * bus)) & 0x7fU);
+        }
+        settings.duckKey = static_cast<int>((duck >> 21) & 0x7fU) - 1;
+        settings.duckRelease = duckReleases[(duck >> 28) & 0x7U];
         if (!settings.valid()) {
             return false;
         }

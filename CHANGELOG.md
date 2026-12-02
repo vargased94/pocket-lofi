@@ -137,3 +137,55 @@
 - PF-01: `perf-bench` mide el peor caso de render por bloque (64 voces con perfil y corte, 3 buses y todos los FX). En macOS arm64 release, 128 frames: p50 3,5 %, p99 3,7 % y máximo 4,6 % del plazo. En la VM Linux aarch64 (OrbStack sobre Apple Silicon, no la consola): p99 3,6 % (128), 3,3 % (256) y 3,4 % (512); un máximo aislado de 36,9 % con 128 frames.
 - CON-05: port reconstruido con la 0.9.0 (CTest 25/25 en la VM aarch64, glibc ≤ 2.17); incluye `tools/perf-bench.aarch64` y `userdata/imports/`.
 - DOC-01: manual de usuario y lista de aceptación 1.0 en la consola (`docs/user-guide/`). Versión del proyecto 0.9.0.
+
+### 2026-12-02
+
+- Añadido `tools/analyze_report.py`: veredicto del informe de ensayo frente a S0-08, bloques fuera de plazo con página y acción, avisos y gráficas HTML por segundo. Pruebas `tools.analyze_report` y `tools.measure_latency` en CTest cuando hay Python 3.9+ (28/28).
+- Revisado el Design Kit v1 (KIT-01) en `docs/research/DESIGN_KIT_V1.md`. La carpeta tiene 577 archivos, no 593: faltan los 16 WAV que lista su manifiesto.
+- ADR-035 aprobada e implementada (SMP-01): los WAV pueden durar hasta 30 s (antes 10 s, y en la práctica 5,46 s en estéreo por el límite de 1 MiB). El archivo y el clip convertido pueden ocupar hasta 12 MiB, y la conversión usa un buffer temporal de hasta 48 MiB en el worker. El kit guarda solo el clip, así que los WAV remuestreados ocupan menos memoria que antes.
+- Port reconstruido con CON-07 y SMP-01: `build/portmaster/pocketlofi.zip`, sha256 `839cea105c9abbaa05441659c15248fb39bf01036994ac0ebdc36e6c9ac1210a`.
+- SMP-02: las once propuestas del análisis de sala limpia del SP-404MKII y el MPC Sample (`docs/research/SAMPLERS_REFERENCIA.md`), con ADR-036 a ADR-039 aprobadas por delegación.
+  - PCM24 (también `WAVE_FORMAT_EXTENSIBLE`) con los límites de ADR-035.
+  - Skip-back de 30 s del master (anillo de ≈ 11 MiB reservado al abrir el dispositivo, congelación por testigo) a `SKIP-NNN.wav`: Select+Arriba en Perform o X en RECORD.
+  - RECALL en SEQ: inserta la última pasada de golpes tocados con PLAY aunque REC esté apagado. Usa el frame del dispositivo; el e2e detectó que el del transporte mezclaba arranques.
+  - ROLL 1/8, 1/16 y 1/32 (Select+Abajo) en el callback, con exactitud de frame y swing.
+  - Chop: MODE (EQUAL, 1/4, 1/8, 1/16, HITS con detector de ataques propio), KEYS (escalas en 16 pads) y TAG.
+  - Aplanar pad (Y en RECORD) a `FLAT-NNN.wav`.
+  - DJFX TAPE STOP, HALF TIME y RPT 1/4, 1/8, 1/16 (campo de 4 bits).
+  - Ducking por sidechain en los buses (DUCK y fila SIDECHAIN, mixer v4), color de pad (kit v9) y filas AUDIO LOAD y MEMORY en SYSTEM.
+  - Pruebas nuevas `core.sampler` y `audio.sampler`; ampliadas `ui.mix_input` y `perform.pad_input`. Expectativas actualizadas por contrato en `core.master_fx`, `audio.tone`, `chop.editor`, `ui.mix_input` y `perform.pad_input`.
+  - CTest 30/30 en debug, release y ASan/UBSan (macOS) y en la VM aarch64. E2E `sampler-features` y regresión de seis escenarios: sin NaN ni recortes, analizador PASA.
+- Port reconstruido con SMP-02: `build/portmaster/pocketlofi.zip`, 3 470 111 bytes, 36 entradas, sha256 `0fe9c0529223c1c94af8bf97dece42236a7756d1fa76c9ca261f64513bd47070`.
+- DEMO-03 v2 (SATIE con las funciones de SMP-02), `tools/demo/session_satie.py`:
+  - Sampleos en PCM24.
+  - En Chop: TAG por grupo, KEYS PENTA de la nota Si en C01–C16 y MODE HITS de la melodía en D01–D06.
+  - FLATTEN de B04.
+  - RECALL de una melodía de 12 notas tocada en vivo sobre PTN02.
+  - Chops y teclas en el bus A con DUCK 50 % por el bombo (A01, 250 ms).
+  - En la SONG: HALF TIME, ROLL 1/16 de hat y TAPE STOP.
+  - SKIP-BACK de 30 s a A06 y captura de SYSTEM.
+  - Arreglo del guion: Chop tiene tres parámetros más después de ZOOM, así que STEP queda a seis pasos de PROFILE.
+  - `pocket-lofi-e2e` admite `down BOTON` / `up BOTON` para mantener un botón durante otros pasos.
+  - Ensayo sin ventana con `--audio-frames 1024`: los 12 golpes recuperados, 6 cortes HITS, kit v9, mixer v4, sin NaN, 0 bloques fuera de plazo; analizador PASA.
+  - Con bloques de 128 frames, el driver `disk` corre un 14,7 % más rápido que el reloj y RECALL recupera 11 golpes.
+- Port reconstruido con SATIE v2 (CTest 30/30 en la VM aarch64): `build/portmaster/pocketlofi.zip`, 4 245 145 bytes, 36 entradas, sha256 `da02719a5f4776fb768af34945181b8a39d5067daaa13e42a7f22c450c7be514`. `ensayo/ensayo.txt` es idéntico a la salida del modo `console`.
+
+- DEMO-03: beat SATIE hecho por mando con digging, chopping, secuencia, FX y ecualización dentro de la app.
+  - Fuente: Gymnopédie No. 1 de Satie, interpretada por Robin Alciatore (Musopen), en dominio público en Wikimedia Commons; SHA-1 verificado.
+  - Dos sampleos de menos de 10 s, porque la app limita cada WAV a 10 s.
+  - Nueve chops en Chop con PITCH −3 y VINTAGE.
+  - PTN01, PTN02 (flip de notas), PTN03 (intro) y SONG a 82 BPM.
+  - Cadena lofi en FX y cortes de graves, niveles y paneo en MIX.
+  - Herramientas: `tools/demo/fetch_satie.sh`, `prep_satie.sh` (reproduce los WAV bit a bit) y `session_satie.py` con modos rehearsal, live y console.
+- CON-06: ensayo automático en la consola con informe.
+  - `src/audio/callback_load.hpp`: el callback registra su tiempo de render frente al plazo del bloque y el intervalo entre arranques. Usa un histograma de contadores atómicos sin I/O, lock ni heap.
+  - `src/ui/session_report.*`: informe con marca de tiempo (pasos, notas, páginas, estados, una línea `SEC` por segundo con carga de audio, frames y memoria, latencia y resumen).
+  - `pocket-lofi-e2e` admite `--report`, `--latency-probe`, `--audio-frames` y `--builtin-pad-test`. Con un mando ya abierto, inyecta sus eventos en lugar de usar el mando virtual.
+  - Lanzador «Pocket Lo-Fi Ensayo.sh» en el port.
+  - Nueva prueba `ui.session_report`.
+- Pruebas:
+  - CTest 26/26 en debug, release y ASan/UBSan (macOS) y en la VM aarch64.
+  - Ensayo `console` sin ventana en macOS y con el binario aarch64 empaquetado en la VM: kit idéntico al de la sesión en vivo.
+  - El informe de la VM registró 4 bloques aislados fuera de plazo (driver disk en VM; no es evidencia de la consola).
+- Port reconstruido: `build/portmaster/pocketlofi.zip`, sha256 `9368d90b548d39c7001008a7153ccd0d50b6b16b09e6942a583c6ce453d8be6d`.
+

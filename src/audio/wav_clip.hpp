@@ -31,6 +31,8 @@ struct WaveformColumn {
 
 class WavClip final {
 public:
+    // Integer PCM WAV, 16 or 24 bit (ADR-036), mono or stereo, 8 to 192 kHz, up to
+    // maxWavSeconds. Converted to float32 stereo at outputRate.
     [[nodiscard]] bool loadPcm16(std::span<const Uint8> wavBytes, int outputRate) noexcept;
     [[nodiscard]] bool loadPcm16File(const char* path, int outputRate) noexcept;
     void render(float* interleaved, std::size_t frames, std::size_t& cursor) const noexcept;
@@ -46,6 +48,8 @@ public:
     [[nodiscard]] std::uint32_t sourceRate() const noexcept { return sourceRate_; }
     [[nodiscard]] std::size_t bytes() const noexcept { return samples_.capacity() * sizeof(float); }
     [[nodiscard]] bool ready() const noexcept { return !samples_.empty(); }
+    // Interleaved float32 stereo at the output rate (main thread analysis, ADR-038).
+    [[nodiscard]] std::span<const float> samples() const noexcept { return samples_; }
 
 private:
     friend class PadVoices;
@@ -90,6 +94,8 @@ public:
     void stopPreview() noexcept { preview_ = {}; }
     [[nodiscard]] bool previewActive() const noexcept { return preview_.active; }
     [[nodiscard]] bool voiceActive(std::size_t pad) const noexcept { return pad < count && voices_[pad].active; }
+    // Current ducking envelope, 0..1 (ADR-039).
+    [[nodiscard]] float duckLevel() const noexcept { return duckLevel_; }
 
     // Starts a pad from its region start after fading out the other voices of its
     // choke group. A looped one-shot pad that is already playing stops instead, so
@@ -173,6 +179,14 @@ private:
     bool busesInUse_ = false;
     std::array<BusState, mixerBusCount> busStates_{};
     std::array<std::array<float, busBlockFrames * 2>, mixerBusCount> busBuffers_{};
+    // Sidechain ducking (ADR-039): the key pad's triggers drive one envelope
+    // (linear 2 ms attack to 1, linear release to 0) that lowers each bus by its depth.
+    int duckKey_ = noDuckKey;
+    std::array<float, mixerBusCount> duckDepth_{};
+    float duckLevel_ = 0.0F;
+    std::uint32_t duckAttackLeft_ = 0;
+    std::uint32_t duckAttackFrames_ = 96;
+    float duckReleaseStep_ = 1.0F / 9600.0F;
     void renderBlock(float* output, std::size_t frames, const Views& views, const WavClip& fallback) noexcept;
     void processBuses(float* output, std::size_t frames) noexcept;
     [[nodiscard]] bool busesRinging() const noexcept;
@@ -215,6 +229,7 @@ struct KitPad {
     bool gate = false;
     std::uint8_t choke = 0; // 0 = off, 1..maxChokeGroup
     SoundProfile profile = SoundProfile::Clean;
+    std::uint8_t color = 0; // Perform colour tag 0..maxPadColor (ADR-039); display only
 
     explicit operator bool() const noexcept { return asset != nullptr; }
     [[nodiscard]] bool wholeClip() const noexcept;
@@ -224,6 +239,13 @@ struct KitPad {
 };
 
 using KitAssets = std::array<KitPad, performPadCount>;
+// WAV import limits (ADR-035): up to 30 s at any rate, mono or stereo. The file
+// limit covers 30 s of stereo PCM16 at 96 kHz; at 192 kHz it binds first
+// (about 16 s). The converted clip (float32 stereo at the output rate) holds
+// 30 s at 48 kHz.
+inline constexpr std::uint64_t maxWavSeconds = 30;
+inline constexpr std::size_t maxWavFileBytes = 12U * 1024U * 1024U;
+inline constexpr std::size_t maxConvertedClipBytes = 12U * 1024U * 1024U;
 inline constexpr std::size_t maxPerformKitBytes = 120U * 1024U * 1024U;
 // Counts each shared asset once.
 [[nodiscard]] std::size_t kitBytes(const KitAssets& kit) noexcept;

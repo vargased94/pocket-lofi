@@ -20,9 +20,9 @@ inline constexpr std::size_t seqVisibleRows = 8;
     return seqLeft + static_cast<int>(step) * 33 / 2;
 }
 
-enum class SeqField : std::uint8_t { None, Bpm, Swing, Quantize, Bars, Nudge, Pattern, Copy, Clear };
+enum class SeqField : std::uint8_t { None, Bpm, Swing, Quantize, Bars, Nudge, Pattern, Copy, Clear, Recall };
 enum class SeqDialog : std::uint8_t { None, CopyTarget, Replace, Clear };
-enum class SeqCommand : std::uint8_t { None, Redraw, PatternChanged, Preview, PatternSelected };
+enum class SeqCommand : std::uint8_t { None, Redraw, PatternChanged, Preview, PatternSelected, Recall };
 
 struct SeqOutcome {
     SeqCommand command = SeqCommand::None;
@@ -59,7 +59,8 @@ struct SeqCursor {
 //   D-pad          move the cursor, or change BPM/swing while editing
 //   A (L)          insert a step          B (K)  delete a step, or leave editing
 //   X (I)          edit BPM, swing, quantize, bars, the cursor cell's nudge and
-//                  the pattern number, copy and clear, then back to the grid
+//                  the pattern number, copy, clear and recall, then back to the grid
+//                  (RECALL, ADR-036: A puts the hits of the last pass into the pattern)
 //   Y (J)          preview the row's pad
 //   L1/R1 (1/3)    previous / next bar       L2/R2 (2/4)  velocity -5 / +5
 [[nodiscard]] inline SeqOutcome handleSeqEvent(SeqCursor& cursor, Pattern& pattern, std::size_t bank,
@@ -127,6 +128,9 @@ struct SeqCursor {
             value += delta;
             return {SeqCommand::PatternChanged, pad, {}};
         }
+        if (code == SDL_SCANCODE_L && cursor.field == SeqField::Recall) {
+            return {SeqCommand::Recall, pad, {}};
+        }
         if (code == SDL_SCANCODE_I) {
             cursor.field = cursor.field == SeqField::Bpm      ? SeqField::Swing
                          : cursor.field == SeqField::Swing    ? SeqField::Quantize
@@ -135,6 +139,7 @@ struct SeqCursor {
                          : cursor.field == SeqField::Nudge    ? SeqField::Pattern
                          : cursor.field == SeqField::Pattern  ? SeqField::Copy
                          : cursor.field == SeqField::Copy     ? SeqField::Clear
+                         : cursor.field == SeqField::Clear    ? SeqField::Recall
                                                               : SeqField::None;
             return {SeqCommand::Redraw, pad, {}};
         }

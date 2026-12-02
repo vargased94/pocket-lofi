@@ -19,3 +19,20 @@ Estado (FX-05 y FX-06, 2026-12-01).
 - **DJFX.** STUTTER 1/4, 1/8, 1/16 o 1/32, o REVERSE, sobre un anillo de 2 s reservado en `prepare`. Graba mientras está inactivo, se congela al activarse y se funde 5 ms al entrar y salir. Es momentáneo (X en FX) y va al principio de la cadena, así que las colas lo recogen.
 - **Presets.** Cinco de fábrica y cuatro de usuario.
 - **Limitador.** Envolvente en double, porque en float no volvía a 1.
+
+Estado (SMP-02, [ADR-038](../decisions/ADR-038.md), 2026-12-02): DJFX de interpretación.
+- **Rango.** El campo DJFX pasa de 0–5 a **0–10**. En la segunda palabra del seqlock del master ocupa 4 bits desde el bit 57 (antes 3, así que las palabras anteriores siguen desempaquetándose) y los bits 61–63 deben ser cero. En el archivo `fx` es la clave `djfx` de la versión 2.
+- **Modos nuevos.** Implementaciones propias en `DjfxStage` (`src/core/dj_fx.hpp`), sobre el mismo anillo de 2 s; no hay memoria nueva. Son momentáneos (X en FX), con el fundido de 5 ms al entrar y salir. El pulso es la negra al BPM que suena, acotado a 30–300.
+
+| Modo | Nombre | Comportamiento |
+|---|---|---|
+| 6 | TAPE STOP | Sigue grabando. Lee desde el frame más nuevo con una velocidad que cae linealmente de 1 a 0 en un pulso, y luego silencio. Interpolación lineal. |
+| 7 | HALF TIME | Sigue grabando. Cada pulso se reproduce a media velocidad (una octava abajo) desde el audio más nuevo, y se reinicia en cada línea de pulso. El primer ciclo termina en la siguiente línea del transporte (si quedan menos de 128 frames, en la otra). Bordes de 32 frames. |
+| 8–10 | RPT 1/4, 1/8, 1/16 | Beat repeat cuantizado. El bucle empieza en la última línea de su división; el resto de la división suena en vivo mientras se graba, con un borde de 32 frames hacia la primera repetición, y después se repite con bordes de 32 frames. |
+
+- **Fase (`sinceBeat`).** El callback calcula al principio de cada bloque los frames desde la última línea de negra recta con `SequencerClock::framesSinceGrid` y los pasa con `MasterFx::setBeatPhase`. RPT usa ese valor módulo su división, limitado a lo ya grabado. Con el transporte parado vale 0 y los modos funcionan desde el instante de la pulsación.
+- **Compatibilidad.** Los builds anteriores rechazan `djfx` de 6 a 10 y la palabra con esos valores; los kits con modos 0–5 no cambian. Las pruebas que fijaban el rango anterior cambiaron (`core.master_fx`, `audio.tone`): `djfx 6` y el valor 7 en la palabra pasan a ser válidos, y se prueban 11 y 15 como inválidos.
+- **Probado** (`core.sampler`): tape stop monótono hasta el silencio y sin heap; half time con valores exactos de lectura y reinicio en el pulso, también con fase; RPT 1/8 con valores exactos del bucle; repeticiones sin grabación previa finitas y de vuelta al reposo; empaquetado de 0–10 y rechazo de 11.
+- **Pendiente.** Escuchar en la RG35XX Pro que half time y tape stop no producen clics audibles.
+
+Ducking (SMP-02, [ADR-039](../decisions/ADR-039.md)). No es un efecto del master: es una envolvente por disparo en `PadVoices` que multiplica la ganancia de los buses A/B/C por `1 − profundidad × envolvente`, con ataque lineal de 2 ms y liberación lineal de 60 a 500 ms. Detalle en SAMPLER.md y MIXER.md.

@@ -139,7 +139,9 @@ bool settingsAndPacking() {
     CHECK(!MasterFxSettings::unpack(withSecond(defaults.second | (std::uint64_t{0x7f} << 7)), untouched)); // time
     CHECK(!MasterFxSettings::unpack(withSecond(defaults.second | (std::uint64_t{1} << 61)), untouched)); // spare bit
     CHECK(!MasterFxSettings::unpack(withSecond(defaults.second | (std::uint64_t{0xf} << 35)), untouched)); // sync 15
-    CHECK(!MasterFxSettings::unpack(withSecond(defaults.second | (std::uint64_t{0x7} << 57)), untouched)); // djfx 7
+    // ADR-038: DJFX grew to 4 bits (modes 0-10); 11 and 15 stay invalid.
+    CHECK(!MasterFxSettings::unpack(withSecond(defaults.second | (std::uint64_t{0xb} << 57)), untouched)); // djfx 11
+    CHECK(!MasterFxSettings::unpack(withSecond(defaults.second | (std::uint64_t{0xf} << 57)), untouched)); // djfx 15
     CHECK(!MasterFxSettings::unpack(withSecond(defaults.second | (std::uint64_t{0x3f} << 39)), untouched)); // iso
     CHECK(untouched == MasterFxSettings{});
     const MasterFxSettings highCutoff{101, 0, 16, 1, 0};

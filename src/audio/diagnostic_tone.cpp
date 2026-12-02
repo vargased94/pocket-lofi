@@ -1,5 +1,7 @@
 #include "diagnostic_tone.hpp"
 
+#include <bit>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -248,6 +250,22 @@ bool AudioOutput::open(const PerformWavPaths& padWavPaths, Mode mode, const Perf
     captureWrite_.store(0, std::memory_order_relaxed);
     captureRead_.store(0, std::memory_order_relaxed);
     capturing_.store(false, std::memory_order_relaxed);
+    // Skip-back (ADR-036): 30 s of float stereo, about 11 MiB at 48 kHz.
+    try {
+        skipFrames_ = static_cast<std::size_t>(obtained_.freq) * skipBackSeconds;
+        skipRing_.assign(skipFrames_ * 2, 0.0F);
+    } catch (...) {
+        skipRing_.clear(); // skip-back unavailable; playback is unaffected
+        skipFrames_ = 0;
+    }
+    skipWrite_ = 0;
+    skipFilled_ = 0;
+    skipFreeze_.store(0, std::memory_order_relaxed);
+    skipFrozen_.store(0, std::memory_order_relaxed);
+    skipToken_ = 0;
+    callbackLoad_.reset();
+    counterHz_ = SDL_GetPerformanceFrequency();
+    lastCallbackStart_ = 0;
     SDL_PauseAudioDevice(device_, 0);
     return true;
 }
@@ -269,6 +287,17 @@ void AudioOutput::close() noexcept {
     droppedTriggerReceipts_.store(0, std::memory_order_relaxed);
     callbackFrame_ = 0;
     recorded_.reset();
+    history_.reset();
+    droppedHistory_.store(0, std::memory_order_relaxed);
+    roll_ = {};
+    rollOnClock_ = false;
+    std::vector<float>{}.swap(skipRing_);
+    skipFrames_ = 0;
+    skipWrite_ = 0;
+    skipFilled_ = 0;
+    skipFreeze_.store(0, std::memory_order_relaxed);
+    skipFrozen_.store(0, std::memory_order_relaxed);
+    skipToken_ = 0;
     recordArmed_.store(false, std::memory_order_relaxed);
     recordingLookback_.store(0, std::memory_order_relaxed);
     droppedRecords_.store(0, std::memory_order_relaxed);
@@ -381,6 +410,52 @@ std::size_t AudioOutput::popCapture(std::span<float> out) noexcept {
     }
     captureRead_.store(read + count, std::memory_order_release);
     return count;
+}
+
+bool AudioOutput::requestSkipBack() noexcept {
+    if (device_ == 0 || skipRing_.empty() || skipToken_ != 0) {
+        return false;
+    }
+    if (++skipCounter_ == 0) {
+        ++skipCounter_;
+    }
+    skipToken_ = skipCounter_;
+    skipFreeze_.store(skipToken_, std::memory_order_release);
+    return true;
+}
+
+bool AudioOutput::takeSkipBack(std::vector<float>& out) {
+    if (skipToken_ == 0 || skipFrozen_.load(std::memory_order_acquire) != skipToken_) {
+        return false;
+    }
+    // Audio writes nothing until the freeze is lifted, so the ring and its
+    // positions are main's to read here.
+    out.clear();
+    try {
+        const auto count = skipFilled_;
+        const auto first = (skipWrite_ + skipFrames_ - count) % skipFrames_;
+        // Leading silence (below half a 16-bit step) is not kept.
+        constexpr float quiet = 1.0F / 65536.0F;
+        std::size_t lead = 0;
+        while (lead < count) {
+            const auto frame = (first + lead) % skipFrames_;
+            if (std::fabs(skipRing_[frame * 2]) > quiet || std::fabs(skipRing_[frame * 2 + 1]) > quiet) {
+                break;
+            }
+            ++lead;
+        }
+        out.reserve((count - lead) * 2);
+        for (std::size_t i = lead; i < count; ++i) {
+            const auto frame = (first + i) % skipFrames_;
+            out.push_back(skipRing_[frame * 2]);
+            out.push_back(skipRing_[frame * 2 + 1]);
+        }
+    } catch (...) {
+        out.clear();
+    }
+    skipToken_ = 0;
+    skipFreeze_.store(0, std::memory_order_release);
+    return true;
 }
 
 bool AudioOutput::setMixer(const MixerSettings& settings) noexcept {
@@ -564,6 +639,8 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
         std::memset(stream, 0, byteCount);
         return;
     }
+    // CON-06: the performance counter is a bounded clock read (no lock or wait).
+    const auto callbackStart = SDL_GetPerformanceCounter();
 
     int slot = output->activeKit_.load(std::memory_order_relaxed);
     const int pending = output->pendingKit_.load(std::memory_order_acquire);
@@ -669,6 +746,24 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
 
     const auto request = output->pending_.exchange(Request::None, std::memory_order_acquire);
     const bool recording = !chaining && output->recordArmed_.load(std::memory_order_relaxed) && output->clock_.playing();
+    // Retroactive history (ADR-036): every applied hit while the transport runs.
+    const bool keepHistory = !chaining && output->clock_.playing();
+    // Note repeat (ADR-037): held pads keep their frame domain, rebased when the
+    // transport starts or stops.
+    const auto division = static_cast<RollDivision>(
+        std::min<std::uint8_t>(output->rollDivision_.load(std::memory_order_relaxed),
+                               static_cast<std::uint8_t>(RollDivision::Count) - 1));
+    const bool onClock = output->clock_.playing();
+    if (division == RollDivision::Off || request != Request::None) {
+        output->roll_.clear();
+    }
+    if (onClock != output->rollOnClock_) {
+        output->roll_.rebase(onClock ? output->clock_.frame() : output->callbackFrame_);
+        output->rollOnClock_ = onClock;
+    }
+    const auto rollNow = onClock ? output->clock_.frame() : output->callbackFrame_;
+    // DJFX repeat (ADR-038): beat phase at the block start.
+    const auto sinceBeat = output->clock_.framesSinceGrid(sequencePpq);
     // Commands in FIFO order, then fallback releases (newer than the queue), then
     // the panic. All loops are bounded by the queue capacity and the pad count.
     bool padActivity = false;
@@ -678,6 +773,18 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
         padActivity = true;
         if (command.type == AudioCommandType::Trigger) {
             output->padVoices_.trigger(command.pad, command.trigger, views);
+            if (division != RollDivision::Off) {
+                output->roll_.press(command.pad, command.trigger, rollNow);
+            }
+            if (keepHistory) {
+                const auto lookback = output->recordingLookback_.load(std::memory_order_relaxed);
+                // Device frames never restart with the transport, so passes of
+                // different runs do not overlap in RECALL.
+                if (!output->history_.push({command.pad, defaultVelocity, output->clock_.position(pattern, lookback),
+                                            output->patternIdentities_[patternSlot], output->callbackFrame_})) {
+                    output->droppedHistory_.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
             if (command.inputCounter != 0 &&
                 !output->triggerReceipts_.push({command.inputCounter, output->callbackFrame_,
                                                 command.trigger, command.pad})) {
@@ -696,6 +803,7 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
             }
         } else {
             output->padVoices_.release(command.pad, command.trigger, views);
+            output->roll_.release(command.pad, command.trigger);
         }
     }
     auto fallback = output->fallbackMask_.exchange(0, std::memory_order_acquire);
@@ -723,25 +831,80 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
     constexpr auto frameBytes = static_cast<std::size_t>(callbackChannels) * sizeof(float);
     const auto frames = byteCount / frameBytes;
     auto* samples = reinterpret_cast<float*>(stream);
-    if (chaining) {
-        renderChain(output->padVoices_, output->clock_, output->chain_, output->chainPatterns_, chainEntry,
-                    samples, frames, views, output->clip_);
-    } else if (output->playback_ == Request::Tone) {
-        output->tone_.render(samples, frames);
-    } else if (output->playback_ == Request::Wav) {
-        output->clip_.render(samples, frames, output->clipCursor_);
-    } else {
-        if (renderSequenced(output->padVoices_, output->clock_, pattern, samples, frames, views, output->clip_,
-                            &output->liveUntil_, queuedSlot >= 0 ? &output->patterns_[queuedSlot] : nullptr)) {
+    // Pads and the sequencer, split at each note repeat so it lands on its frame.
+    const auto renderSegment = [&](float* out, std::size_t count) {
+        if (count == 0) {
+            return;
+        }
+        if (chaining) {
+            renderChain(output->padVoices_, output->clock_, output->chain_, output->chainPatterns_, chainEntry,
+                        out, count, views, output->clip_);
+        } else if (renderSequenced(output->padVoices_, output->clock_, output->patterns_[patternSlot], out, count,
+                                   views, output->clip_, &output->liveUntil_,
+                                   queuedSlot >= 0 ? &output->patterns_[queuedSlot] : nullptr)) {
             patternSlot = queuedSlot;
+            queuedSlot = -1;
             output->activePattern_.store(patternSlot, std::memory_order_release);
             output->queuedPattern_.store(-1, std::memory_order_release);
         }
+    };
+    if (!chaining && output->playback_ == Request::Tone) {
+        output->tone_.render(samples, frames);
+    } else if (!chaining && output->playback_ == Request::Wav) {
+        output->clip_.render(samples, frames, output->clipCursor_);
+    } else {
+        std::size_t done = 0;
+        // Bounded: at most a few repeats per pad and block (1/32 at 300 BPM is 300 frames).
+        for (std::size_t guard = 0; output->roll_.any() && guard < 4 * performPadCount; ++guard) {
+            const auto now = onClock ? output->clock_.frame() : output->callbackFrame_ + done;
+            const auto& current = chaining ? output->chainPatterns_[output->chain_.slots[chainEntry]]
+                                           : output->patterns_[patternSlot];
+            auto earliest = NoteRepeat::none;
+            for (auto mask = output->roll_.mask(); mask != 0; mask &= mask - 1) {
+                const auto pad = static_cast<std::size_t>(std::countr_zero(mask));
+                const auto next = onClock ? output->roll_.nextOnClock(pad, output->clock_, division, current.swing)
+                                          : output->roll_.nextFree(pad, division, current.bpm,
+                                                                   static_cast<std::uint32_t>(output->obtained_.freq));
+                earliest = std::min(earliest, next);
+            }
+            if (earliest == NoteRepeat::none || earliest >= now + (frames - done)) {
+                break;
+            }
+            const auto offset = static_cast<std::size_t>(earliest > now ? earliest - now : 0);
+            renderSegment(samples + done * 2, offset);
+            done += offset;
+            const auto& playing = output->patterns_[patternSlot];
+            for (auto mask = output->roll_.mask(); mask != 0; mask &= mask - 1) {
+                const auto pad = static_cast<std::size_t>(std::countr_zero(mask));
+                const auto next = onClock ? output->roll_.nextOnClock(pad, output->clock_, division, current.swing)
+                                          : output->roll_.nextFree(pad, division, current.bpm,
+                                                                   static_cast<std::uint32_t>(output->obtained_.freq));
+                if (next != earliest) {
+                    continue;
+                }
+                output->padVoices_.trigger(pad, output->roll_.id(pad), views, false, defaultVelocity);
+                output->roll_.played(pad, earliest);
+                const auto time = output->clock_.position(playing);
+                const auto identity = output->patternIdentities_[patternSlot];
+                if (keepHistory && !output->history_.push({static_cast<std::uint8_t>(pad), defaultVelocity, time,
+                                                           identity, output->callbackFrame_ + done})) {
+                    output->droppedHistory_.fetch_add(1, std::memory_order_relaxed);
+                }
+                if (recording) {
+                    if (!output->recorded_.push({static_cast<std::uint8_t>(pad), time, identity})) {
+                        output->droppedRecords_.fetch_add(1, std::memory_order_relaxed);
+                    }
+                    output->liveUntil_[pad] = output->clock_.frame() + output->clock_.frameOfTicks(stepTicks / 2);
+                }
+            }
+        }
+        renderSegment(samples + done * 2, frames - done);
     }
     // Every source goes through the master chain; its defaults leave samples unchanged.
     // Synced delay times and stutters follow the tempo that is playing (FX-05).
     output->masterFx_.setTempo(chaining ? output->chainPatterns_[output->chain_.slots[chainEntry]].bpm
                                         : output->patterns_[patternSlot].bpm);
+    output->masterFx_.setBeatPhase(sinceBeat);
     output->masterFx_.setMomentary(output->djfxHeld_.load(std::memory_order_relaxed));
     output->masterFx_.process(samples, samples + 1, frames, callbackChannels);
     // Meter: read-only pass over the finished block (bounded, no allocation).
@@ -772,6 +935,22 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
             output->captureWrite_.store(write + floats, std::memory_order_release);
         }
     }
+    // Skip-back ring (ADR-036): bounded copy unless main asked to read it.
+    if (output->skipFrames_ != 0) {
+        const auto token = output->skipFreeze_.load(std::memory_order_acquire);
+        if (token != 0) {
+            output->skipFrozen_.store(token, std::memory_order_release);
+        } else {
+            auto at = output->skipWrite_;
+            for (std::size_t i = 0; i < frames; ++i) {
+                output->skipRing_[at * 2] = samples[i * 2];
+                output->skipRing_[at * 2 + 1] = samples[i * 2 + 1];
+                at = at + 1 == output->skipFrames_ ? 0 : at + 1;
+            }
+            output->skipWrite_ = at;
+            output->skipFilled_ = std::min(output->skipFilled_ + frames, output->skipFrames_);
+        }
+    }
     output->playing_.store(output->clock_.playing(), std::memory_order_relaxed);
     const auto& current = chaining ? output->chainPatterns_[output->chain_.slots[chainEntry]]
                                    : output->patterns_[patternSlot];
@@ -784,6 +963,12 @@ void AudioOutput::callback(void* userdata, Uint8* stream, int length) noexcept {
     if (renderedBytes < byteCount) {
         std::memset(stream + renderedBytes, 0, byteCount - renderedBytes);
     }
+    if (output->obtained_.freq > 0) {
+        const auto deadline = output->counterHz_ * frames / static_cast<std::uint64_t>(output->obtained_.freq);
+        const auto interval = output->lastCallbackStart_ != 0 ? callbackStart - output->lastCallbackStart_ : 0;
+        output->callbackLoad_.record(SDL_GetPerformanceCounter() - callbackStart, deadline, interval);
+    }
+    output->lastCallbackStart_ = callbackStart;
 }
 
 } // namespace pocket_lofi::audio

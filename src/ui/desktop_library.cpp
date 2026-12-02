@@ -290,61 +290,106 @@ void DesktopLibrary::import(fs::path path, std::size_t pad, int rate, audio::Kit
         });
 }
 
-void DesktopLibrary::saveRecording(std::vector<float> samples, int rate, std::size_t pad, audio::KitAssets assets) {
-    work_ = std::async(std::launch::async, [samples = std::move(samples), root = folders_.samples, rate, pad,
-                                            assets = std::move(assets)]() mutable {
-        LibraryResult result;
-        result.action = LibraryAction::Import;
-        if (pad >= assets.size() || samples.empty() || samples.size() % 2 != 0) {
-            result.message = "NOTHING TO SAVE";
+namespace {
+// Writes interleaved stereo float samples as samples/PREFIX-NNN.wav (PCM16, never
+// overwriting: a temporary name, then the first free number) and assigns it to pad
+// as a whole clip. keep, if given, carries the pad's loop, gate, choke and colour.
+LibraryResult storeTake(const std::vector<float>& samples, int rate, std::size_t pad, audio::KitAssets assets,
+                        const fs::path& root, std::string_view prefix, const audio::KitPad* keep) {
+    LibraryResult result;
+    result.action = LibraryAction::Import;
+    if (pad >= assets.size() || samples.empty() || samples.size() % 2 != 0) {
+        result.message = "NOTHING TO SAVE";
+        return result;
+    }
+    try {
+        std::vector<std::uint8_t> bytes;
+        audio::Pcm16Encoder encoder;
+        encoder.encode(samples, bytes);
+        auto wav = audio::pcm16StereoHeader(rate, static_cast<std::uint32_t>(bytes.size()));
+        wav.insert(wav.end(), bytes.begin(), bytes.end());
+        // First free PREFIX-001 .. PREFIX-999; written to a temporary name, then renamed.
+        fs::path target;
+        for (int number = 1; number <= 999 && target.empty(); ++number) {
+            std::array<char, 24> name{};
+            std::snprintf(name.data(), name.size(), "%.*s-%03d.wav", static_cast<int>(prefix.size()), prefix.data(),
+                          number);
+            if (fs::symlink_status(root / name.data()).type() == fs::file_type::not_found) {
+                target = root / name.data();
+            }
+        }
+        if (target.empty()) {
+            result.message = "TOO MANY RECORDINGS";
             return result;
         }
+        const auto temporary = root / ".recording.tmp";
+        {
+            std::ofstream output{temporary, std::ios::binary | std::ios::trunc};
+            output.write(reinterpret_cast<const char*>(wav.data()), static_cast<std::streamsize>(wav.size()));
+            if (!output) {
+                result.message = "RECORDING NOT SAVED";
+                return result;
+            }
+        }
+        fs::rename(temporary, target);
+        auto asset = audio::preparePerformAsset(target.string().c_str(), rate, target.filename().string());
+        if (!asset) {
+            result.message = "RECORDING SAVED / PAD UNCHANGED";
+            return result;
+        }
+        auto updated = audio::wholePad(std::move(asset));
+        if (keep != nullptr) {
+            updated.loop = keep->loop;
+            updated.gate = keep->gate;
+            updated.choke = keep->choke;
+            updated.color = keep->color;
+        }
+        assets[pad] = std::move(updated);
+        if (audio::kitBytes(assets) > audio::maxPerformKitBytes) {
+            result.message = "KIT MEMORY LIMIT / PAD UNCHANGED";
+            return result;
+        }
+        result.assets = std::move(assets);
+        result.success = true;
+        result.message = (keep != nullptr ? "FLATTENED " : "RECORDED ") + target.filename().string() + " TO " +
+                         padId(pad).data();
+        std::transform(result.message.begin(), result.message.end(), result.message.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    } catch (const std::exception&) {
+        result.message = "RECORDING NOT SAVED";
+    }
+    return result;
+}
+}
+
+void DesktopLibrary::saveRecording(std::vector<float> samples, int rate, std::size_t pad, audio::KitAssets assets,
+                                   std::string prefix) {
+    work_ = std::async(std::launch::async, [samples = std::move(samples), root = folders_.samples, rate, pad,
+                                            assets = std::move(assets), prefix = std::move(prefix)]() mutable {
+        return storeTake(samples, rate, pad, std::move(assets), root, prefix, nullptr);
+    });
+}
+
+void DesktopLibrary::flattenPad(std::size_t pad, int rate, audio::KitAssets assets) {
+    work_ = std::async(std::launch::async, [root = folders_.samples, rate, pad, assets = std::move(assets)]() mutable {
+        LibraryResult result;
+        result.action = LibraryAction::Import;
+        std::vector<float> samples;
+        bool cut = false;
+        std::string error;
         try {
-            std::vector<std::uint8_t> bytes;
-            audio::Pcm16Encoder encoder;
-            encoder.encode(samples, bytes);
-            auto wav = audio::pcm16StereoHeader(rate, static_cast<std::uint32_t>(bytes.size()));
-            wav.insert(wav.end(), bytes.begin(), bytes.end());
-            // First free REC-001 .. REC-999; written to a temporary name, then renamed.
-            fs::path target;
-            for (int number = 1; number <= 999 && target.empty(); ++number) {
-                std::array<char, 16> name{};
-                std::snprintf(name.data(), name.size(), "REC-%03d.wav", number);
-                if (fs::symlink_status(root / name.data()).type() == fs::file_type::not_found) {
-                    target = root / name.data();
-                }
-            }
-            if (target.empty()) {
-                result.message = "TOO MANY RECORDINGS";
+            if (!audio::renderPadOffline(assets, pad, rate, samples, cut, error)) {
+                result.message = error;
                 return result;
             }
-            const auto temporary = root / ".recording.tmp";
-            {
-                std::ofstream output{temporary, std::ios::binary | std::ios::trunc};
-                output.write(reinterpret_cast<const char*>(wav.data()), static_cast<std::streamsize>(wav.size()));
-                if (!output) {
-                    result.message = "RECORDING NOT SAVED";
-                    return result;
-                }
-            }
-            fs::rename(temporary, target);
-            auto asset = audio::preparePerformAsset(target.string().c_str(), rate, target.filename().string());
-            if (!asset) {
-                result.message = "RECORDING SAVED / PAD UNCHANGED";
-                return result;
-            }
-            assets[pad] = audio::wholePad(std::move(asset));
-            if (audio::kitBytes(assets) > audio::maxPerformKitBytes) {
-                result.message = "KIT MEMORY LIMIT / PAD UNCHANGED";
-                return result;
-            }
-            result.assets = std::move(assets);
-            result.success = true;
-            result.message = "RECORDED " + target.filename().string() + " TO " + padId(pad).data();
-            std::transform(result.message.begin(), result.message.end(), result.message.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
         } catch (const std::exception&) {
-            result.message = "RECORDING NOT SAVED";
+            result.message = "NO MEMORY / PAD UNCHANGED";
+            return result;
+        }
+        const auto keep = assets[pad];
+        result = storeTake(samples, rate, pad, std::move(assets), root, "FLAT", &keep);
+        if (result.success && cut) {
+            result.message += " / CUT AT 30 S";
         }
         return result;
     });

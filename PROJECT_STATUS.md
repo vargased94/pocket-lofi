@@ -1,6 +1,24 @@
 # Estado de Pocket Lo-Fi
 
-Actualizado el 1 de diciembre de 2026. Sprint activo: **Sprint 0 · Hardware Foundation**, con un prototipo desktop inicial de Perform. Versión actual: aplicación 0.9.0 (hitos 0.2 a 0.9 completos en escritorio), sin release. Versión objetivo: **1.0**, que se acepta en la RG35XX Pro con [ACCEPTANCE_1_0](docs/user-guide/ACCEPTANCE_1_0.md). Manual: [MANUAL](docs/user-guide/MANUAL.md).
+Actualizado el 2 de diciembre de 2026. Sprint activo: **Sprint 0 · Hardware Foundation**, con un prototipo desktop inicial de Perform. Versión actual: aplicación 0.9.0 (hitos 0.2 a 0.9 completos en escritorio), sin release. Versión objetivo: **1.0**, que se acepta en la RG35XX Pro con [ACCEPTANCE_1_0](docs/user-guide/ACCEPTANCE_1_0.md). Manual: [MANUAL](docs/user-guide/MANUAL.md).
+
+**Ensayo automático (CON-06, 2026-12-02):**
+- El port incluye «Pocket Lo-Fi Ensayo». Reproduce solo el beat SATIE (DEMO-03, v2 con las funciones de SMP-02) en unos 8 minutos y escribe `ensayos/FECHA-HORA/informe.txt`.
+- El informe registra acciones, páginas, estados, carga del callback por segundo, frames, memoria y latencia de pulsación a audio.
+- Probado en macOS y con el binario aarch64 en la VM; pendiente en la consola.
+- `tools/analyze_report.py` analiza la carpeta del ensayo: veredicto frente a S0-08 y gráficas por segundo (CON-07).
+
+**Design Kit v1 (KIT-01, 2026-12-02):** revisión documental en [DESIGN_KIT_V1](docs/research/DESIGN_KIT_V1.md). El repositorio prevalece; quedan seis pendientes, entre ellos alinear SYSTEM.md con el bloque de 128 frames y `retainedGenerations`.
+
+**Samples de hasta 30 s (SMP-01, ADR-035 aprobada):** implementado y probado en escritorio y aarch64. Falta medir en la consola la memoria, la carga y el autoguardado con clips largos.
+
+**Funciones de sampler de referencia (SMP-02, ADR-036 a ADR-039, aprobadas por delegación):** las once propuestas de [SAMPLERS_REFERENCIA](docs/research/SAMPLERS_REFERENCIA.md) están implementadas y probadas en escritorio y en la VM aarch64.
+- PCM24, skip-back de 30 s del master y RECALL de golpes (ADR-036).
+- ROLL 1/8, 1/16 y 1/32 sincronizado al reloj por frames (ADR-037).
+- Chop con MODE (rejilla y HITS), KEYS (escalas en 16 pads) y TAG; aplanar pad; DJFX TAPE STOP, HALF TIME y RPT 1/4, 1/8, 1/16 (ADR-038).
+- Ducking por sidechain en los buses (mixer v4), color de pad (kit v9) y monitor AUDIO LOAD / MEMORY en SYSTEM (ADR-039).
+- Cambio de controles: con el mando, Select+Arriba/Abajo son ahora skip-back y ROLL; el banco sigue en Select+Izquierda/Derecha.
+- Pendiente en la consola: RSS con el anillo de skip-back (≈ 11 MiB), coste de ROLL 1/32 en varios pads y escucha de half-time y tape stop.
 
 ## Alcance y motores
 
@@ -8,11 +26,11 @@ Sampler portátil nativo, offline y operado con controles físicos. El monolito 
 
 | Área | Estado |
 |---|---|
-| Hybrid Sampling | Especificado. Regiones no destructivas sobre WAV inmutables; perfiles por voz. Chop de escritorio asigna regiones (DESK-21), las guarda en el kit v2 (DESK-22) añade pitch ±24 por pad con varispeed Hermite y kit v3 (DESK-23), reverse y loop por pad con kit v4 (DESK-24), gate, choke, pánico y cola SPSC de comandos con kit v5 (DESK-25), y cortes equidistantes, zoom y undo en Chop (DESK-26). Perfiles de sonido CLEAN/VINTAGE/DIGITAL/ANALOG por pad con kit v8 (PR-01, ADR-032). |
-| Hybrid Groove | Secuenciador de 16 pasos con BPM, swing, transporte y disparo exacto al frame (DESK-27), guardado con el kit según ADR-023, grabación en vivo con overdub y cuantización (DESK-28), patrones de 1–4 compases con velocity por paso (DESK-29), microtiming con NUDGE y grabación que lo conserva (DESK-30), y 16 patrones con cambio en el compás siguiente (DESK-31), según ADR-024. Cadena SONG con transiciones al frame (DESK-33) y guardada con el kit (DESK-36). Plantillas de swing en GROOVE (GR-01). |
+| Hybrid Sampling | Especificado. Regiones no destructivas sobre WAV inmutables; perfiles por voz. Chop de escritorio asigna regiones (DESK-21), las guarda en el kit v2 (DESK-22) añade pitch ±24 por pad con varispeed Hermite y kit v3 (DESK-23), reverse y loop por pad con kit v4 (DESK-24), gate, choke, pánico y cola SPSC de comandos con kit v5 (DESK-25), y cortes equidistantes, zoom y undo en Chop (DESK-26). Perfiles de sonido CLEAN/VINTAGE/DIGITAL/ANALOG por pad con kit v8 (PR-01, ADR-032). PCM24, skip-back, auto-chop, escalas, aplanar pad y color de pad con kit v9 (SMP-02, ADR-036/038/039). |
+| Hybrid Groove | Secuenciador de 16 pasos con BPM, swing, transporte y disparo exacto al frame (DESK-27), guardado con el kit según ADR-023, grabación en vivo con overdub y cuantización (DESK-28), patrones de 1–4 compases con velocity por paso (DESK-29), microtiming con NUDGE y grabación que lo conserva (DESK-30), y 16 patrones con cambio en el compás siguiente (DESK-31), según ADR-024. Cadena SONG con transiciones al frame (DESK-33) y guardada con el kit (DESK-36). Plantillas de swing en GROOVE (GR-01). ROLL y RECALL (SMP-02, ADR-036/037). |
 | Hybrid FX | Especificado. DSP original con carácter lo-fi y controles de performance. FX-01 a FX-03 implementan la cadena master DELAY → VERB → VINYL → TAPE → WOW → CRACKLE/HISS → BITS/RATE → filtro resonante → gain → limitador a 0 dBFS, con la interfaz de DSP.md y la página FX editable (quince filas); se guardan con el kit según ADR-029 (FX-04). FX-05/06 añaden delay al BPM, isolator LR4, DJFX momentáneo y presets. Pendientes FX por bus y CPU medida en la consola. |
 | Hybrid Mixer | Especificado. Canales de pad, dry/buses/master, captura y exportación. MX-01 implementa los canales por pad (volumen, pan, mute y solo con la política aprobada) y la página MIX; MX-02 los guarda con el kit (ADR-030) EX-01 exporta el beat a WAV desde Projects y ME-01 añade el medidor del master (pico y LUFS). BS-01, RS-01 y MT-02 completan buses A/B/C, resample a pad y medidores por pad (ADR-033). |
-| Hybrid Storage | Kit generacional v1–v8 como proyecto de la 1.0 (ADR-034); paquetes `.plkit` portables, autoguardado y recuperación (PK-01, RC-01). Pendientes después de la 1.0: `project.json`, índice, tags y favoritos, y modo Linked. |
+| Hybrid Storage | Kit generacional v1–v9 como proyecto de la 1.0 (ADR-034); paquetes `.plkit` portables, autoguardado y recuperación (PK-01, RC-01). Pendientes después de la 1.0: `project.json`, índice, tags y favoritos, y modo Linked. |
 | Hybrid Modular Architecture | Especificada. Estado editable, runtime y visual separados. |
 | Controles y UI | Ventana SDL2 lógica de 320 × 240 con grid pixel art y ocho temas en vivo. 64 pads en cuatro bancos con voces independientes, todas las páginas del Design Kit funcionales y accesibles con el mando (NV-01), incluidas GROOVE, SYSTEM, MIDI y POWER (GR-01, SY-01). Controles físicos de la RG35XX Pro pendientes de validar en la consola (S0-04). |
 

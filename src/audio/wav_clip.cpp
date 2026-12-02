@@ -11,11 +11,13 @@
 
 namespace pocket_lofi::audio {
 namespace {
-constexpr std::size_t maxWavBytes = 1U * 1024U * 1024U;
-constexpr std::size_t maxConvertedBytes = 8U * 1024U * 1024U;
+constexpr std::size_t maxWavBytes = maxWavFileBytes;
+constexpr std::size_t maxConvertedBytes = maxConvertedClipBytes;
+// Transient in-place work buffer of SDL_ConvertAudio (see loadPcm16).
+constexpr std::size_t maxConversionBytes = 48U * 1024U * 1024U;
 constexpr int minSampleRate = 8'000;
 constexpr int maxSampleRate = 192'000;
-constexpr std::uint64_t maxDurationSeconds = 10;
+constexpr std::uint64_t maxDurationSeconds = maxWavSeconds;
 
 void writeU16(std::vector<Uint8>& bytes, std::size_t offset, std::uint16_t value) {
     bytes[offset] = static_cast<Uint8>(value & 0xffU);
@@ -41,50 +43,65 @@ std::uint32_t readU32(const Uint8* bytes) noexcept {
            (static_cast<std::uint32_t>(bytes[3]) << 24);
 }
 
-bool hasCompletePcm16Riff(std::span<const Uint8> bytes) noexcept {
+// Bits per sample of a complete RIFF/WAVE with integer PCM (format 1, or
+// WAVE_FORMAT_EXTENSIBLE with the PCM subformat) of 16 or 24 bits, or 0.
+int completePcmRiffBits(std::span<const Uint8> bytes) noexcept {
     if (bytes.size() < 12 || std::memcmp(bytes.data(), "RIFF", 4) != 0 ||
         std::memcmp(bytes.data() + 8, "WAVE", 4) != 0 ||
         readU32(bytes.data() + 4) != bytes.size() - 8) {
-        return false;
+        return 0;
     }
 
-    bool hasFormat = false;
+    int bits = 0;
     bool hasData = false;
     std::size_t offset = 12;
     while (offset < bytes.size()) {
         if (bytes.size() - offset < 8) {
-            return false;
+            return 0;
         }
         const auto* chunk = bytes.data() + offset;
         const auto chunkBytes = static_cast<std::size_t>(readU32(chunk + 4));
         offset += 8;
         if (chunkBytes > bytes.size() - offset) {
-            return false;
+            return 0;
         }
         if (std::memcmp(chunk, "fmt ", 4) == 0) {
-            if (chunkBytes < 16 || readU16(bytes.data() + offset) != 1 ||
-                readU16(bytes.data() + offset + 14) != 16) {
-                return false;
+            if (chunkBytes < 16 || bits != 0) {
+                return 0;
             }
-            hasFormat = true;
+            const auto tag = readU16(bytes.data() + offset);
+            const auto sampleBits = readU16(bytes.data() + offset + 14);
+            // Extensible: cbSize 22, then valid bits, channel mask and the subformat
+            // GUID, whose first two bytes are the PCM tag.
+            const bool extensiblePcm = tag == 0xFFFEU && chunkBytes >= 40 &&
+                                       readU16(bytes.data() + offset + 24) == 1 &&
+                                       readU16(bytes.data() + offset + 18) == sampleBits;
+            if ((tag != 1 && !extensiblePcm) || (sampleBits != 16 && sampleBits != 24)) {
+                return 0;
+            }
+            bits = sampleBits;
         } else if (std::memcmp(chunk, "data", 4) == 0) {
             hasData = true;
         }
         const auto paddedBytes = chunkBytes + (chunkBytes & 1U);
         if (paddedBytes > bytes.size() - offset) {
-            return false;
+            return 0;
         }
         offset += paddedBytes;
     }
-    return offset == bytes.size() && hasFormat && hasData;
+    return offset == bytes.size() && hasData ? bits : 0;
 }
 }
 
 bool WavClip::loadPcm16(std::span<const Uint8> wavBytes, int outputRate) noexcept {
     if (wavBytes.size() < 44 || wavBytes.size() > maxWavBytes ||
         wavBytes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()) ||
-        outputRate < minSampleRate || outputRate > maxSampleRate ||
-        !hasCompletePcm16Riff(wavBytes)) {
+        outputRate < minSampleRate || outputRate > maxSampleRate) {
+        return false;
+    }
+    // PCM16 or PCM24 (ADR-036). SDL widens 24-bit samples to signed 32-bit.
+    const int fileBits = completePcmRiffBits(wavBytes);
+    if (fileBits == 0) {
         return false;
     }
 
@@ -101,20 +118,36 @@ bool WavClip::loadPcm16(std::span<const Uint8> wavBytes, int outputRate) noexcep
     }
     const std::unique_ptr<Uint8, decltype(&SDL_FreeWAV)> loaded{loadedData, &SDL_FreeWAV};
 
-    if (loadedData == nullptr || loadedBytes == 0 || loadedBytes > maxWavBytes ||
-        input.format != AUDIO_S16LSB || input.freq < minSampleRate || input.freq > maxSampleRate ||
+    const auto expectedFormat = fileBits == 16 ? AUDIO_S16LSB : AUDIO_S32LSB;
+    const auto loadedSampleBytes = fileBits == 16 ? sizeof(std::int16_t) : sizeof(std::int32_t);
+    if (loadedData == nullptr || loadedBytes == 0 || input.format != expectedFormat ||
+        input.freq < minSampleRate || input.freq > maxSampleRate ||
         (input.channels != 1 && input.channels != 2)) {
         return false;
     }
-    const auto bytesPerFrame = static_cast<std::uint32_t>(input.channels) * sizeof(std::int16_t);
+    const auto bytesPerFrame = static_cast<std::uint32_t>(input.channels * loadedSampleBytes);
     if (loadedBytes % bytesPerFrame != 0) {
         return false;
     }
     const auto sourceFrames = loadedBytes / bytesPerFrame;
-    if (sourceFrames == 0 || sourceFrames > static_cast<std::uint64_t>(input.freq) * maxDurationSeconds) {
+    // The file limit applies to the samples as stored (2 or 3 bytes each).
+    const auto fileSampleBytes = static_cast<std::uint64_t>(fileBits / 8);
+    if (sourceFrames == 0 || sourceFrames > static_cast<std::uint64_t>(input.freq) * maxDurationSeconds ||
+        static_cast<std::uint64_t>(sourceFrames) * input.channels * fileSampleBytes > maxWavBytes) {
         return false;
     }
 
+    // The clip is float32 stereo at the output rate: reject early what cannot fit
+    // (a few frames of slack for the resampler; the exact size is checked below).
+    const auto expectedFrames = static_cast<std::uint64_t>(sourceFrames) * static_cast<std::uint64_t>(outputRate) /
+                                static_cast<std::uint64_t>(input.freq);
+    if (expectedFrames > maxConvertedBytes / (sizeof(float) * 2) + 64) {
+        return false;
+    }
+
+    // SDL converts in place, so the work buffer is len_mult times the input: up
+    // to 8x the file when resampling, about 40 MiB for 30 s of 44.1 kHz stereo.
+    // It lives on this (worker) thread only; above 96 kHz it binds (about 16 s).
     SDL_AudioCVT converter{};
     if (SDL_BuildAudioCVT(&converter, input.format, input.channels, input.freq,
                           AUDIO_F32SYS, 2, outputRate) < 0 || converter.len_mult <= 0) {
@@ -122,31 +155,35 @@ bool WavClip::loadPcm16(std::span<const Uint8> wavBytes, int outputRate) noexcep
     }
     const auto inputBytes = static_cast<std::size_t>(loadedBytes);
     const auto multiplier = static_cast<std::size_t>(converter.len_mult);
-    if (inputBytes > maxConvertedBytes / multiplier) {
+    if (inputBytes > maxConversionBytes / multiplier) {
         return false;
     }
     const auto capacityBytes = inputBytes * multiplier;
     const auto capacityFloats = (capacityBytes + sizeof(float) - 1) / sizeof(float);
 
     try {
-        std::vector<float> converted(capacityFloats);
-        std::memcpy(converted.data(), loadedData, inputBytes);
-        converter.buf = reinterpret_cast<Uint8*>(converted.data());
+        std::vector<float> work(capacityFloats);
+        std::memcpy(work.data(), loadedData, inputBytes);
+        converter.buf = reinterpret_cast<Uint8*>(work.data());
         converter.len = static_cast<int>(loadedBytes);
         if (SDL_ConvertAudio(&converter) != 0 || converter.len_cvt <= 0 ||
             static_cast<std::size_t>(converter.len_cvt) > capacityBytes ||
+            static_cast<std::size_t>(converter.len_cvt) > maxConvertedBytes ||
             converter.len_cvt % static_cast<int>(sizeof(float) * 2) != 0) {
             return false;
         }
-        converted.resize(static_cast<std::size_t>(converter.len_cvt) / sizeof(float));
-        for (float sample : converted) {
-            if (!std::isfinite(sample) || std::abs(sample) > 1.0001F) {
+        const auto floats = static_cast<std::size_t>(converter.len_cvt) / sizeof(float);
+        if (floats / 2 > maxRegionFrames) {
+            return false;
+        }
+        for (std::size_t index = 0; index < floats; ++index) {
+            if (!std::isfinite(work[index]) || std::abs(work[index]) > 1.0001F) {
                 return false;
             }
         }
-        if (converted.size() / 2 > maxRegionFrames) {
-            return false;
-        }
+        // Copy the clip out: the kit keeps (and counts) only the clip, never the
+        // conversion slack, which is freed when work goes out of scope.
+        std::vector<float> converted(work.begin(), work.begin() + static_cast<std::ptrdiff_t>(floats));
         samples_.swap(converted);
         sourceFrames_ = sourceFrames;
         sourceRate_ = static_cast<std::uint32_t>(input.freq);
@@ -353,6 +390,11 @@ void PadVoices::trigger(std::size_t pad, std::uint32_t id, const Views& views, b
             }
         }
     }
+    // The key pad of the ducking starts its envelope on every hit that sounds.
+    // Without pads on a bus nothing ducks, so no attack is left pending for later.
+    if (static_cast<int>(pad) == duckKey_ && busesInUse_ && view.clip != nullptr && view.start < view.end) {
+        duckAttackLeft_ = duckAttackFrames_;
+    }
     auto& voice = voices_[pad];
     if (toggleLoop && view.clip != nullptr && view.loop && !view.gate && voice.active && voice.fade == 0) {
         voice = {};
@@ -422,6 +464,14 @@ void PadVoices::setMixer(const MixerSettings& settings, std::uint32_t rampFrames
             bus.driveGain = 1.0F + 4.0F * static_cast<float>(channel.drive) / maxBusDrive;
         }
         bus.driveMix.setTarget(channel.drive > 0 ? 1.0F : 0.0F, frames);
+        duckDepth_[b] = static_cast<float>(channel.duck) / static_cast<float>(maxBusDuck);
+    }
+    duckKey_ = settings.duckKey;
+    if (sampleRate > 0) {
+        duckAttackFrames_ = std::max<std::uint32_t>(1, static_cast<std::uint32_t>(sampleRate) / 500);
+        const auto release = std::max<std::uint64_t>(1, static_cast<std::uint64_t>(sampleRate) *
+                                                             static_cast<std::uint64_t>(settings.duckRelease) / 1000);
+        duckReleaseStep_ = 1.0F / static_cast<float>(release);
     }
 }
 
@@ -715,9 +765,22 @@ bool PadVoices::busesRinging() const noexcept {
 // gain (muted = 0), then summed into the output.
 void PadVoices::processBuses(float* output, std::size_t frames) noexcept {
     constexpr float damping = 1.41421356F;
+    // Ducking envelope for this chunk (frames <= busBlockFrames), shared by the buses.
+    std::array<float, busBlockFrames> duck{};
+    const bool ducking = duckAttackLeft_ != 0 || duckLevel_ != 0.0F;
+    for (std::size_t frame = 0; ducking && frame < frames; ++frame) {
+        if (duckAttackLeft_ != 0) {
+            duckLevel_ += (1.0F - duckLevel_) / static_cast<float>(duckAttackLeft_);
+            --duckAttackLeft_;
+        } else {
+            duckLevel_ = std::max(0.0F, duckLevel_ - duckReleaseStep_);
+        }
+        duck[frame] = duckLevel_;
+    }
     for (std::size_t b = 0; b < busStates_.size(); ++b) {
         auto& bus = busStates_[b];
         const float* input = busBuffers_[b].data();
+        const float depth = ducking ? duckDepth_[b] : 0.0F;
         for (std::size_t frame = 0; frame < frames; ++frame) {
             std::array<float, 2> x{input[frame * 2], input[frame * 2 + 1]};
             const float filterMix = bus.filterMix.next();
@@ -747,7 +810,7 @@ void PadVoices::processBuses(float* output, std::size_t frames) noexcept {
                     v += (softClip(bus.driveGain * v) / bus.driveGain - v) * driveMix;
                 }
             }
-            const float gain = bus.gain.next();
+            const float gain = bus.gain.next() * (1.0F - depth * duck[frame]);
             output[frame * 2] += x[0] * gain;
             output[frame * 2 + 1] += x[1] * gain;
         }

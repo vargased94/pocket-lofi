@@ -5,7 +5,9 @@
         "Pocket Lo-Fi.sh",
         "pocketlofi"
     ],
-    "items_opt": null,
+    "items_opt": [
+        "Pocket Lo-Fi Ensayo.sh"
+    ],
     "attr": {
         "title": "Pocket Lo-Fi",
         "desc": "Offline pixel-art sampler and step sequencer for lo-fi and boom bap.",

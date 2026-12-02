@@ -23,13 +23,13 @@ ctest --preset desktop-debug
 
 La ventana abre en Amber. Para probar otro tema, ejecutar `./build/desktop-debug/pocket-lofi --theme game-boy`. El ID corresponde al nombre del archivo JSON sin extensión. Un ID ausente o una paleta inválida usa Amber. `--version` mantiene el diagnóstico sin abrir la ventana.
 
-`--perform-dev` abre Perform para escritorio. J/I/K/L disparan los cuatro pads del grupo visible (roles Y/X/B/A). Las teclas 1–4 seleccionan grupos de cuatro pads. En Perform, arriba/abajo, Shift+izquierda/derecha o los botones A–D cambian de banco. Una pulsación corta fija el grupo. Al mantener una tecla de grupo o usarla junto con un pad, se vuelve al grupo previo al soltarla. Las flechas izquierda y derecha o un clic en la cuadrícula seleccionan un pad para ver su forma de onda sin dispararlo. Haz clic en las pestañas inferiores o usa Tab y Shift+Tab para recorrer las ocho pantallas. Esc vuelve a Perform y, desde allí, cierra la ventana. Chop está conectado al motor; las demás pantallas nuevas muestran su diseño y quedan pendientes de conectar. Para asignar un WAV local a A01 al arrancar:
+`--perform-dev` abre Perform para escritorio. J/I/K/L disparan los cuatro pads del grupo visible (roles Y/X/B/A). Las teclas 1–4 seleccionan grupos de cuatro pads. En Perform, arriba/abajo, Shift+izquierda/derecha o los botones A–D cambian de banco (con el mando, solo Select+izquierda/derecha: Select+arriba/abajo ya no cambian de banco). **Shift+↑** (Select+arriba) guarda los últimos 30 s del master en el pad seleccionado como `samples/SKIP-NNN.wav` (skip-back, [ADR-036](docs/decisions/ADR-036.md)). **Shift+↓** (Select+abajo) recorre ROLL OFF, 1/8, 1/16 y 1/32: mientras está activo, un pad mantenido se repite en esa división y la cabecera muestra `ROLL` ([ADR-037](docs/decisions/ADR-037.md)). Una pulsación corta fija el grupo. Al mantener una tecla de grupo o usarla junto con un pad, se vuelve al grupo previo al soltarla. Las flechas izquierda y derecha o un clic en la cuadrícula seleccionan un pad para ver su forma de onda sin dispararlo. Haz clic en las pestañas inferiores o usa Tab y Shift+Tab para recorrer las ocho pantallas. Esc vuelve a Perform y, desde allí, cierra la ventana. Chop está conectado al motor; las demás pantallas nuevas muestran su diseño y quedan pendientes de conectar. Para asignar un WAV local a A01 al arrancar:
 
 ```sh
 ./build/desktop-release/pocket-lofi --perform-dev --wav "ruta/al/clip.wav"
 ```
 
-También se puede repetir `--pad ID FILE` para asignar WAV independientes a A01–D16. `--theme ID` selecciona una de las ocho paletas en Perform. `--wav FILE` equivale a `--pad A01 FILE`. Cada pad sin asignación usa el clip sintético. Cada pad tiene una voz one-shot y el prototipo conserva las voces activas al cambiar de grupo o banco. Repetir un pad reinicia su clip. Los pads se mezclan a −6 dB por voz y la salida queda acotada a ±1. Se admite WAV RIFF PCM16 mono o estéreo de hasta 1 MiB, 10 segundos y entre 8 y 192 kHz, sujeto al límite de conversión. La carga y conversión ocurren antes de activar el dispositivo. Si se rechaza el archivo, el proceso termina con un diagnóstico en stderr. Las asignaciones se pueden guardar desde Projects. Perform solicita 128 frames de audio. Si la apertura falla, prueba 256 y 512. `--audio-frames 128|256|512|1024` pide primero otro tamaño y conserva los demás como respaldo; no se combina con `--save-kit`. La pantalla indica el bloque negociado por SDL.
+También se puede repetir `--pad ID FILE` para asignar WAV independientes a A01–D16. `--theme ID` selecciona una de las ocho paletas en Perform. `--wav FILE` equivale a `--pad A01 FILE`. Cada pad sin asignación usa el clip sintético. Cada pad tiene una voz one-shot y el prototipo conserva las voces activas al cambiar de grupo o banco. Repetir un pad reinicia su clip. Los pads se mezclan a −6 dB por voz y la salida queda acotada a ±1. Se admite WAV RIFF PCM16 o PCM24 (también `WAVE_FORMAT_EXTENSIBLE`) mono o estéreo de hasta 30 segundos y entre 8 y 192 kHz (ADR-035, ADR-036). El archivo puede ocupar hasta 12 MiB y el clip convertido hasta 12 MiB; por encima de 96 kHz el máximo baja a unos 16 s, y un PCM24 estéreo a 96 kHz llega a unos 21 s. Float, 8 y 32 bit se rechazan. La carga y conversión ocurren antes de activar el dispositivo. Si se rechaza el archivo, el proceso termina con un diagnóstico en stderr. Las asignaciones se pueden guardar desde Projects. Perform solicita 128 frames de audio. Si la apertura falla, prueba 256 y 512. `--audio-frames 128|256|512|1024` pide primero otro tamaño y conserva los demás como respaldo; no se combina con `--save-kit`. La pantalla indica el bloque negociado por SDL.
 
 Usar el mismo flujo con `desktop-release` o `desktop-sanitizers`. El preset de sanitizers activa ASan y UBSan con Clang o GCC compatibles. Los tres presets usan Unix Makefiles.
 
@@ -69,7 +69,7 @@ El guardado copia los WAV originales a una carpeta nueva. El destino debe tener 
 1. En Perform, selecciona un pad con WAV y abre Chop con **Shift+I**, equivalente a **Select+X**. La onda completa muestra el inicio y el fin con líneas discontinuas y el cursor en rojo.
 2. Mueve el cursor con izquierda/derecha o clicando la onda.
 3. **I** (X) marca el inicio y, en la siguiente pulsación, el fin. **1** (L1) y **3** (R1) marcan directamente inicio o fin.
-4. Arriba/abajo eligen el parámetro marcado con `>`: STEP, PITCH, REV o LOOP. **2** (L2) y **4** (R2) cambian su valor:
+4. Arriba/abajo eligen el parámetro marcado con `>`: STEP, PITCH, REV, LOOP, GATE, CHOKE, PRF, SLICES, ZOOM, MODE, KEYS o TAG. **2** (L2) y **4** (R2) cambian su valor:
    - STEP pasa entre 100 ms, 10 ms, 1 ms y un frame.
    - PITCH cambia un semitono, hasta ±24. Es varispeed: +12 suena una octava arriba y dura la mitad.
    - REV invierte la región y LOOP la repite.
@@ -77,6 +77,9 @@ El guardado copia los WAV originales a una carpeta nueva. El destino debe tener 
    - CHOKE (OFF, 1–16) agrupa pads: al disparar uno se apagan los demás de su grupo, como un hi-hat abierto y otro cerrado.
    - SLICES (1–16) divide la región en partes iguales, dibujadas con líneas discontinuas. A preescucha el corte bajo el cursor e Y los asigna a pads consecutivos.
    - ZOOM (1×–16×) amplía la onda alrededor del cursor para ajustar con precisión.
+   - MODE decide los cortes: EQUAL (SLICES iguales), 1/4, 1/8 o 1/16 (una nota al BPM del patrón editado en SEQ, hasta 16) o HITS (el inicio más los ataques detectados, hasta 16).
+   - KEYS (OFF, CHROM, MAJOR, MINOR, DORIAN, PENTA) asigna la región entera a 16 pads seguidos en esa escala.
+   - TAG (OFF, 1–6) da al pad una franja de color en Perform, con la paleta del tema ([ADR-038](docs/decisions/ADR-038.md), [ADR-039](docs/decisions/ADR-039.md)).
 
    **Shift+↑/↓** (Select+arriba/abajo) deshacen y rehacen los cambios de Chop.
 5. **L** (A) preescucha la región con su pitch y su modo; **K** (B) la detiene, también si está en loop.
@@ -98,6 +101,7 @@ Chop sigue abierto para cortar otra región. **Shift+J** (Select+Y) o Esc vuelve
 
 9. Después de PTN, **COPY** copia el patrón completo. Pulsa **L** (A), elige destino con las flechas y confirma con **L**. Si el destino tiene golpes, confirma de nuevo. **K** (B) cancela.
 10. Después de COPY, **CLEAR** elimina todos los golpes del patrón seleccionado. Pulsa **L** (A) para abrir la confirmación y otra vez para vaciarlo, o **K** (B) para cancelar. Si la ranura que quieres modificar está sonando o en cola, para el transporte primero.
+11. Después de CLEAR, **RECALL** recupera lo que tocaste sin REC: **L** (A) inserta en el patrón editado los golpes de su última pasada con el transporte en marcha (no en SONG), cuantizados con **Q** y sin duplicar los existentes ([ADR-036](docs/decisions/ADR-036.md)).
 
 Al guardar un kit desde Projects, se conservan los patrones con golpes. Al reabrir, una ranura vacía usa los valores por defecto. Durante la sesión, CLEAR conserva el BPM, el swing y los compases.
 
@@ -109,7 +113,7 @@ En SEQ, abre SONG con **F1** o pulsa **J** (Y) mientras editas PTN. Arriba/abajo
 
 ### Vistas secundarias
 
-Usa los botones situados encima de la barra de pestañas o sus atajos F1–F3. Chop abre Sound Profile, Seq abre Song y Groove, FX abre Presets, File abre Record, Projects abre el teclado virtual y Settings abre System, MIDI y Power. Esc vuelve a la pantalla anterior.
+Usa los botones situados encima de la barra de pestañas o sus atajos F1–F3. Chop abre Sound Profile, Seq abre Song y Groove, FX abre Presets, File abre Record, Projects abre el teclado virtual y Settings abre System, MIDI y Power. Esc vuelve a la pantalla anterior. En Record, **L** (A) graba hasta 5 s del master, **I** (X) guarda el skip-back de 30 s y **J** (Y) aplana el pad seleccionado tal como suena en `samples/FLAT-NNN.wav`. El [manual](docs/user-guide/MANUAL.md) describe también los modos DJFX TAPE STOP, HALF TIME y RPT, el sidechain de MIX y el monitor AUDIO LOAD / MEMORY de System.
 
 Los [mockups editables](design/README.md) están organizados por tema en `design/mockups/`.
 

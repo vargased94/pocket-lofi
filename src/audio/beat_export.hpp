@@ -65,6 +65,13 @@ private:
 // RIFF/WAVE header for 16-bit stereo PCM with dataBytes of samples.
 [[nodiscard]] std::vector<std::uint8_t> pcm16StereoHeader(int sampleRate, std::uint32_t dataBytes);
 
+// Flatten (ADR-038): renders one pad as it plays (region, pitch, reverse, sound
+// profile; loop pads exactly one pass) into interleaved stereo float at rate,
+// without the mixer channel or master FX. At most maxWavSeconds; a longer render
+// is cut there with a 10 ms fade and `cut` is set. Worker thread; allocates.
+[[nodiscard]] bool renderPadOffline(const KitAssets& kit, std::size_t pad, int rate, std::vector<float>& out,
+                                    bool& cut, std::string& error);
+
 // Renders the request and writes folder/NAME.wav, or NAME-2.wav ... NAME-99.wav
 // when it exists. Never overwrites: the file is written to a hidden temporary
 // name and renamed only to a free name. `written` gets the final file name.

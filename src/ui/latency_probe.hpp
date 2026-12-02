@@ -1,9 +1,12 @@
 #pragma once
 
 #include "audio/diagnostic_tone.hpp"
+#include "ui/session_report.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
+#include <string>
 
 namespace pocket_lofi::ui {
 
@@ -11,8 +14,9 @@ namespace pocket_lofi::ui {
 // the report does not add latency to later events in the same session.
 class LatencyProbe final {
 public:
-    explicit LatencyProbe(audio::AudioOutput& audio) noexcept
-        : audio_(audio), frequency_(SDL_GetPerformanceFrequency()) {}
+    // With a session report (CON-06) the results also go to the report.
+    explicit LatencyProbe(audio::AudioOutput& audio, SessionReport* report = nullptr) noexcept
+        : audio_(audio), report_(report), frequency_(SDL_GetPerformanceFrequency()) {}
 
     ~LatencyProbe() {
         collect();
@@ -26,14 +30,32 @@ public:
                      audio_.sampleRate(), static_cast<unsigned>(audio_.blockFrames()),
                      static_cast<unsigned long long>(frequency_), count_, rejected_,
                      static_cast<unsigned>(dropped), overflow_, unobserved);
+        std::array<double, 1024> sorted{};
+        char text[160];
         for (std::size_t i = 0; i < count_; ++i) {
             const auto& sample = samples_[i];
             const auto elapsed = sample.observed - sample.receipt.inputCounter;
             const auto milliseconds = 1000.0 * static_cast<double>(elapsed) / static_cast<double>(frequency_);
-            std::fprintf(stderr, "trigger=%u pad=%u frame=%llu observed_upper_ms=%.3f source=%s\n",
-                         static_cast<unsigned>(sample.receipt.trigger), static_cast<unsigned>(sample.receipt.pad),
-                         static_cast<unsigned long long>(sample.receipt.frame), milliseconds,
-                         sample.source);
+            sorted[i] = milliseconds;
+            std::snprintf(text, sizeof text, "trigger=%u pad=%u frame=%llu observed_upper_ms=%.3f source=%s",
+                          static_cast<unsigned>(sample.receipt.trigger), static_cast<unsigned>(sample.receipt.pad),
+                          static_cast<unsigned long long>(sample.receipt.frame), milliseconds, sample.source);
+            std::fprintf(stderr, "%s\n", text);
+            if (report_) report_->line("LATENCY", text);
+        }
+        if (report_) {
+            // Input event to the block that played it, plus the device buffer the block
+            // still has to cross (one block at least; the backend may hold more).
+            const double block = 1000.0 * audio_.blockFrames() / std::max(audio_.sampleRate(), 1);
+            std::sort(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(count_));
+            const auto at = [&](double q) {
+                return count_ == 0 ? 0.0 : sorted[std::min(count_ - 1, static_cast<std::size_t>(q * static_cast<double>(count_)))];
+            };
+            std::snprintf(text, sizeof text,
+                          "n=%zu p50=%.2fms p95=%.2fms max=%.2fms block_ms=%.2f dropped=%u rejected=%zu",
+                          count_, at(0.50), at(0.95), count_ == 0 ? 0.0 : sorted[count_ - 1], block,
+                          static_cast<unsigned>(dropped), rejected_);
+            report_->line("LATENCY-SUMMARY", text);
         }
     }
 
@@ -76,6 +98,7 @@ private:
     };
 
     audio::AudioOutput& audio_;
+    SessionReport* report_;
     std::uint64_t frequency_;
     std::array<Sample, 1024> samples_{};
     std::array<Source, 512> sources_{};

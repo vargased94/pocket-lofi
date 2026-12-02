@@ -123,3 +123,35 @@ El motor aplica el ajuste de [ADR-027](../decisions/ADR-027.md) antes de cuantiz
 El ajuste permanece en cero en la aplicación. El valor configurable y su rango quedan pendientes de calibración.
 
 Pruebas: una hora sin deriva superior a un frame respecto a referencia a tempo fijo, eventos en límites de bloque, swing 50/57/60%, cuantización 0/50/100%, loop y offsets negativos, cambio de tempo/patrón, simultaneidad y grabación. Definir política de eventos tardíos y compensación de entrada medida.
+
+## Note repeat (ROLL, SMP-02)
+
+Según [ADR-037](../decisions/ADR-037.md). Select+Abajo (Shift+Abajo) en Perform recorre ROLL OFF → 1/8 → 1/16 → 1/32 y la cabecera muestra `ROLL 1/16`. El modo se aplica a las pulsaciones siguientes; ROLL OFF detiene todas las repeticiones en el bloque siguiente.
+
+- **Pulsación.** Suena enseguida, como siempre. Mientras se mantiene, el pad repite con velocity 100. Solo la liberación de la pulsación que empezó el roll lo detiene (se compara el identificador del trigger).
+- **Con el transporte en marcha.** Las repeticiones caen en la rejilla del secuenciador, con el swing del patrón en las semicorcheas impares. `SequencerClock::gridFrameFrom(from, división, swing)` da el primer frame de rejilla en o después de `from`, con el mismo cálculo de swing que `playTime`, y omite las líneas anteriores al ancla de tempo.
+- **Salto de media división.** La primera repetición se salta una línea que esté a menos de media división de la pulsación, para que un golpe justo antes de la línea no haga flam.
+- **Parado.** Sigue una rejilla libre desde la pulsación al tempo del patrón: la repetición k cae en `ancla + floor(k·n/d)`, con `n = ticks·rate·60` y `d = bpm·960`. Se calcula desde k, así que no deriva.
+- **Reanclaje.** Si el transporte arranca o para con un pad mantenido, `NoteRepeat::rebase` mueve el ancla al frame actual del nuevo dominio (reloj o dispositivo) sin un golpe extra.
+- **Callback.** Todo ocurre en audio con exactitud de frame: el bloque se parte en la repetición más próxima, se renderiza hasta ella y se dispara. El estado es fijo (`NoteRepeat`, 64 pads), sin heap ni locks, y el bucle está acotado a 4 × 64 repeticiones por bloque.
+- **Grabación.** Con REC armado, las repeticiones se graban como golpes en vivo. Con el transporte en marcha también van al historial de RECALL.
+
+Probado (`core.sampler`, `audio.sampler`): rejilla con y sin swing contra el frame en que el secuenciador toca el mismo golpe, salto de media división, liberación con otro identificador, pads fuera de rango, 1000 repeticiones libres a 97 BPM y 44,1 kHz sin deriva, reanclaje y, con el driver dummy, repeticiones a una semicorchea exacta (±1 frame), nada después de soltar y corte con ROLL OFF.
+
+## RECALL: grabación retroactiva (SMP-02)
+
+Según [ADR-036](../decisions/ADR-036.md).
+
+- **Historial en audio.** Con el transporte en marcha (no en SONG), el callback publica cada golpe que aplica, en vivo o repetido por ROLL, esté o no armado REC. Usa una cola SPSC propia de 256 entradas (`popHistory`); si se llena, el golpe se descarta y se cuenta (`droppedHistory`). Cada entrada lleva pad, velocity, posición dentro del patrón, identidad del patrón (generación × 16 + ranura) y frame del dispositivo, que no se reinicia con el transporte, así que las pasadas de dos arranques distintos no se mezclan.
+- **Anillo en main.** `HitHistory` (`src/core/hit_history.hpp`) guarda los últimos 512 golpes sin asignar memoria y descarta los de otra generación del proyecto.
+- **Recuperar.** El campo RECALL va después de CLEAR en el ciclo de X (teclado I) de SEQ; A (teclado L) inserta la **última pasada** del patrón editado: el golpe más reciente con esa identidad y los que quedan a menos de una pasada (`patternPassFrames`) antes que él. Se cuantizan con `quantizeHit` y el Q del patrón, como si REC hubiera estado activo. Los golpes que ya estaban no se duplican; si el patrón se llena, se avisa.
+
+Probado: última pasada, otra identidad, sin duplicados, patrón lleno, capacidad del anillo, la tecla A en RECALL, nada con el transporte parado y pad, velocity e identidad del historial.
+
+## Fase de pulso para DJFX
+
+`SequencerClock::framesSinceGrid(división)` devuelve los frames desde la última línea recta de esa división en el frame actual, o 0 con el transporte parado. El callback lo calcula al principio de cada bloque con la negra y lo pasa al master como `sinceBeat` para HALF TIME y RPT ([ADR-038](../decisions/ADR-038.md), DSP.md).
+
+## Limitación conocida: ROLL 1/32 grabado
+
+`Pattern::insert` rechaza el mismo pad en el mismo tick. Con REC o RECALL, la cuantización hacia la semicorchea puede juntar dos repeticiones de ROLL 1/32 en el mismo tick, y se pierde la mitad (ADR-036, ADR-037).

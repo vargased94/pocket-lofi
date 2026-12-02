@@ -42,7 +42,7 @@ read_input_profile(8bitdo-ultimate-c-bluetooth pocket_lofi_development)
 read_input_profile(rg35xxpro pocket_lofi_anbernic)
 configure_file(src/input/profiles.hpp.in generated/profiles.hpp @ONLY)
 
-add_executable(pocket-lofi apps/pocket-lofi/main.cpp src/ui/window.cpp src/input/diagnostics.cpp
+add_executable(pocket-lofi apps/pocket-lofi/main.cpp src/ui/window.cpp src/ui/session_report.cpp src/input/diagnostics.cpp
     src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp src/audio/beat_export.cpp src/storage/perform_kit.cpp src/storage/package.cpp src/ui/desktop_library.cpp)
 target_include_directories(pocket-lofi PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(pocket-lofi PRIVATE SDL2::SDL2 Threads::Threads)
@@ -152,7 +152,26 @@ if(BUILD_TESTING)
     add_test(NAME core.master_fx COMMAND master-fx-test)
     set_tests_properties(core.master_fx PROPERTIES TIMEOUT 30)
 
+    # Sampler features with audio and storage (ADR-036..039): PCM24, ducking,
+    # flatten, kit colours, mixer v4, skip-back, roll and history on the dummy driver.
+    add_executable(sampler-audio-test tests/sampler_audio.cpp src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp
+                   src/audio/beat_export.cpp src/storage/perform_kit.cpp src/storage/package.cpp src/ui/desktop_library.cpp)
+    target_include_directories(sampler-audio-test PRIVATE src)
+    target_link_libraries(sampler-audio-test PRIVATE SDL2::SDL2 Threads::Threads)
+    target_compile_definitions(sampler-audio-test PRIVATE SDL_MAIN_HANDLED)
+    configure_cpp_target(sampler-audio-test)
+    add_test(NAME audio.sampler COMMAND sampler-audio-test)
+    set_tests_properties(audio.sampler PROPERTIES ENVIRONMENT "SDL_AUDIODRIVER=dummy" TIMEOUT 60)
+
     # Pad channels (MX-01): core model and seqlock, then the MIX page controls.
+    # Sampler features (ADR-036..039): grid, note repeat, history, onsets, Chop
+    # modes and keys, ducking words and DJFX modes. Core only, no SDL.
+    add_executable(sampler-core-test tests/sampler_core.cpp)
+    target_include_directories(sampler-core-test PRIVATE src)
+    configure_cpp_target(sampler-core-test)
+    add_test(NAME core.sampler COMMAND sampler-core-test)
+    set_tests_properties(core.sampler PROPERTIES TIMEOUT 60)
+
     add_executable(mixer-test tests/mixer.cpp)
     target_include_directories(mixer-test PRIVATE src)
     target_link_libraries(mixer-test PRIVATE Threads::Threads)
@@ -227,10 +246,28 @@ if(BUILD_TESTING)
     target_compile_definitions(fx-input-test PRIVATE SDL_MAIN_HANDLED)
     configure_cpp_target(fx-input-test)
     add_test(NAME ui.fx_input COMMAND fx-input-test)
+
+    # Session report and callback load (CON-06).
+    add_executable(session-report-test tests/session_report.cpp src/ui/session_report.cpp)
+    target_include_directories(session-report-test PRIVATE src)
+    target_link_libraries(session-report-test PRIVATE Threads::Threads)
+    configure_cpp_target(session-report-test)
+    add_test(NAME ui.session_report COMMAND session-report-test)
     set_tests_properties(core.audio_command PROPERTIES TIMEOUT 30)
 
+    # Python tools (standard library only): tested when an interpreter is found.
+    find_package(Python3 3.9 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        foreach(tool analyze_report measure_latency)
+            add_test(NAME tools.${tool} COMMAND "${Python3_EXECUTABLE}" -B -m unittest test_${tool}
+                     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tools")
+        endforeach()
+    else()
+        message(STATUS "Python 3.9+ not found: tools.* tests skipped")
+    endif()
+
     # End-to-end driver: runs the real window with scripted keyboard events (tests/e2e).
-    add_executable(pocket-lofi-e2e tests/e2e/window_driver.cpp src/ui/window.cpp src/input/diagnostics.cpp
+    add_executable(pocket-lofi-e2e tests/e2e/window_driver.cpp src/ui/window.cpp src/ui/session_report.cpp src/input/diagnostics.cpp
         src/audio/diagnostic_tone.cpp src/audio/wav_clip.cpp src/audio/beat_export.cpp src/storage/perform_kit.cpp src/storage/package.cpp src/ui/desktop_library.cpp)
     target_include_directories(pocket-lofi-e2e PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_link_libraries(pocket-lofi-e2e PRIVATE SDL2::SDL2 Threads::Threads)

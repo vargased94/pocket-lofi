@@ -13,10 +13,13 @@
 #include "ui/fx_presets.hpp"
 #include "song_input.hpp"
 #include "latency_probe.hpp"
+#include "ui/session_report.hpp"
 #include "ui/workspace_controller.hpp"
 #include "ui/virtual_keyboard.hpp"
 #include "ui/desktop_library.hpp"
 #include "storage/perform_kit.hpp"
+#include "core/hit_history.hpp"
+#include "core/onset_detect.hpp"
 #include "theme_palettes.hpp"
 
 #include <SDL.h>
@@ -274,8 +277,26 @@ bool drawWaveform(SDL_Renderer* renderer, const Palette& palette, const Waveform
     return true;
 }
 
+// Pad colour tags (ADR-039): six tones taken from the theme, so every theme keeps its look.
+std::uint32_t blend(std::uint32_t a, std::uint32_t b) noexcept {
+    return (((a >> 16 & 0xffU) + (b >> 16 & 0xffU)) / 2) << 16 | (((a >> 8 & 0xffU) + (b >> 8 & 0xffU)) / 2) << 8 |
+           ((a & 0xffU) + (b & 0xffU)) / 2;
+}
+
+std::uint32_t padTagColor(const Palette& palette, int tag) noexcept {
+    switch (tag) {
+        case 1: return palette.accent;
+        case 2: return palette.foreground;
+        case 3: return palette.muted;
+        case 4: return blend(palette.accent, palette.background);
+        case 5: return blend(palette.accent, palette.foreground);
+        default: return blend(palette.muted, palette.accent);
+    }
+}
+
 bool drawPerform(SDL_Renderer* renderer, const Palette& palette, const PerformPadInput& padInput,
-                 const PerformWavPaths& paths, const Waveform& waveform, const PerformFont& font) {
+                 const PerformWavPaths& paths, const Waveform& waveform, const PerformFont& font,
+                 const audio::KitAssets& kit) {
     if (!drawWaveform(renderer, palette, waveform, 44, 43)) {
         return false;
     }
@@ -308,6 +329,11 @@ bool drawPerform(SDL_Renderer* renderer, const Palette& palette, const PerformPa
             !label(padNumber.data(), x + 4, y + 8, color, 6) ||
             !label(held ? "HELD" : currentGroup ? key : "", x + 53, y + 8, color, 6) ||
             !label(sample, sampleX, y + 19, color, 9)) {
+            return false;
+        }
+        // Colour tag: a stripe along the bottom edge of the pad.
+        if (kit[pad] && kit[pad].color != 0 &&
+            !fill(renderer, padTagColor(palette, kit[pad].color), {x + 2, y + padHeight - 4, padWidth - 4, 2})) {
             return false;
         }
     }
@@ -443,7 +469,46 @@ struct SettingsView {
     int frames = 0;
     std::string_view dataRoot;
     std::uint32_t droppedMeterBlocks = 0;
+    std::string_view loadText;   // SYSTEM monitor (ADR-039): callback load of the last second
+    std::string_view memoryText; // resident memory and kit audio
 };
+
+// SYSTEM monitor (ADR-039): callback load per second from the CON-06 histogram,
+// resident memory and the audio memory of the kit.
+struct SystemMonitorState {
+    audio::CallbackLoadSnapshot last{};
+    Uint32 at = 0;
+    std::string load = "-";
+    std::string memory = "-";
+};
+
+void updateSystemMonitor(SystemMonitorState& state, const audio::CallbackLoadSnapshot& now, std::size_t kitBytes,
+                         std::size_t skipBytes) {
+    std::uint64_t blocks = 0;
+    std::uint64_t weighted = 0;
+    std::size_t peak = 0;
+    for (std::size_t bin = 0; bin < now.histogram.size(); ++bin) {
+        const auto count = now.histogram[bin] >= state.last.histogram[bin] ? now.histogram[bin] - state.last.histogram[bin] : 0;
+        blocks += count;
+        weighted += count * bin;
+        peak = count != 0 ? bin : peak;
+    }
+    const auto overruns = now.overruns >= state.last.overruns ? now.overruns - state.last.overruns : 0;
+    std::array<char, 48> load{};
+    if (blocks == 0) {
+        std::snprintf(load.data(), load.size(), "NO AUDIO BLOCKS");
+    } else {
+        std::snprintf(load.data(), load.size(), "AVG %u%% PEAK %zu%%%s  LATE %llu", static_cast<unsigned>(weighted / blocks),
+                      peak, peak + 1 >= audio::CallbackLoadSnapshot::bins ? "+" : "", static_cast<unsigned long long>(overruns));
+    }
+    state.load = load.data();
+    std::array<char, 48> memory{};
+    const auto resident = residentKilobytes();
+    std::snprintf(memory.data(), memory.size(), "RSS %s  KIT %zu MB  SKIP %zu MB",
+                  resident ? (std::to_string(*resident / 1024) + " MB").c_str() : "-", kitBytes >> 20, skipBytes >> 20);
+    state.memory = memory.data();
+    state.last = now;
+}
 
 // GROOVE (GR-01): swing templates for the edited pattern.
 struct GrooveTemplate {
@@ -505,11 +570,14 @@ bool drawMix(SDL_Renderer* renderer, const Palette& palette, const PerformFont& 
     constexpr int barWidth = 80;
     constexpr int span = maxPadVolumeDb - minPadVolumeDb;
     constexpr std::array<std::string_view, mixFieldCount> fieldNames{"VOL", "PAN", "CUT", "BUS"};
-    constexpr std::array<std::string_view, mixBusFieldCount> busFieldNames{"VOL", "FILTER", "DRIVE"};
+    constexpr std::array<std::string_view, mixBusFieldCount> busFieldNames{"VOL", "FILTER", "DRIVE", "DUCK"};
     constexpr int zeroX = barX + barWidth * (0 - minPadVolumeDb) / span;
     const bool solos = mix.settings.anySolo();
     std::array<char, 32> heading{};
-    if (mix.cursor.buses()) {
+    if (mix.cursor.buses() && mix.cursor.row == mixSidechainRow) {
+        std::snprintf(heading.data(), heading.size(), "BUSES  SIDECHAIN %s",
+                      mix.cursor.busField == MixBusField::Filter ? "RELEASE" : "KEY");
+    } else if (mix.cursor.buses()) {
         std::snprintf(heading.data(), heading.size(), "BUSES  BUS %c  %s", static_cast<char>('A' + mix.cursor.row),
                       busFieldNames[static_cast<std::size_t>(mix.cursor.busField)].data());
     } else {
@@ -538,9 +606,11 @@ bool drawMix(SDL_Renderer* renderer, const Palette& palette, const PerformFont& 
             std::array<char, 16> name{};
             std::snprintf(name.data(), name.size(), "BUS %c  %d", static_cast<char>('A' + row), routed);
             std::array<char, 12> filter{};
-            std::snprintf(filter.data(), filter.size(), bus.filter >= maxBusFilter ? "FLT OFF" : "FLT %d", bus.filter);
+            std::snprintf(filter.data(), filter.size(), bus.filter >= maxBusFilter ? "F--" : "F%d", bus.filter);
             std::array<char, 12> drive{};
-            std::snprintf(drive.data(), drive.size(), bus.drive == 0 ? "DRV OFF" : "DRV %d", bus.drive);
+            std::snprintf(drive.data(), drive.size(), bus.drive == 0 ? "D--" : "D%d", bus.drive);
+            std::array<char, 12> duck{};
+            std::snprintf(duck.data(), duck.size(), bus.duck == 0 ? "DK--" : "DK%d", bus.duck);
             const int filled = barWidth * (bus.volumeDb - minPadVolumeDb) / span;
             if (!font.draw(renderer, name.data(), 9, y + 8, color, 8) ||
                 !fill(renderer, palette.surface, {barX, y, barWidth, 10}) ||
@@ -548,13 +618,30 @@ bool drawMix(SDL_Renderer* renderer, const Palette& palette, const PerformFont& 
                 !fill(renderer, palette.foreground, {zeroX, y - 1, 1, 12}) ||
                 !font.draw(renderer, mixVolumeText(bus.volumeDb).data(), 178, y + 8,
                            fieldColor(MixBusField::Volume), 8) ||
-                !font.draw(renderer, filter.data(), 214, y + 8, fieldColor(MixBusField::Filter), 7) ||
-                !font.draw(renderer, drive.data(), 254, y + 8, fieldColor(MixBusField::Drive), 7) ||
+                !font.draw(renderer, filter.data(), 210, y + 8, fieldColor(MixBusField::Filter), 7) ||
+                !font.draw(renderer, drive.data(), 236, y + 8, fieldColor(MixBusField::Drive), 7) ||
+                !font.draw(renderer, duck.data(), 262, y + 8, fieldColor(MixBusField::Duck), 7) ||
                 !font.draw(renderer, "M", 300, y + 8, bus.mute ? palette.accent : palette.muted, 8)) {
                 return false;
             }
         }
-        return font.draw(renderer, "PADS JOIN A BUS WITH THE BUS FIELD", 9, 61 + 4 * 18, palette.muted, 7);
+        // Sidechain (ADR-039): the key pad and the release of the ducking.
+        const bool sidechain = mix.cursor.row == mixSidechainRow;
+        const int y = 61 + static_cast<int>(mixSidechainRow) * 18;
+        std::array<char, 16> key{};
+        std::snprintf(key.data(), key.size(), "KEY %s",
+                      mix.settings.duckKey == noDuckKey ? "OFF"
+                                                        : padId(static_cast<std::size_t>(mix.settings.duckKey)).data());
+        std::array<char, 16> release{};
+        std::snprintf(release.data(), release.size(), "REL %dMS", mix.settings.duckRelease);
+        const auto sideColor = [&](MixBusField field) {
+            const bool edited = (field == MixBusField::Filter) == (mix.cursor.busField == MixBusField::Filter);
+            return sidechain && edited ? palette.accent : palette.foreground;
+        };
+        return font.draw(renderer, "SIDECHAIN", 9, y + 8, sidechain ? palette.accent : palette.foreground, 8) &&
+               font.draw(renderer, key.data(), 92, y + 8, sideColor(MixBusField::Volume), 8) &&
+               font.draw(renderer, release.data(), 178, y + 8, sideColor(MixBusField::Filter), 8) &&
+               font.draw(renderer, "PADS JOIN A BUS WITH THE BUS FIELD", 9, 61 + 5 * 18, palette.muted, 7);
     }
     // Per-pad level (MT-02): a line under the volume bar, -48..0 dBFS.
     const auto drawPadLevel = [&](std::size_t pad, int y) {
@@ -776,8 +863,18 @@ bool drawChop(SDL_Renderer* renderer, const Palette& palette, const PerformFont&
         const auto target = padId(chop.target());
         const auto current = paths[chop.target()] == nullptr ? std::string_view{"EMPTY PAD"}
                                                              : sampleName(paths[chop.target()]).substr(0, 18);
-        const auto last = padId(std::min<std::size_t>(chop.target() + count - 1, performPadCount - 1));
-        if (count > 1 && !chop.targetsFit()) {
+        const auto pads = chop.assignCount();
+        const auto last = padId(std::min<std::size_t>(chop.target() + pads - 1, performPadCount - 1));
+        if (chop.keys() != ChopKeys::Off && !chop.targetsFit()) {
+            std::snprintf(second.data(), second.size(), "16 KEYS DO NOT FIT FROM %s / PICK A01 B01 C01 D01",
+                          target.data());
+        } else if (chop.keys() != ChopKeys::Off && !chop.keysFit()) {
+            std::snprintf(second.data(), second.size(), "KEYS OUT OF PITCH RANGE / LOWER PITCH");
+        } else if (chop.keys() != ChopKeys::Off) {
+            std::snprintf(second.data(), second.size(), "ASSIGN %s KEYS FROM %+d TO %s-%s",
+                          chopKeysNames[static_cast<std::size_t>(chop.keys())].data(), chop.assignPitch(0),
+                          target.data(), last.data());
+        } else if (count > 1 && !chop.targetsFit()) {
             std::snprintf(second.data(), second.size(), "%u SLICES DO NOT FIT FROM %s", static_cast<unsigned>(count),
                           target.data());
         } else if (count > 1) {
@@ -791,6 +888,26 @@ bool drawChop(SDL_Renderer* renderer, const Palette& palette, const PerformFont&
                           chop.pitch(), mode.data(), target.data(), paths[chop.target()] == nullptr ? "" : "REPLACES ",
                           static_cast<int>(current.size()), current.data());
         }
+    } else if (chop.parameter() == ChopParam::Slices || chop.parameter() == ChopParam::Mode ||
+               chop.parameter() == ChopParam::Keys || chop.parameter() == ChopParam::Color) {
+        // Slicing, keys and colour (ADR-038/039): SL counts only in EQUAL mode.
+        std::array<char, 8> slices{};
+        if (chop.mode() == ChopSliceMode::Equal) {
+            std::snprintf(slices.data(), slices.size(), "%02d", chop.slices());
+        } else {
+            std::snprintf(slices.data(), slices.size(), "--");
+        }
+        std::array<char, 8> tag{};
+        if (chop.color() == 0) {
+            std::snprintf(tag.data(), tag.size(), "OFF");
+        } else {
+            std::snprintf(tag.data(), tag.size(), "%d", chop.color());
+        }
+        std::snprintf(second.data(), second.size(), "%s%cSL %s%cMODE %s%cKEYS %s%cTAG %s = %u PAD%s", source.data(),
+                      mark(ChopParam::Slices), slices.data(), mark(ChopParam::Mode),
+                      chopSliceModeNames[static_cast<std::size_t>(chop.mode())].data(), mark(ChopParam::Keys),
+                      chopKeysNames[static_cast<std::size_t>(chop.keys())].data(), mark(ChopParam::Color), tag.data(),
+                      static_cast<unsigned>(chop.assignCount()), chop.assignCount() == 1 ? "" : "S");
     } else {
         std::array<char, 8> choke{};
         if (chop.choke() == 0) {
@@ -960,7 +1077,9 @@ bool drawWorkspacePreview(SDL_Renderer* renderer, const Palette& palette, Worksp
                 {"CPU", std::to_string(SDL_GetCPUCount()) + " CORES  " + std::to_string(SDL_GetSystemRAM()) + " MB"},
                 {"AUDIO", audioLine + "  " + upper(audioDriver != nullptr ? audioDriver : "-")},
                 {"VIDEO", "640 X 480  " + upper(videoDriver != nullptr ? videoDriver : "-")},
-                {"METER DROPS", std::to_string(settings.droppedMeterBlocks)}};
+                {"METER DROPS", std::to_string(settings.droppedMeterBlocks)},
+                {"AUDIO LOAD", std::string{settings.loadText}},
+                {"MEMORY", std::string{settings.memoryText}}};
     } else if (page == WorkspacePage::Power) {
         int seconds = -1;
         int percent = -1;
@@ -983,11 +1102,15 @@ bool drawWorkspacePreview(SDL_Renderer* renderer, const Palette& palette, Worksp
     } else {
         return false;
     }
+    // Eight rows (SYSTEM) are packed closer so they end above the status bar.
+    const int pitch = info.size() > 6 ? 20 : 25;
+    const int rowHeight = info.size() > 6 ? 18 : 22;
     for (std::size_t row = 0; row < info.size(); ++row) {
-        const int y = 46 + static_cast<int>(row) * 25;
-        if (!fill(renderer, palette.surface, {7, y, 306, 22}) ||
-            !font.draw(renderer, info[row].first, 13, y + 14, palette.foreground, 8) ||
-            !font.draw(renderer, std::string_view{info[row].second}.substr(0, 30), 110, y + 14, palette.accent, 7)) {
+        const int y = 46 + static_cast<int>(row) * pitch;
+        if (!fill(renderer, palette.surface, {7, y, 306, rowHeight}) ||
+            !font.draw(renderer, info[row].first, 13, y + rowHeight - 8, palette.foreground, 8) ||
+            !font.draw(renderer, std::string_view{info[row].second}.substr(0, 36), 98, y + rowHeight - 8,
+                       palette.accent, 7)) {
             return false;
         }
     }
@@ -1079,6 +1202,13 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
         return false;
     }
 
+    if (page == WorkspacePage::Perform && audioOutput.roll() != RollDivision::Off) {
+        // Note repeat on (ADR-037).
+        const auto roll = std::string{"ROLL "} + rollNames[static_cast<std::size_t>(audioOutput.roll())].data();
+        if (!label(roll, 110, 37, palette.accent, 8)) {
+            return false;
+        }
+    }
     if (page == WorkspacePage::Perform) {
         for (std::size_t bank = 0; bank < performBankCount; ++bank) {
             const int x = bankButtonsLeft + static_cast<int>(bank) * bankButtonWidth;
@@ -1117,7 +1247,7 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
     const auto& waveform = page == WorkspacePage::Chop && kit[selected] && chop.ready() && chop.zoom() > 1 ? zoomed
         : !kit[selected] ? (page == WorkspacePage::Chop ? emptyWaveform : fallback)
         : page == WorkspacePage::Chop ? kit[selected].asset->waveform : kit[selected].waveform();
-    if (perform ? !drawPerform(renderer, palette, padInput, paths, waveform, font)
+    if (perform ? !drawPerform(renderer, palette, padInput, paths, waveform, font, kit)
                 : page == WorkspacePage::Song ? !drawSong(renderer, palette, font, song, chainPlayback)
                 : !drawWorkspacePreview(renderer, palette, page, font, paths, selected, waveform, keyboard,
                                         browser, chop, seq, fx, mix, settings, presets, record, groove)) {
@@ -1173,8 +1303,8 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
                       static_cast<unsigned>(song.selected + 1),
                       browser.controller ? "A CONFIRM   B CANCEL" : "L CONFIRM   K CANCEL");
     }
-    const auto hint = perform ? (browser.controller ? "DPAD PAD   SEL + L2 LOAD WAV"
-                                                   : "ARROWS PAD / BANK   SHIFT + 2 LOAD WAV")
+    const auto hint = perform ? (browser.controller ? "DPAD PAD  SEL+L2 LOAD  SEL+UP SKIP-BACK  SEL+DOWN ROLL"
+                                                   : "ARROWS PAD/BANK  SHIFT+2 LOAD  SHIFT+UP SKIP  SHIFT+DOWN ROLL")
         : page == WorkspacePage::Keyboard ? "ARROWS MOVE   L KEY   I DEL   J SPACE"
         : isWavBrowser(page) ? (browser.controller ? "DPAD BROWSE   A OPEN / ASSIGN   B BACK"
                                                           : "ARROWS BROWSE   ENTER ASSIGN   K BACK")
@@ -1191,6 +1321,9 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
             ? (browser.controller ? "A COPY PATTERN   X NEXT   B DONE" : "L COPY PATTERN   I NEXT   K DONE")
         : seqPage && seq.cursor.field == SeqField::Clear
             ? (browser.controller ? "A CLEAR PATTERN   X NEXT   B DONE" : "L CLEAR PATTERN   I NEXT   K DONE")
+        : seqPage && seq.cursor.field == SeqField::Recall
+            ? (browser.controller ? "A RECALL THE LAST PASS YOU PLAYED   X NEXT   B DONE"
+                                  : "L RECALL THE LAST PASS YOU PLAYED   I NEXT   K DONE")
         : page == WorkspacePage::Seq && seq.cursor.field != SeqField::None
             ? (browser.controller ? "DPAD CHANGE   X NEXT   B DONE" : "ARROWS CHANGE   I NEXT   K DONE")
         : page == WorkspacePage::Seq
@@ -1200,8 +1333,8 @@ bool drawWorkspace(SDL_Renderer* renderer, const Palette& palette, WorkspacePage
             ? (browser.controller ? "UP/DOWN TEMPLATE  A APPLY TO THE EDITED PATTERN  B BACK"
                                   : "UP/DOWN TEMPLATE  L APPLY TO THE EDITED PATTERN  ESC BACK")
         : page == WorkspacePage::Record
-            ? (browser.controller ? "A START / STOP  MAX 5 S  GOES TO THE SELECTED PAD  B BACK"
-                                  : "L START / STOP  MAX 5 S  GOES TO THE SELECTED PAD  ESC BACK")
+            ? (browser.controller ? "A REC 5 S  X SKIP-BACK 30 S  Y FLATTEN PAD  B BACK"
+                                  : "L REC 5 S  I SKIP-BACK 30 S  J FLATTEN PAD  ESC BACK")
         : page == WorkspacePage::Presets
             ? (browser.controller ? "UP/DOWN SELECT  A LOAD  X SAVE TO USER SLOT  B BACK"
                                   : "UP/DOWN SELECT  L LOAD  I SAVE TO USER SLOT  ESC BACK")
@@ -1297,7 +1430,7 @@ bool verifyFrame(SDL_Renderer* renderer, const Palette& palette, bool perform) {
 
 int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
               bool performDevelopment, const PerformWavPaths& padWavPaths, const PerformWavPaths& padLabels, const char* dataRoot,
-              const char* startupKit, bool latencyProbe, int audioFrames) {
+              const char* startupKit, bool latencyProbe, int audioFrames, SessionReport* report) {
     SDL_SetMainReady();
     // The diagnostic should show controller activity even before the window has focus.
     SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1", SDL_HINT_DEFAULT);
@@ -1428,10 +1561,19 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     reloadUserPresets();
     // Resample (RS-01): main collects the captured master output, then the library
     // saves it as samples/REC-NNN.wav and assigns it to the selected pad.
-    constexpr double recordSeconds = 5.0; // fits the 1 MiB WAV limit in stereo PCM16
+    constexpr double recordSeconds = 5.0; // resample length (MIXER.md); ADR-035 left it unchanged
     bool captureActive = false;
     bool recordingPending = false;
     std::vector<float> captured;
+    // Skip-back (ADR-036): requested, then copied once audio paused its ring, then
+    // saved as samples/SKIP-NNN.wav to the pad selected at the request.
+    bool skipBackWaiting = false;
+    bool skipBackSaving = false;
+    std::size_t skipBackPad = 0;
+    std::vector<float> skipBackTake;
+    // Retroactive recording (ADR-036): hits audio reported while the transport ran.
+    HitHistory hitHistory;
+    SystemMonitorState systemMonitor;
     std::size_t grooveRow = 0; // GROOVE page cursor (GR-01)
     Uint32 lastAutosave = SDL_GetTicks();
     std::string autosaveFingerprint;
@@ -1569,7 +1711,8 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                                                   SettingsView{appSettings, settingsCursor,
                                                                audioOutput.available() ? audioOutput.sampleRate() : 0,
                                                                audioOutput.available() ? audioOutput.blockFrames() : 0,
-                                                               dataRootText, audioOutput.droppedMeterBlocks()},
+                                                               dataRootText, audioOutput.droppedMeterBlocks(),
+                                                               systemMonitor.load, systemMonitor.memory},
                                                   PresetsView{presetCursor, userPresets, masterFx},
                                                   RecordView{captureActive, recordingPending,
                                                              static_cast<double>(captured.size() / 2) /
@@ -1642,7 +1785,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         if (kitPad) {
             const auto& clip = kitPad.asset->clip;
             if (chop.begin(pad, clip.sourceFrames(), clip.sourceRate(), kitPad.region, kitPad.pitch,
-                           kitPad.reverse, kitPad.loop, kitPad.gate, kitPad.choke, kitPad.profile)) {
+                           kitPad.reverse, kitPad.loop, kitPad.gate, kitPad.choke, kitPad.profile, kitPad.color)) {
                 chopAsset = kitPad.asset.get();
             }
         }
@@ -1837,6 +1980,33 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         }
         return redraw;
     };
+    // Grid slices follow the tempo of the pattern edited in SEQ; HITS detects the
+    // attacks of the region on main when the region or mode changed (ADR-038).
+    const auto refreshChop = [&] {
+        chop.setTempo(patterns[seqCursor.pattern].bpm);
+        if (!chop.needsOnsets()) {
+            return;
+        }
+        const auto& kitPad = audioOutput.kit()[chop.sourcePad()];
+        if (!kitPad || kitPad.asset.get() != chopAsset) {
+            chop.setOnsets(chop.region(), {});
+            return;
+        }
+        const auto& clip = kitPad.asset->clip;
+        const auto region = chop.region();
+        std::array<std::uint32_t, maxOnsets> found{};
+        std::size_t count = 0;
+        if (const auto view = mapRegion(region, clip.sourceFrames(), clip.frames()); view && clip.frames() != 0) {
+            const auto onsets = detectOnsets(clip.samples(), static_cast<std::uint32_t>(view->start),
+                                             static_cast<std::uint32_t>(view->end),
+                                             static_cast<std::uint32_t>(std::max(audioOutput.sampleRate(), 8'000)));
+            for (std::size_t i = 0; i < onsets.count; ++i) {
+                found[count++] = static_cast<std::uint32_t>(static_cast<std::uint64_t>(onsets.frames[i]) *
+                                                            clip.sourceFrames() / clip.frames());
+            }
+        }
+        chop.setOnsets(region, std::span<const std::uint32_t>{found.data(), count});
+    };
     // The target pad shares the source asset and stores only the region.
     const auto assignChop = [&] {
         if (library.busy() || browser.pendingAudio || !audioOutput.available()) {
@@ -1851,21 +2021,27 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
             browser.status = "PAD CHANGED / CHOP RESET";
             return;
         }
-        // One slice per pad from the target on, all published in one kit change.
-        const auto count = chop.sliceCount();
+        // One slice (or key, ADR-038) per pad from the target on, all published in one kit change.
+        const auto count = chop.assignCount();
+        const bool keys = chop.keys() != ChopKeys::Off;
         if (!chop.targetsFit()) {
-            browser.status = "SLICES DO NOT FIT / PADS UNCHANGED";
+            browser.status = keys ? "16 KEYS DO NOT FIT / PADS UNCHANGED" : "SLICES DO NOT FIT / PADS UNCHANGED";
+            return;
+        }
+        if (!chop.keysFit()) {
+            browser.status = "KEYS OUT OF PITCH RANGE / PADS UNCHANGED";
             return;
         }
         try {
             const auto asset = updated[source].asset;
             for (std::uint32_t index = 0; index < count; ++index) {
-                auto pad = audio::regionPad(asset, count > 1 ? chop.slice(index) : chop.region());
+                auto pad = audio::regionPad(asset, chop.assignRegion(index));
                 if (!pad) {
                     browser.status = "INVALID REGION / PADS UNCHANGED";
                     return;
                 }
-                pad->pitch = static_cast<std::int8_t>(chop.pitch());
+                pad->pitch = static_cast<std::int8_t>(chop.assignPitch(index));
+                pad->color = static_cast<std::uint8_t>(chop.color());
                 pad->reverse = chop.reverse();
                 pad->loop = chop.loop();
                 pad->gate = chop.gate();
@@ -1884,7 +2060,10 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         browser.pendingAudio = true;
         browser.stayAfterAudio = true;
         chop.cancelAssign();
-        if (count > 1) {
+        if (keys) {
+            browser.status = std::string{chopKeysNames[static_cast<std::size_t>(chop.keys())]} + " KEYS ON " +
+                             padId(target).data() + "-" + padId(target + count - 1).data();
+        } else if (count > 1) {
             browser.status = std::to_string(count) + " SLICES ASSIGNED TO " + padId(target).data() + "-" +
                              padId(target + count - 1).data();
         } else {
@@ -1893,6 +2072,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     };
     const auto handleChop = [&](const SDL_Event& event) {
         const auto outcome = handleChopEvent(chop, event);
+        refreshChop();
         if (outcome.command == ChopCommand::None) {
             return false;
         }
@@ -1920,6 +2100,19 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         return true;
     };
 
+    const auto startSkipBack = [&] {
+        if (skipBackWaiting || skipBackSaving || recordingPending || captureActive) {
+            browser.status = "STILL SAVING THE LAST RECORDING";
+        } else if (!audioOutput.available()) {
+            browser.status = "AUDIO UNAVAILABLE";
+        } else if (!audioOutput.requestSkipBack()) {
+            browser.status = "SKIP-BACK UNAVAILABLE";
+        } else {
+            skipBackWaiting = true;
+            skipBackPad = padInput.selectedPad();
+            browser.status = std::string{"SKIP-BACK TO "} + padId(skipBackPad).data();
+        }
+    };
     const auto flushReleases = [&] {
         padInput.takeReleases([&](std::size_t pad) {
             if (heldTriggers[pad] != 0) {
@@ -1929,7 +2122,48 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         });
     };
 
-    auto probe = latencyProbe ? std::make_unique<LatencyProbe>(audioOutput) : nullptr;
+    // CON-06: the monitor and its closing summary outlive the probe, so the latency
+    // lines come before the summary in the report.
+    std::optional<SessionMonitor> monitor;
+    struct MonitorSummary {
+        std::optional<SessionMonitor>& monitor;
+        const audio::AudioOutput& audio;
+        ~MonitorSummary() {
+            if (monitor) monitor->finish(audio.callbackLoad());
+        }
+    } monitorSummary{monitor, audioOutput};
+    if (report != nullptr && report->isOpen()) {
+        monitor.emplace(*report);
+        SDL_version linked{};
+        SDL_GetVersion(&linked);
+        char text[256];
+        std::snprintf(text, sizeof text, "pocket-lofi %s SDL compiled=%d.%d.%d linked=%d.%d.%d",
+                      POCKET_LOFI_VERSION, SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_PATCHLEVEL,
+                      linked.major, linked.minor, linked.patch);
+        report->line("SYSTEM", text);
+        report->line("SYSTEM", hostDescription());
+        const char* videoDriver = SDL_GetCurrentVideoDriver();
+        SDL_RendererInfo rendererInfo{};
+        int outputWidth = 0;
+        int outputHeight = 0;
+        SDL_GetRendererOutputSize(renderer.get(), &outputWidth, &outputHeight);
+        std::snprintf(text, sizeof text, "driver=%s renderer=%s output=%dx%d", videoDriver ? videoDriver : "none",
+                      SDL_GetRendererInfo(renderer.get(), &rendererInfo) == 0 ? rendererInfo.name : "unknown",
+                      outputWidth, outputHeight);
+        report->line("VIDEO", text);
+        const char* audioDriver = SDL_GetCurrentAudioDriver();
+        std::snprintf(text, sizeof text, "driver=%s %s counter_hz=%llu", audioDriver ? audioDriver : "none",
+                      audioOutput.status(), static_cast<unsigned long long>(SDL_GetPerformanceFrequency()));
+        report->line("AUDIO", text);
+        std::snprintf(text, sizeof text, "controller=%s mapped=%s", std::string{inputs.name()}.c_str(),
+                      inputs.mapped() ? "yes" : "no");
+        report->line("INPUT", text);
+        report->line("DATA", dataRootText);
+        report->line("LEGEND", "SEC: per second; audio pNN/max in % of the block deadline (1 % bins, "
+                               "p50=4% means 4-5 %), over = blocks past the deadline, late = block starts "
+                               "more than 1.5 periods apart; draw = main-thread frame cost");
+    }
+    auto probe = latencyProbe ? std::make_unique<LatencyProbe>(audioOutput, report) : nullptr;
     SDL_Event event{};
     while (true) {
         // A held Start needs a wake-up to fire the panic before it is released; a
@@ -1943,7 +2177,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         const bool probeWaiting = probe && probe->waiting();
         const int received = probeWaiting ? SDL_WaitEventTimeout(&event, 1)
                            : waitingForWork ? SDL_WaitEventTimeout(&event, 16)
-                           : performDevelopment ? SDL_WaitEventTimeout(&event, 5'000) // wakes for autosave (RC-01)
+                           : performDevelopment ? SDL_WaitEventTimeout(&event, monitor ? 250 : 5'000) // autosave (RC-01), report (CON-06)
                                                 : SDL_WaitEvent(&event);
         const auto inputCounter = probe && received == 1 && page == WorkspacePage::Perform
             ? SDL_GetPerformanceCounter() : 0;
@@ -2143,6 +2377,23 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                     patternDirty = true;
                 } else if (outcome.command == SeqCommand::PatternChanged) {
                     patternDirty = true;
+                } else if (outcome.command == SeqCommand::Recall) {
+                    // RECALL (ADR-036): the last pass played against this pattern, quantized.
+                    auto& target = patterns[seqCursor.pattern];
+                    bool full = false;
+                    const auto rate = static_cast<std::uint32_t>(audioOutput.available() ? audioOutput.sampleRate() : 48'000);
+                    const auto added = hitHistory.recall(editedPatternIdentity(), patternPassFrames(target, rate), target,
+                                                         seqCursor.quantize, &full);
+                    std::array<char, 48> message{};
+                    if (added != 0) {
+                        std::snprintf(message.data(), message.size(), "RECALLED %zu HITS TO PTN%02zu%s", added,
+                                      seqCursor.pattern + 1, full ? " / PATTERN FULL" : "");
+                        patternDirty = true;
+                    } else {
+                        std::snprintf(message.data(), message.size(), "%s",
+                                      full ? "PATTERN FULL" : "NOTHING TO RECALL / PLAY PADS WITH PLAY ON");
+                    }
+                    browser.status = message.data();
                 } else if (outcome.command == SeqCommand::Preview && audioOutput.triggerPad(outcome.pad) == 0) {
                     browser.status = audioOutput.available() ? "AUDIO QUEUE FULL / PAD SKIPPED" : "AUDIO UNAVAILABLE";
                 }
@@ -2159,6 +2410,25 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                     browser.status = "RECORDING MASTER OUT";
                 } else {
                     browser.status = "CAPTURE UNAVAILABLE";
+                }
+                redraw = true;
+            } else if (page == WorkspacePage::Record && key && (event.key.keysym.mod & KMOD_SHIFT) == 0 &&
+                       event.key.keysym.scancode == SDL_SCANCODE_I) {
+                startSkipBack();
+                redraw = true;
+            } else if (page == WorkspacePage::Record && key && (event.key.keysym.mod & KMOD_SHIFT) == 0 &&
+                       event.key.keysym.scancode == SDL_SCANCODE_J) {
+                // Flatten (ADR-038) the selected pad on the library worker.
+                const auto pad = padInput.selectedPad();
+                if (library.busy() || browser.pendingAudio || recordingPending || skipBackSaving) {
+                    browser.status = "STILL SAVING / TRY AGAIN";
+                } else if (!audioOutput.available()) {
+                    browser.status = "AUDIO UNAVAILABLE";
+                } else if (!audioOutput.kit()[pad]) {
+                    browser.status = std::string{"NO WAV ON PAD "} + padId(pad).data();
+                } else {
+                    library.flattenPad(pad, audioOutput.sampleRate(), audioOutput.kit());
+                    browser.status = std::string{"FLATTENING "} + padId(pad).data();
                 }
                 redraw = true;
             } else if (page == WorkspacePage::Groove && key && (event.key.keysym.mod & KMOD_SHIFT) == 0 &&
@@ -2235,6 +2505,21 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                     browser.status = audioOutput.setMasterFx(masterFx) ? "" : "FX REJECTED";
                 }
                 redraw = redraw || outcome != FxCommand::None;
+            } else if (page == WorkspacePage::Perform && key && (event.key.keysym.mod & KMOD_SHIFT) != 0 &&
+                       (event.key.keysym.scancode == SDL_SCANCODE_UP ||
+                        event.key.keysym.scancode == SDL_SCANCODE_DOWN)) {
+                // Select+Up: skip-back to the selected pad (ADR-036). Select+Down: ROLL
+                // OFF, 1/8, 1/16, 1/32 (ADR-037). Banks stay on Select+Left/Right.
+                if (event.key.keysym.scancode == SDL_SCANCODE_UP) {
+                    startSkipBack();
+                } else {
+                    const auto roll = nextRoll(audioOutput.roll());
+                    audioOutput.setRoll(roll);
+                    browser.status = roll == RollDivision::Off
+                        ? std::string{"ROLL OFF"}
+                        : std::string{"ROLL "} + rollNames[static_cast<std::size_t>(roll)].data() + " / HOLD A PAD";
+                }
+                redraw = true;
             } else if (page == WorkspacePage::Perform && selectPerformTarget(event, padInput)) {
                 browser.status.clear();
                 redraw = true;
@@ -2276,6 +2561,12 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                     redraw = redraw || page == WorkspacePage::Seq;
                 } else if (target.count == maxPatternEvents) {
                     browser.status = "PATTERN FULL / HIT NOT RECORDED";
+                }
+            }
+            // Retroactive history (ADR-036): only hits of this project generation.
+            for (HistoryHit item; audioOutput.popHistory(item);) {
+                if (item.patternIdentity / maxPatterns == patternGeneration) {
+                    hitHistory.add(item);
                 }
             }
             if (patternOperation) {
@@ -2349,9 +2640,10 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 for (const auto& pad : audioOutput.kit()) {
                     anyPad = anyPad || static_cast<bool>(pad);
                     std::array<char, 96> item{};
-                    std::snprintf(item.data(), item.size(), "%p %u %u %d %d%d%d %u %u|",
+                    std::snprintf(item.data(), item.size(), "%p %u %u %d %d%d%d %u %u %u|",
                                   static_cast<const void*>(pad.asset.get()), pad.region.start, pad.region.end, pad.pitch,
-                                  pad.reverse, pad.loop, pad.gate, pad.choke, static_cast<unsigned>(pad.profile));
+                                  pad.reverse, pad.loop, pad.gate, pad.choke, static_cast<unsigned>(pad.profile),
+                                  static_cast<unsigned>(pad.color));
                     fingerprint += item.data();
                 }
                 if (anyPad && fingerprint != autosaveFingerprint && !dataFolders.root.empty() && !library.busy() &&
@@ -2387,6 +2679,23 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                                       audioOutput.kit());
                 captured.clear();
             }
+            // Skip-back: copy once audio has paused its ring, then save like a recording.
+            if (skipBackWaiting) {
+                if (audioOutput.takeSkipBack(skipBackTake)) {
+                    skipBackWaiting = false;
+                    skipBackSaving = !skipBackTake.empty();
+                    browser.status = skipBackTake.empty() ? "NOTHING PLAYED IN THE LAST 30 S" : "SAVING SKIP-BACK";
+                    redraw = true;
+                } else if (!audioOutput.skipBackPending()) {
+                    skipBackWaiting = false;
+                }
+            }
+            if (skipBackSaving && !library.busy() && !browser.pendingAudio) {
+                skipBackSaving = false;
+                library.saveRecording(std::move(skipBackTake), audioOutput.sampleRate(), skipBackPad,
+                                      audioOutput.kit(), "SKIP");
+                skipBackTake.clear();
+            }
             // Meter: drain every block audio produced; redraw when the shown values change.
             for (MeterBlock block; audioOutput.popMeterBlock(block);) {
                 levelMeter.add(block);
@@ -2406,6 +2715,13 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                     redraw = true;
                 }
             }
+            // SYSTEM monitor: once per second while the page is shown.
+            if (page == WorkspacePage::System && SDL_GetTicks() - systemMonitor.at >= 1000U) {
+                systemMonitor.at = SDL_GetTicks();
+                updateSystemMonitor(systemMonitor, audioOutput.callbackLoad(), audio::kitBytes(audioOutput.kit()),
+                                    audioOutput.skipBackBytes());
+                redraw = true;
+            }
             // The playhead is redrawn only when its step changes.
             const auto step = audioOutput.playing() ? audioOutput.playStep() : patternSteps;
             if (page == WorkspacePage::Seq && step != drawnStep) {
@@ -2421,6 +2737,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         redraw = redraw || (received == 1 && event.type == SDL_WINDOWEVENT &&
                             event.window.event == SDL_WINDOWEVENT_EXPOSED);
         if (redraw) {
+            const auto frameStart = monitor ? SDL_GetPerformanceCounter() : 0;
             if (!drawFrame()) {
                 return reportError();
             }
@@ -2429,6 +2746,15 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
                 browser.status = saveScreenshot() ? "SCREENSHOT SAVED" : "SCREENSHOT FAILED";
             }
             SDL_RenderPresent(renderer.get());
+            if (monitor) {
+                monitor->frame(1000.0 * static_cast<double>(SDL_GetPerformanceCounter() - frameStart) /
+                               static_cast<double>(SDL_GetPerformanceFrequency()));
+            }
+        }
+        if (monitor) {
+            monitor->page(workspaceTitles[static_cast<std::size_t>(page)]);
+            monitor->status(browser.status);
+            monitor->tick(SDL_GetTicks(), [&] { return audioOutput.callbackLoad(); });
         }
     }
     return reportError();

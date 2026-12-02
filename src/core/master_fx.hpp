@@ -45,10 +45,12 @@ inline constexpr std::array<std::string_view, 13> fxSyncNames{"OFF",  "1/32", "1
 inline constexpr int maxFxSync = 12;
 inline constexpr int minFxIsolator = -24; // kill
 inline constexpr int maxFxIsolator = 6;
-enum class DjfxMode : std::uint8_t { Off, Stutter4, Stutter8, Stutter16, Stutter32, Reverse };
-inline constexpr std::array<std::string_view, 6> djfxNames{"OFF", "STUT 1/4", "STUT 1/8", "STUT 1/16", "STUT 1/32",
-                                                           "REVERSE"};
-inline constexpr int maxFxDjfx = 5;
+enum class DjfxMode : std::uint8_t { Off, Stutter4, Stutter8, Stutter16, Stutter32, Reverse, TapeStop, HalfTime,
+                                     Repeat4, Repeat8, Repeat16 };
+inline constexpr std::array<std::string_view, 11> djfxNames{"OFF",      "STUT 1/4", "STUT 1/8",  "STUT 1/16",
+                                                             "STUT 1/32", "REVERSE", "TAPE STOP", "HALF TIME",
+                                                             "RPT 1/4",  "RPT 1/8",  "RPT 1/16"};
+inline constexpr int maxFxDjfx = 10; // 6..10 added by ADR-038
 
 enum class MasterFxParam : std::uint8_t {
     Cutoff, Resonance, CrushBits, CrushRate, GainDb, Vinyl, Crackle, Tape, Hiss, Wow,
@@ -188,7 +190,8 @@ struct MasterFxSettings {
     // 7-13 resonance, 14-17 bits - 2, 18-22 rate - 1, 23-28 gain + 24, then
     // 7 bits each for vinyl (29), crackle (36), tape (43), hiss (50), wow (57).
     // Second: 7 bits each for delay (0), time - 1 (7), feedback (14), reverb (21), size (28),
-    // then sync (35, 4 bits), isolator low/mid/high + 24 (39/45/51, 6 bits each), DJFX (57, 3 bits).
+    // then sync (35, 4 bits), isolator low/mid/high + 24 (39/45/51, 6 bits each), DJFX (57, 4 bits
+    // since ADR-038; 3 bits before, so older words still unpack).
     struct Words {
         std::uint64_t first = 0;
         std::uint64_t second = 0;
@@ -212,7 +215,7 @@ struct MasterFxSettings {
         };
         const auto a = words.first;
         const auto b = words.second;
-        if ((b >> 60) != 0) {
+        if ((b >> 61) != 0) {
             return false; // unused bits must stay clear
         }
         const MasterFxSettings settings{field(a, 0, 7),
@@ -234,7 +237,7 @@ struct MasterFxSettings {
                                         field(b, 39, 6) + minFxIsolator,
                                         field(b, 45, 6) + minFxIsolator,
                                         field(b, 51, 6) + minFxIsolator,
-                                        field(b, 57, 3)};
+                                        field(b, 57, 4)};
         if (!settings.valid()) {
             return false;
         }
@@ -245,7 +248,7 @@ struct MasterFxSettings {
 static_assert(maxFxCutoff < 128 && maxFxResonance < 128 && maxFxCrushBits - minFxCrushBits < 16 &&
                   maxFxCrushRate - minFxCrushRate < 32 && maxFxGainDb - minFxGainDb < 64 && maxFxAmount < 128 &&
                   maxFxDelayTime - minFxDelayTime < 128 && maxFxFeedback < 128 && maxFxSync < 16 &&
-                  maxFxIsolator - minFxIsolator < 64 && maxFxDjfx < 8,
+                  maxFxIsolator - minFxIsolator < 64 && maxFxDjfx < 16,
               "Master FX settings must fit their packed fields.");
 
 // Cutoff 0..99 maps exponentially to 20 Hz..~18.6 kHz (100 is off).
@@ -358,9 +361,12 @@ public:
     // Momentary DJFX (FX-05): engaged while held, if a DJFX mode is chosen.
     void setMomentary(bool held) noexcept {
         if (prepared_) {
-            djfx_.engage(held && settings_.djfx != 0, settings_.djfx, tempo_);
+            djfx_.engage(held && settings_.djfx != 0, settings_.djfx, tempo_, sinceBeat_);
         }
     }
+    // Frames since the latest beat line of the transport, 0 when stopped (ADR-038):
+    // the repeat modes start their loop on the grid. Audio thread, per block.
+    void setBeatPhase(std::uint64_t framesSinceBeat) noexcept { sinceBeat_ = framesSinceBeat; }
     // Noise seed for crackle and hiss; applied now and by every reset.
     void setSeed(std::uint32_t seed) noexcept {
         seed_ = seed;
@@ -662,6 +668,7 @@ private:
     }
 
     MasterFxSettings settings_{};
+    std::uint64_t sinceBeat_ = 0;
     int sampleRate_ = 0;
     std::size_t maxBlock_ = 0;
     std::uint32_t rampFrames_ = 0;

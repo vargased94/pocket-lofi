@@ -2,6 +2,104 @@
 
 ## Último incremento
 
+DEMO-03 v2 (2026-12-02): el guion SATIE usa las funciones de SMP-02. El detalle y las mediciones están en `docs/user-guide/BEAT_DEMOS.md` («SATIE v2»).
+
+- **Archivos:**
+  - `tools/demo/session_satie.py` (reloj de pasos para colocar HALF TIME, ROLL y TAPE STOP en la SONG);
+  - `tools/demo/prep_satie.sh` (PCM24);
+  - `tests/e2e/window_driver.cpp` y su README (`down`/`up`);
+  - docs del port.
+- **Ensayo sin ventana** (`--audio-frames 1024`):
+  - estados `RECALLED 12 HITS TO PTN02`, `6 SLICES ASSIGNED TO D01-D06`, `FLATTENED FLAT-001.WAV TO B04` y `RECORDED SKIP-001.WAV TO A06`;
+  - kit v9 y mixer v4 con DUCK;
+  - analizador PASA. CTest 30/30 en desktop-release.
+- **Avisos:**
+  - **Driver `disk` con 128 frames.** Va un 14,7 % más rápido que el reloj real, así que el ensayo sin ventana debe usar 1024 frames para RECALL.
+  - **Una muestra a 1,0.** Llega al techo del limitador con GAIN +4 dB, que es intencionado. Hay que escucharlo.
+  - **Repeticiones en vivo en macOS.** Hay que usar una carpeta de datos nueva: `FLAT-*` y `SKIP-*` se ordenan antes que `satie-*` en SELECT WAV.
+- **Pendiente:** escucha humana; el ensayo en la RG35XX Pro (CON-06) con el port nuevo.
+
+## Incremento anterior
+
+SMP-02 / ADR-036 a ADR-039 (2026-12-02), aprobadas por delegación de Eduardo.
+
+- **Qué hay.** Las once propuestas de `docs/research/SAMPLERS_REFERENCIA.md`; la tabla «Estado de implementación» de ese archivo dice qué ADR y qué prueba cubre cada una.
+- **Código nuevo:** `src/core/note_repeat.hpp`, `hit_history.hpp` y `onset_detect.hpp`. Cambios en `wav_clip`, `diagnostic_tone` (anillo de skip-back, cola de historial, roll en el callback), `chop_editor`, `mixer`, `dj_fx`, `master_fx`, `perform_kit` (kit v9, mixer v4), `beat_export` (`renderPadOffline`), `desktop_library` (`flattenPad`, prefijo SKIP) y `window.cpp`.
+- **Controles cambiados.** Con el mando, Select+Arriba/Abajo eran banco (duplicando Select+Izquierda/Derecha) y ahora son skip-back y ROLL. En el teclado: Shift+Arriba/Abajo.
+- **Arreglos que salieron al probar:**
+  - el historial usa el frame del dispositivo (el del transporte vuelve a 0 en cada PLAY y RECALL recuperaba 12 golpes en vez de 3);
+  - el pad clave no deja un ataque de ducking pendiente si no hay pads en buses;
+  - el mensaje de FX del kit menciona el formato 9.
+- **Pruebas reales:**
+  - CTest 30/30 en desktop-debug, desktop-release y desktop-sanitizers (macOS) y en la VM aarch64.
+  - E2E `tests/e2e/scenarios/sampler-features.txt` (release, driver disk):
+    - ROLL 1/16 dio 10 golpes en 1,5 s a una semicorchea;
+    - `SKIP-001.wav` asignado a A03;
+    - «RECALLED 3 HITS TO PTN01»;
+    - TAG 3, `FLAT-001.wav`, DK100 y KEY A01 en MIX, DJFX ON y SYSTEM con AUDIO LOAD y MEMORY;
+    - sin NaN ni recortes, 0 bloques fuera de plazo, pico de carga 12–19 %;
+    - `tools/analyze_report.py` PASA.
+  - Regresión e2e: seq-edit, rec-overdub, mix-channels, dj, resample y profile con estado 0 y analizador PASA.
+- **Port.** `build/portmaster/pocketlofi.zip`, 3 470 111 bytes, 36 entradas, sha256 `0fe9c0529223c1c94af8bf97dece42236a7756d1fa76c9ca261f64513bd47070`.
+- **Pendiente en la consola:**
+  - RSS con el anillo (≈ 11 MiB) y dos kits;
+  - coste de ROLL 1/32 en varios pads;
+  - escucha de half-time, tape stop y ducking;
+  - los atajos nuevos con el mando;
+  - revisar la ergonomía de MIX: la vista BUSES conserva la fila, así que desde la fila 3 de pads se entra en SIDECHAIN.
+- **Limitación conocida.** ROLL 1/32 grabado o recuperado pierde golpes al cuantizar a 1/16, porque el patrón no admite el mismo pad en el mismo tick.
+
+## Incremento previo (SATIE v1 y CON-06)
+
+CON-07, KIT-01 y SMP-01/ADR-035 (2026-12-02).
+
+- **Analizador.** `python3 tools/analyze_report.py ensayos/FECHA-HORA --html analisis.html`.
+  - Sale con 0 (PASA), 1 (FALLA) o 2 (INCOMPLETO).
+  - Fallos: p99 ≥ 50 %, bloques fuera de plazo (con página y última acción), estado del guion distinto de 0 o pasos sin respuesta de la app.
+  - Avisos: duración menor de 30 min, `late` > 0,1 %, frames de más de 16,7 ms, memoria creciente, latencia p95 > 10 ms, gobernador y errores de `log.txt`.
+  - Probado con los informes de la Mac (PASA, p99 3 %) y de la VM (FALLA: 4 bloques en PERFORM, SEQ, MIX y SONG).
+- **KIT-01.** `docs/research/DESIGN_KIT_V1.md`. El kit tiene 577 archivos (faltan 16 WAV); se registró qué está adoptado, qué es experimental y qué es histórico, más 16 conflictos.
+  - Pendientes que tocan archivos vigentes: SYSTEM.md (512 frames), INPUT_UI.md línea 4 (Select + izquierda/derecha y Select + abajo) y `config/defaults/settings.json` (`retainedGenerations` 5 frente a las 3 ranuras de ADR-034).
+- **SMP-01 / ADR-035 (aprobada).** WAV de hasta 30 s.
+  - `src/audio/wav_clip.hpp` define `maxWavSeconds`, `maxWavFileBytes` y `maxConvertedClipBytes`.
+  - `SDL_ConvertAudio` necesita un buffer de `len_mult` veces el archivo (8 para 44,1 kHz en estéreo): se acota a 48 MiB en el worker y luego se copia solo el clip. Por encima de 96 kHz el máximo es de unos 16 s.
+  - Se descartó `SDL_AudioStream` porque pierde el final del remuestreo en SDL2.
+  - Prueba `longSamples` en `audio.tone`.
+  - E2E: un WAV de 30 s a 44,1 kHz se cargó en unos 50 ms y el de 31 s se rechazó.
+
+Pruebas: CTest 28/28 en debug, release y ASan/UBSan (macOS) y en la VM aarch64; `python3 -m unittest` 13/13 en `tools/`. Pendiente en la consola: RSS, tiempo de carga y autoguardado con clips de 30 s.
+
+Port reconstruido con todo lo anterior: `orb -m plf-build -u root packaging/portmaster/build-port.sh`, CTest 28/28 en aarch64, comprobación de glibc superada (máximo GLIBC_2.17). `build/portmaster/pocketlofi.zip`: 3 408 884 bytes, 36 entradas con «Pocket Lo-Fi Ensayo.sh» y `ensayo/`, sha256 `839cea105c9abbaa05441659c15248fb39bf01036994ac0ebdc36e6c9ac1210a`.
+
+## Incrementos más antiguos
+
+CON-06 y DEMO-03 (2026-12-02).
+
+- **Ensayo automático.** El port trae «Pocket Lo-Fi Ensayo.sh».
+  - Ejecuta `tools/pocket-lofi-e2e.aarch64 ensayo/ensayo.txt` (guion SATIE v2 en modo `console`, ≈ 8 min) sobre una carpeta nueva `ensayos/FECHA-HORA/`.
+  - Escribe `informe.txt` y `log.txt` (firmware, CPU, gobernador).
+  - Leer el informe:
+    - `INPUT mode=` dice qué vía de entrada usó.
+    - Hay `STEP`/`NOTE` por acción y `PAGE`/`STATUS` por respuesta de la app.
+    - Hay una línea `SEC` por segundo: carga del callback en % del plazo (casillas del 1 %), `over` (fuera de plazo), `late` (arranques a más de 1,5 periodos), frames, coste de dibujo y RSS.
+    - Al final vienen `LATENCY` (40 golpes en Perform más los del jam) y `SUMMARY`.
+- **Medición en audio.** Dos lecturas de `SDL_GetPerformanceCounter` por bloque y `CallbackLoad::record` (contadores atómicos, `src/audio/callback_load.hpp`). Main lee el snapshot una vez por segundo (`SessionMonitor`, `src/ui/session_report.hpp`).
+- **Entrada en la consola.** `input::Diagnostics` abre un único mando, el primero con mapeo. Si ya hay uno abierto, el arnés empuja `SDL_CONTROLLERBUTTON*`/`AXISMOTION` con su identificador. `--builtin-pad-test` reproduce ese caso en escritorio.
+- **SATIE.** `tools/demo/fetch_satie.sh` y `prep_satie.sh` dejan los samples en `userdata/satie/samples`. `build-port.sh` los empaqueta si existen (variable `SATIE_SAMPLES`). Sin ellos construye el port sin el ensayo y avisa.
+
+Pruebas:
+- CTest 26/26 en debug, release y ASan/UBSan (macOS) y en la VM aarch64.
+- E2E `fx-master` con ASan/UBSan e informe: sin errores.
+- Ensayo `console` sin ventana en macOS y con el binario aarch64 empaquetado en la VM, ambos con `--builtin-pad-test`: 1937 pasos, 91 estados y kit SATIE idéntico al de la sesión en vivo.
+  - Latencia del arnés: p50 3,2 ms en macOS y 7,2 ms en la VM.
+  - VM: 4 bloques aislados fuera de plazo (pico 282 %) y `late` alto. Es el driver disk escribiendo en la carpeta compartida de OrbStack; no es evidencia de la consola.
+
+Pendiente:
+- Primera ejecución en la RG35XX Pro (REL-10): instalar el zip, lanzar «Pocket Lo-Fi Ensayo» sin tocar los controles y traer `ensayos/FECHA-HORA/`.
+- Riesgo: si la SDL de muOS no entrega los eventos inyectados, el informe tendrá `STEP` sin `PAGE`/`STATUS`.
+- El ensayo no sustituye los 30 min de S0-08.
+
+
 0.9 en escritorio (GR-01, SY-01, PF-01 y DOC-01). Versión 0.9.0.
 - **Páginas.** GROOVE (SEQ F2) aplica plantillas de swing (`grooveTemplates` en `window.cpp`); SYSTEM, MIDI y POWER (SETTINGS F1/F2/F3) muestran información en vivo con `SDL_GetPowerInfo`.
 - **Rendimiento.** `tests/perf_bench.cpp` (ejecutable `perf-bench`, fuera de CTest) mide el peor caso por bloque. macOS arm64 release: 128 frames p50 93,9 µs (3,5 %), p99 97,9 µs (3,7 %), máximo 123,1 µs (4,6 %). En la VM Linux aarch64 (OrbStack sobre Apple Silicon, no la consola): p99 3,6 % (128), 3,3 % (256) y 3,4 % (512); un máximo aislado de 36,9 % con 128 frames. Un Cortex-A53 rinde bastante menos: la medida que cuenta es la de la consola.

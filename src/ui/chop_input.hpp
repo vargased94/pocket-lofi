@@ -70,7 +70,8 @@ struct ChopOutcome {
 //   X (I)             mark next marker (start, then end)
 //   Y (J)             choose target pad, or confirm target
 //   L1 (1) / R1 (3)   mark start / end at the cursor
-//   L2 (2) / R2 (4)   change the chosen parameter (pitch by one semitone)
+//   L2 (2) / R2 (4)   change the chosen parameter (pitch by one semitone); after
+//                     ZOOM come MODE (EQUAL, 1/4, 1/8, 1/16, HITS), KEYS and TAG (ADR-038/039)
 //   Select+Up/Down    undo / redo region and sound edits (Shift+arrows on desktop)
 [[nodiscard]] inline ChopOutcome handleChopEvent(ChopEditor& editor, const SDL_Event& event) noexcept {
     if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
@@ -148,6 +149,7 @@ struct ChopOutcome {
                 case ChopParam::Choke: return redraw(true, "CHOKE GROUPS OFF AND 1-16");
                 case ChopParam::Slices: return redraw(true, "SLICES 1-16");
                 case ChopParam::Zoom: return redraw(true, "ZOOM 1X-16X");
+                case ChopParam::Color: return redraw(true, "TAG OFF AND 1-6");
                 default: return redraw(true, "STEP LIMIT");
             }
         }

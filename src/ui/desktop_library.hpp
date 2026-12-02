@@ -62,8 +62,14 @@ public:
     void save(std::string name, audio::KitAssets assets, std::vector<Pattern> patterns = {},
               PatternChain song = {}, MasterFxSettings fx = {}, MixerSettings mixer = {});
     // Resample (RS-01): writes interleaved stereo float samples as samples/REC-NNN.wav
-    // (PCM16, never overwriting) and assigns it to pad, like an import.
-    void saveRecording(std::vector<float> samples, int rate, std::size_t pad, audio::KitAssets assets);
+    // (PCM16, never overwriting) and assigns it to pad, like an import. Skip-back
+    // (ADR-036) uses the prefix SKIP.
+    void saveRecording(std::vector<float> samples, int rate, std::size_t pad, audio::KitAssets assets,
+                       std::string prefix = "REC");
+    // Flatten (ADR-038): renders the pad as it plays into samples/FLAT-NNN.wav and
+    // puts it on the same pad, keeping loop, gate, choke and colour; pitch, reverse,
+    // region and sound profile are baked in. The old WAV stays where it is used.
+    void flattenPad(std::size_t pad, int rate, audio::KitAssets assets);
     // Recovery (RC-01): the whole session into recovery/auto-<slot + 1> (replacing that
     // slot's previous autosave). Opening a listed autosave works like opening a kit.
     static constexpr int autosaveSlots = 3;

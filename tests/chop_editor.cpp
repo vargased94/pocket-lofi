@@ -167,7 +167,7 @@ bool parameterList() {
         editor.loop() || editor.parameter() != ChopParam::Pitch) {
         return false;
     }
-    // Down: REV, LOOP, GATE, CHOKE, PROFILE, SLICES, ZOOM, then wraps to STEP; up wraps back to ZOOM.
+    // Down: REV, LOOP, GATE, CHOKE, PROFILE, SLICES, ZOOM, MODE, KEYS, TAG, then wraps to STEP; up wraps back to TAG.
     if (!editor.selectParameter(1) || editor.parameter() != ChopParam::Reverse || !editor.adjust(-1) ||
         editor.reverse() || !editor.adjust(1) || !editor.reverse() ||
         !editor.selectParameter(1) || editor.parameter() != ChopParam::Loop || !editor.adjust(1) || !editor.loop() ||
@@ -183,9 +183,14 @@ bool parameterList() {
         editor.profile() != pocket_lofi::SoundProfile::Analog ||
         !editor.selectParameter(1) || editor.parameter() != ChopParam::Slices ||
         !editor.selectParameter(1) || editor.parameter() != ChopParam::Zoom ||
+        // ADR-038: MODE, KEYS and TAG follow ZOOM before the list wraps to STEP.
+        !editor.selectParameter(1) || editor.parameter() != ChopParam::Mode ||
+        !editor.selectParameter(1) || editor.parameter() != ChopParam::Keys ||
+        !editor.selectParameter(1) || editor.parameter() != ChopParam::Color ||
         !editor.selectParameter(1) || editor.parameter() != ChopParam::Step ||
         !editor.adjust(-1) || editor.step() != ChopEditor::defaultStep + 1 ||
-        !editor.selectParameter(-1) || editor.parameter() != ChopParam::Zoom || editor.adjust(0) ||
+        !editor.selectParameter(-1) || editor.parameter() != ChopParam::Color ||
+        !editor.selectParameter(-3) || editor.parameter() != ChopParam::Zoom || editor.adjust(0) ||
         !editor.selectParameter(-3) || editor.parameter() != ChopParam::Choke) {
         return false;
     }
@@ -256,8 +261,10 @@ bool slicesAndZoom() {
         static_cast<void>(editor.adjust(1));
     }
     ChopEditor tiny;
-    // Up twice from PITCH wraps to ZOOM; a 3-frame clip never shows less than one frame.
-    const bool tinyView = tiny.begin(0, 3, 1000, {0, 3}) && tiny.selectParameter(-2) && tiny.adjust(1) &&
+    // Up five times from PITCH wraps past TAG, KEYS and MODE to ZOOM (ADR-038); a 3-frame clip never
+    // shows less than one frame.
+    const bool tinyView = tiny.begin(0, 3, 1000, {0, 3}) && tiny.selectParameter(-5) &&
+                          tiny.parameter() == ChopParam::Zoom && tiny.adjust(1) &&
                           tiny.adjust(1) && tiny.viewLength() == 1;
     return centred && clampedEnd && editor.zoom() == 16 && editor.viewLength() == 62 &&
            editor.viewStart() == 938 && tinyView;

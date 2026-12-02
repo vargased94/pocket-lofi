@@ -310,6 +310,8 @@ bool seqEditing() {
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Pattern ||
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Copy ||
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Clear ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Recall || // ADR-036
+        key(SDL_SCANCODE_L).command != SeqCommand::Recall || cursor.field != SeqField::Recall || // A recalls
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::None ||
         key(SDL_SCANCODE_1).status != "NO MORE BARS" || key(SDL_SCANCODE_3).command != SeqCommand::Redraw ||
         key(SDL_SCANCODE_3).command != SeqCommand::Redraw || cursor.bar != 2 || key(SDL_SCANCODE_3).status != "NO MORE BARS") {
@@ -339,6 +341,7 @@ bool seqEditing() {
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Pattern ||
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Copy ||
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Clear ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Recall || // ADR-036
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::None ||
         key(SDL_SCANCODE_K).command != SeqCommand::PatternChanged) {
         return false;
@@ -386,6 +389,7 @@ bool seqEditing() {
     cursor.pattern = 0;
     if (key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Copy ||
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Clear ||
+        key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::Recall || // ADR-036
         key(SDL_SCANCODE_I).command != SeqCommand::Redraw || cursor.field != SeqField::None ||
         key(SDL_SCANCODE_K).command != SeqCommand::PatternChanged) {
         return false;

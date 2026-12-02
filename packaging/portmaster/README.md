@@ -6,6 +6,7 @@ Paquete `pocketlofi.zip` para PortMaster. Objetivo: muOS 2606.0 Andromeda (kerne
 
 ```
 Pocket Lo-Fi.sh                 lanzador (convenciones de PortMaster)
+Pocket Lo-Fi Ensayo.sh          ensayo automático con informe (CON-06), si se empaquetó
 pocketlofi/
   pocket-lofi.aarch64           binario nativo
   port.json  gameinfo.xml  README.md  screenshot.png
@@ -15,6 +16,9 @@ pocketlofi/
   userdata/exports/             beats exportados a WAV (R1) y paquetes .plkit (L1)
   userdata/imports/             paquetes .plkit para importar (PKG en Projects)
   tools/perf-bench.aarch64      medición del coste de render (PF-01), por SSH
+  tools/pocket-lofi-e2e.aarch64 arnés que ejecuta el ensayo automático (CON-06)
+  ensayo/                       guion SATIE (modo console), samples y PROVENANCE.txt
+  ensayos/FECHA-HORA/           resultados de cada ensayo (se crea al ejecutarlo)
 ```
 
 El binario solo necesita `libSDL2-2.0.so.0` del sistema (SDL ≥ 2.0.14) y glibc ≥ 2.17. libstdc++ y libgcc van enlazadas de forma estática. Se usa la SDL2 de muOS, que incluye sus parches para Mali; no se empaqueta otra.
@@ -45,6 +49,29 @@ Lista corta:
 8. En Projects, con nombre puesto, R1 exporta el beat a `ports/pocketlofi/userdata/exports/NOMBRE.wav`; cópialo a un ordenador y escúchalo.
 
 **Si el audio cruje**, edita `Pocket Lo-Fi.sh` en la SD y cambia `AUDIO_FRAMES=128` por `256` (o `512`). Valores admitidos: 128, 256, 512 y 1024; otro valor impide arrancar y `log.txt` muestra la línea de uso. Bloques mayores suman latencia: 512 frames son 10,7 ms a 48 kHz. La línea `AUDIO … f` del log confirma el bloque negociado.
+
+## Ensayo automático (CON-06)
+
+**Pocket Lo-Fi Ensayo** aparece en Ports junto a la app. Reproduce sola la sesión SATIE v2 en unos 8 minutos:
+- carga la batería y los dos sampleos de Satie (PCM24) y los chopea en Chop, con KEYS, HITS y TAG;
+- aplana B04 y programa tres patrones; en PTN02 entra una melodía tocada en vivo con RECALL;
+- aplica FX, mezcla y ducking por sidechain;
+- toca la SONG con HALF TIME, ROLL y TAPE STOP, guarda los últimos 30 s con skip-back y muestra SYSTEM;
+- guarda el kit y termina con 40 golpes de pad para medir latencia. Después se cierra sola.
+
+- **No toques los controles mientras corre.** El arnés envía los eventos en nombre del mando integrado, así que una pulsación real se mezclaría con el guion.
+- Cada ejecución crea `ports/pocketlofi/ensayos/FECHA-HORA/` con:
+  - `informe.txt`: cada paso y nota del guion, cada página y mensaje de estado, una línea `SEC` por segundo (carga del callback de audio p50/p99/máximo en % del plazo del bloque, bloques fuera de plazo y arranques tardíos, frames y coste de dibujo, memoria), las líneas `LATENCY` de los golpes de pad y un `SUMMARY` final.
+  - `log.txt`: firmware, kernel, glibc, CPU y gobernador de frecuencia, y la salida del programa.
+  - `screenshots/` (capturas BMP de cada página) y `kits/SATIE` (el kit que hizo la sesión).
+- Para analizarlo, copia esa carpeta (o al menos `informe.txt` y `log.txt`) al ordenador y ejecuta `python3 tools/analyze_report.py CARPETA --html analisis.html`. Da el veredicto frente a S0-08 (PASA, FALLA o INCOMPLETO), ubica cada bloque fuera de plazo con su página y la última acción, y genera gráficas por segundo de carga, arranques tardíos, coste de dibujo y memoria.
+- `AUDIO_FRAMES` del lanzador del ensayo funciona igual que en `Pocket Lo-Fi.sh`.
+
+Qué mide y qué no:
+
+- La latencia `observed_upper_ms` va del evento de entrada que procesa la app al bloque de audio que lo reproduce. Es una cota superior de esa parte. **No incluye** el sondeo del mando ni el buffer del dispositivo: el resumen da `block_ms` (un bloque) y el driver puede retener más. La latencia acústica real se mide aparte ([measure_latency.py](../../tools/measure_latency.py)).
+- La carga del callback es el tiempo de render de cada bloque frente a su plazo. Objetivo de S0-08: p99 < 50 % y ningún bloque fuera de plazo. Este ensayo dura unos 8 minutos y no sustituye la prueba de 30 minutos de S0-08.
+- Si SDL de la consola no acepta eventos inyectados, el informe lo muestra: líneas `STEP` sin `PAGE`/`STATUS` posteriores. En ese caso queda pendiente decidir otra vía.
 
 La aceptación completa de la 1.0 está en [ACCEPTANCE_1_0](../../docs/user-guide/ACCEPTANCE_1_0.md) y el uso en el [manual](../../docs/user-guide/MANUAL.md).
 

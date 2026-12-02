@@ -12,6 +12,8 @@ inline constexpr std::size_t performBankSize = performGroupCount * performGroupS
 inline constexpr std::size_t performBankCount = 4;
 inline constexpr std::size_t performPadCount = performBankCount * performBankSize;
 using PerformWavPaths = std::array<const char*, performPadCount>;
+// Pad colour tags in Perform (ADR-039): 0 none, 1..6 drawn from the theme palette.
+inline constexpr int maxPadColor = 6;
 
 [[nodiscard]] constexpr auto padId(std::size_t pad) {
     const auto number = pad % performBankSize + 1;

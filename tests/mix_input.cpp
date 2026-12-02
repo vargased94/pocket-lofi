@@ -128,7 +128,9 @@ bool busesView() {
     MixerSettings settings;
     cursor.bank = mixBusView;
     CHECK(cursor.buses() && cursor.busField == MixBusField::Volume);
-    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_UP)) == MixCommand::Redraw && cursor.row == 2);
+    // ADR-039: the SIDECHAIN row follows buses A-C, so UP from A wraps to it.
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_UP)) == MixCommand::Redraw &&
+          cursor.row == mixSidechainRow);
     CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_DOWN)) == MixCommand::Redraw && cursor.row == 0);
     CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_2)) == MixCommand::Changed &&
           settings.buses[0].volumeDb == -mixVolumeCoarse);
@@ -151,6 +153,63 @@ bool busesView() {
     return true;
 }
 
+// ADR-039: the DUCK column of the buses and the SIDECHAIN row (key pad, release).
+bool sidechainRow() {
+    MixCursor cursor;
+    MixerSettings settings;
+    cursor.bank = mixBusView;
+    // DUCK is the fourth bus field, in steps of 10 within 0..100.
+    for (int i = 0; i < 3; ++i) {
+        CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_J)) == MixCommand::Redraw);
+    }
+    CHECK(cursor.busField == MixBusField::Duck);
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_RIGHT)) == MixCommand::Changed &&
+          settings.buses[0].duck == mixDuckStep);
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_LEFT)) == MixCommand::Changed && settings.buses[0].duck == 0);
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_LEFT)) == MixCommand::Redraw && settings.buses[0].duck == 0);
+    for (int i = 0; i < 12; ++i) {
+        static_cast<void>(handleMixEvent(cursor, settings, key(SDL_SCANCODE_4)));
+    }
+    CHECK(settings.buses[0].duck == maxBusDuck && settings.valid());
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_J)) == MixCommand::Redraw &&
+          cursor.busField == MixBusField::Volume);
+    // The sidechain row: the key pad from OFF to D16, one pad or one bank at a time.
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_UP)) == MixCommand::Redraw && cursor.row == mixSidechainRow);
+    CHECK(settings.duckKey == noDuckKey &&
+          handleMixEvent(cursor, settings, key(SDL_SCANCODE_LEFT)) == MixCommand::Redraw);
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_RIGHT)) == MixCommand::Changed && settings.duckKey == 0);
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_4)) == MixCommand::Changed &&
+          settings.duckKey == static_cast<int>(performBankSize));
+    for (int i = 0; i < 6; ++i) {
+        static_cast<void>(handleMixEvent(cursor, settings, key(SDL_SCANCODE_4)));
+    }
+    CHECK(settings.duckKey == static_cast<int>(performPadCount) - 1);
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_2)) == MixCommand::Changed &&
+          settings.duckKey == static_cast<int>(performPadCount - performBankSize) - 1);
+    // Y switches to the release: the listed values, clamped at both ends.
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_J)) == MixCommand::Redraw &&
+          cursor.busField == MixBusField::Filter);
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_RIGHT)) == MixCommand::Changed && settings.duckRelease == 250);
+    for (int i = 0; i < 10; ++i) {
+        static_cast<void>(handleMixEvent(cursor, settings, key(SDL_SCANCODE_RIGHT)));
+    }
+    CHECK(settings.duckRelease == duckReleases.back() &&
+          handleMixEvent(cursor, settings, key(SDL_SCANCODE_RIGHT)) == MixCommand::Redraw);
+    for (int i = 0; i < 10; ++i) {
+        static_cast<void>(handleMixEvent(cursor, settings, key(SDL_SCANCODE_2)));
+    }
+    CHECK(settings.duckRelease == duckReleases.front() && settings.valid() && settings.ducking());
+    // L and other keys do nothing here; Shift is not ours; DOWN wraps to bus A, UP goes to C.
+    const auto before = settings;
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_L)) == MixCommand::None && settings == before);
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_RIGHT, true)) == MixCommand::None && settings == before);
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_DOWN)) == MixCommand::Redraw && cursor.row == 0);
+    cursor.row = mixSidechainRow;
+    CHECK(handleMixEvent(cursor, settings, key(SDL_SCANCODE_UP)) == MixCommand::Redraw &&
+          cursor.row == mixSidechainRow - 1);
+    return true;
+}
+
 bool labels() {
     CHECK(std::string_view{mixVolumeText(0).data()} == "0DB");
     CHECK(std::string_view{mixVolumeText(6).data()} == "+6DB");
@@ -165,5 +224,5 @@ bool labels() {
 }
 
 int main() {
-    return navigation() && editing() && busesView() && labels() ? 0 : 1;
+    return navigation() && editing() && busesView() && sidechainRow() && labels() ? 0 : 1;
 }
