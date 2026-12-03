@@ -1,141 +1,168 @@
 # Pocket Lo-Fi
-Sampler portátil offline para Anbernic RG35XX Pro, inspirado en el flujo SP-404 y la estética M8/Game Boy. Identidad y DSP originales. Prototipo SDL2 de escritorio con sampler, navegación e importación de kits. La validación de Sprint 0 en la consola sigue pendiente.
 
-## Inicio
-1. Leer AGENTS.md (también aplica a Claude Code).
-2. Leer docs/VISION.md, docs/architecture/SYSTEM.md y docs/development/ROADMAP.md.
-3. Consultar TASKS.md y HANDOFF.md para el incremento de escritorio y los pendientes de Sprint 0.
-4. Registrar firmware, ABI, audio y controles reales antes de prometer compatibilidad.
+**An offline, pixel-art lo-fi sampler and groovebox for handheld Linux consoles.**
 
-Objetivo: C++20, CMake, SDL2, desktop primero y Linux ARM según ABI comprobado. Licencia [MIT](LICENSE). No se incluyen samples comerciales ni código de terceros.
+Chop samples, sequence beats, add dusty FX and mix, all with physical buttons, no internet and no touch screen.
 
-Las filosofías híbridas de controles, sampling, groove, FX, mixer, storage y arquitectura están aprobadas. Los valores numéricos y dependencias son objetivos revisables mediante ADR. Ver docs/decisions/README.md.
+[![Status: public beta](https://img.shields.io/badge/status-public%20beta-orange)](#project-status)
+[![Version 0.9.0](https://img.shields.io/badge/version-0.9.0-blue)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus)](CMakeLists.txt)
+[![SDL2](https://img.shields.io/badge/SDL2-2.32-1d4f91)](https://www.libsdl.org/)
+[![Target: RG35XX Pro / muOS](https://img.shields.io/badge/target-RG35XX%20Pro%20%C2%B7%20muOS-8a2be2)](packaging/portmaster/README.md)
 
-## Build de diagnóstico
-Requiere un compilador C++20, CMake 3.21 o superior, Make y SDL2 2.32.10 con su configuración CMake. En macOS arm64 se verificó con Apple Clang 21.0.0 y CMake 4.5.1. CMake/CTest (BSD-3-Clause) se usa como herramienta externa. SDL2 (Zlib) se enlaza con la aplicación para crear la ventana y renderizar. El build toma las paletas JSON de `assets/themes` y valida sus colores antes de incorporarlas al ejecutable.
+![Pocket Lo-Fi running a lo-fi flip of Satie's Gymnopédie No. 1: Perform, Chop, SEQ, FX, MIX and the eight color themes](docs/media/tour.gif)
 
-```sh
-cmake --preset desktop-debug
-cmake --build --preset desktop-debug
-ctest --preset desktop-debug
-./build/desktop-debug/pocket-lofi
-```
+*Captured from the desktop build playing **SATIE**, a demo beat chopped, sequenced and mixed entirely inside the app.*
 
-La ventana abre en Amber. Para probar otro tema, ejecutar `./build/desktop-debug/pocket-lofi --theme game-boy`. El ID corresponde al nombre del archivo JSON sin extensión. Un ID ausente o una paleta inválida usa Amber. `--version` mantiene el diagnóstico sin abrir la ventana.
 
-`--perform-dev` abre Perform para escritorio. J/I/K/L disparan los cuatro pads del grupo visible (roles Y/X/B/A). Las teclas 1–4 seleccionan grupos de cuatro pads. En Perform, arriba/abajo, Shift+izquierda/derecha o los botones A–D cambian de banco (con el mando, solo Select+izquierda/derecha: Select+arriba/abajo ya no cambian de banco). **Shift+↑** (Select+arriba) guarda los últimos 30 s del master en el pad seleccionado como `samples/SKIP-NNN.wav` (skip-back, [ADR-036](docs/decisions/ADR-036.md)). **Shift+↓** (Select+abajo) recorre ROLL OFF, 1/8, 1/16 y 1/32: mientras está activo, un pad mantenido se repite en esa división y la cabecera muestra `ROLL` ([ADR-037](docs/decisions/ADR-037.md)). Una pulsación corta fija el grupo. Al mantener una tecla de grupo o usarla junto con un pad, se vuelve al grupo previo al soltarla. Las flechas izquierda y derecha o un clic en la cuadrícula seleccionan un pad para ver su forma de onda sin dispararlo. Haz clic en las pestañas inferiores o usa Tab y Shift+Tab para recorrer las ocho pantallas. Esc vuelve a Perform y, desde allí, cierra la ventana. Chop está conectado al motor; las demás pantallas nuevas muestran su diseño y quedan pendientes de conectar. Para asignar un WAV local a A01 al arrancar:
+> [!WARNING]
+> **Pocket Lo-Fi is in beta (0.9.0).** Milestones 0.2 to 0.9 are complete and tested on desktop (macOS, plus Linux aarch64 in a VM), but the app has **not yet run on the real console**. Physical controls, latency and memory on the RG35XX Pro are still to be validated, and file formats may change before 1.0. There is no packaged release yet: build from source.
 
-```sh
-./build/desktop-release/pocket-lofi --perform-dev --wav "ruta/al/clip.wav"
-```
+## Why Pocket Lo-Fi?
 
-También se puede repetir `--pad ID FILE` para asignar WAV independientes a A01–D16. `--theme ID` selecciona una de las ocho paletas en Perform. `--wav FILE` equivale a `--pad A01 FILE`. Cada pad sin asignación usa el clip sintético. Cada pad tiene una voz one-shot y el prototipo conserva las voces activas al cambiar de grupo o banco. Repetir un pad reinicia su clip. Los pads se mezclan a −6 dB por voz y la salida queda acotada a ±1. Se admite WAV RIFF PCM16 o PCM24 (también `WAVE_FORMAT_EXTENSIBLE`) mono o estéreo de hasta 30 segundos y entre 8 y 192 kHz (ADR-035, ADR-036). El archivo puede ocupar hasta 12 MiB y el clip convertido hasta 12 MiB; por encima de 96 kHz el máximo baja a unos 16 s, y un PCM24 estéreo a 96 kHz llega a unos 21 s. Float, 8 y 32 bit se rechazan. La carga y conversión ocurren antes de activar el dispositivo. Si se rechaza el archivo, el proceso termina con un diagnóstico en stderr. Las asignaciones se pueden guardar desde Projects. Perform solicita 128 frames de audio. Si la apertura falla, prueba 256 y 512. `--audio-frames 128|256|512|1024` pide primero otro tamaño y conserva los demás como respaldo; no se combina con `--save-kit`. La pantalla indica el bloque negociado por SDL.
+Most handheld music apps are trackers. Pocket Lo-Fi is a **sampler-first groovebox**: a workflow inspired by classic hardware samplers, rebuilt from scratch for a pocket-sized Linux console with a D-pad, four face buttons and four shoulder buttons.
 
-Usar el mismo flujo con `desktop-release` o `desktop-sanitizers`. El preset de sanitizers activa ASan y UBSan con Clang o GCC compatibles. Los tres presets usan Unix Makefiles.
+- 🎛️ **Fully offline.** No accounts, no network, no telemetry.
+- 🎮 **Made for physical controls.** Every page works from the gamepad; the keyboard mirrors it on desktop.
+- 🕹️ **Pixel art interface.** A 320 × 240 canvas scaled crisply, with eight color themes.
+- ⏱️ **Sample-accurate timing.** The musical clock runs on audio frames, not UI timers.
+- 💾 **Non-destructive.** Your WAV files are never modified; edits live in versioned kits.
 
-### Carpeta de datos
+## Features
 
-Perform crea `samples/` y `kits/` bajo su carpeta de datos. El selector y FILE empiezan en `samples/`, permiten subcarpetas y se quedan dentro de esa biblioteca. La lista se actualiza cada vez que se abre el selector. Para importar un WAV nuevo, colócalo allí. Projects guarda y reabre los kits desde `kits/`.
+### 🥁 Perform
+- **64 pads** in four banks (A–D), 16 per bank, played in groups of four with the face buttons.
+- Polyphonic one-shot voices with per-pad volume, pan, gate, loop, reverse and choke groups.
+- **ROLL** note repeat at 1/8, 1/16 or 1/32, locked to the sequencer grid and swing.
+- **Skip-back**: save the last 30 seconds of the master output to a pad, so you never lose a happy accident.
+- Color tags per pad and a panic button (hold Start).
 
-El escritorio usa la carpeta de preferencias de SDL por defecto. Para la prueba de esta sesión se prepararon 16 WAV sintéticos en `userdata/desktop-test/samples/`:
+### ✂️ Sample lab (Chop)
+- Waveform editor with zoom up to 16×, frame-accurate start/end markers and undo/redo.
+- **Pitch** ±24 semitones (varispeed), reverse, loop and sound profiles (e.g. VINTAGE).
+- **Slice modes**: equal slices, grid slices at 1/4, 1/8 or 1/16 of the tempo, or **HITS** (transient detection), up to 16 slices.
+- **KEYS**: spread one region across 16 pads in a scale (chromatic, major, minor, dorian, pentatonic) to play melodies.
+- Imports WAV PCM16/PCM24, mono or stereo, 8–192 kHz, up to 30 seconds.
 
-```sh
-./build/desktop-release/pocket-lofi --perform-dev --data-root userdata/desktop-test --theme dusty-jazz
-```
+### 🎼 Groove (SEQ and SONG)
+- **16 patterns** of 1–4 bars, 16 steps per bar, with BPM (30–300) and swing (50–75 %).
+- Velocity per step, **microtiming** (NUDGE) and live recording with adjustable quantize.
+- **RECALL**: forgot to press record? Pull in what you just played over the running pattern.
+- Pattern copy/clear and next-bar pattern switching while playing.
+- **SONG** mode chains patterns into a full arrangement.
 
-En la consola, el futuro lanzador deberá pasar `--data-root` con la carpeta de datos PocketLoFi elegida en la tarjeta. La ruta concreta de montaje se fija al validar el firmware.
+### 🌫️ Dusty FX
+- Original lo-fi master chain: delay, reverb, vinyl, tape, wow, crackle/hiss, bitcrusher/sample-rate reduction, resonant filter, gain and a limiter at 0 dBFS.
+- **DJFX** performance effects: tape stop, half time and beat repeat.
+- Factory presets (Dusty Soul, Bedroom Tape, Boom Bap Punch, Jazz Echo…) plus user slots.
 
-### Importar, guardar y abrir desde la ventana
+### 🎚️ Mix and export
+- Per-pad channels with volume, pan, low cut, mute and solo; buses A/B/C with **sidechain ducking**.
+- Peak and LUFS metering, resample to a pad and **flatten** a pad as it sounds.
+- Export the beat to WAV and share kits as portable `.plkit` packages.
+- Autosave with crash recovery.
 
-1. Selecciona el pad en Perform y abre el selector **SELECT WAV** con **Shift+2**, equivalente a **Select+L2** con un mando reconocido por SDL. El selector muestra el pad de destino y lista WAV y carpetas. La pestaña FILE sigue disponible para la navegación general. Usa la cruceta y **A** para abrir una carpeta o asignar un WAV, y **B** para volver. En teclado, usa flechas, Enter y K. También puedes clicar una fila o arrastrar un WAV de `samples/` desde Finder sobre Perform.
-2. En Projects, usa **F1 NAME** para escribir un nombre y **Enter** para confirmarlo. Usa **F2 SAVE** para copiar los WAV y guardar la asignación.
-3. Selecciona el kit de la lista de Projects con clic o Enter. La ventana vuelve a Perform al terminar de cargarlo. Los kits guardados siguen disponibles al reiniciar.
+## Screenshots
 
-FILE y Projects admiten flechas y rueda para recorrer su lista. F5 actualiza la carpeta. Un nombre de kit admite letras, números, espacios interiores, guion y guion bajo. Se guarda en `kits/` de la carpeta de datos; cada destino nuevo conserva su generación y un nombre existente se rechaza.
+| Perform | Chop |
+|:---:|:---:|
+| ![Perform page with 16 pads and the waveform of the selected pad](docs/media/perform.png) | ![Chop page with region markers on a piano phrase](docs/media/chop.png) |
+| **SEQ** | **SONG** |
+| ![Step sequencer playing a drum pattern at 82 BPM](docs/media/seq.png) | ![Song mode chaining four patterns](docs/media/song.png) |
+| **FX** | **MIX** |
+| ![FX page with delay, feedback and reverb](docs/media/fx.png) | ![Mixer with per-pad volume, pan and low cut](docs/media/mix.png) |
 
-### Guardar y abrir un kit por terminal
+### Eight themes
 
-Estos comandos de desarrollo permiten rutas explícitas. Con `--data-root`, los WAV de inicio deben estar en `samples/` y el kit de inicio en `kits/`.
+| Amber | Game Boy | Vaporwave | Dusty Jazz |
+|:---:|:---:|:---:|:---:|
+| ![Amber theme](docs/media/themes/amber.png) | ![Game Boy theme](docs/media/themes/game-boy.png) | ![Vaporwave theme](docs/media/themes/vaporwave.png) | ![Dusty Jazz theme](docs/media/themes/dusty-jazz.png) |
+| **Midnight** | **Ocean** | **Akai Classic** | **Monochrome** |
+| ![Midnight theme](docs/media/themes/midnight.png) | ![Ocean theme](docs/media/themes/ocean.png) | ![Akai Classic theme](docs/media/themes/akai-classic.png) | ![Monochrome theme](docs/media/themes/monochrome.png) |
 
-```sh
-./build/desktop-release/pocket-lofi --perform-dev --pad A01 kick.wav --pad A16 texture.wav --save-kit mi-kit
-./build/desktop-release/pocket-lofi --perform-dev --kit mi-kit --theme dusty-jazz
-```
+## Quick start (desktop)
 
-El guardado copia los WAV originales a una carpeta nueva. El destino debe tener un directorio padre existente. Al abrir un kit, `--pad ID FILE` permite sustituir un pad para esa sesión. Para conservar la variante, guárdala en otra carpeta con `--save-kit`.
-
-### Cortar una región en Chop
-
-1. En Perform, selecciona un pad con WAV y abre Chop con **Shift+I**, equivalente a **Select+X**. La onda completa muestra el inicio y el fin con líneas discontinuas y el cursor en rojo.
-2. Mueve el cursor con izquierda/derecha o clicando la onda.
-3. **I** (X) marca el inicio y, en la siguiente pulsación, el fin. **1** (L1) y **3** (R1) marcan directamente inicio o fin.
-4. Arriba/abajo eligen el parámetro marcado con `>`: STEP, PITCH, REV, LOOP, GATE, CHOKE, PRF, SLICES, ZOOM, MODE, KEYS o TAG. **2** (L2) y **4** (R2) cambian su valor:
-   - STEP pasa entre 100 ms, 10 ms, 1 ms y un frame.
-   - PITCH cambia un semitono, hasta ±24. Es varispeed: +12 suena una octava arriba y dura la mitad.
-   - REV invierte la región y LOOP la repite.
-   - GATE hace que el pad suene solo mientras se mantiene pulsado.
-   - CHOKE (OFF, 1–16) agrupa pads: al disparar uno se apagan los demás de su grupo, como un hi-hat abierto y otro cerrado.
-   - SLICES (1–16) divide la región en partes iguales, dibujadas con líneas discontinuas. A preescucha el corte bajo el cursor e Y los asigna a pads consecutivos.
-   - ZOOM (1×–16×) amplía la onda alrededor del cursor para ajustar con precisión.
-   - MODE decide los cortes: EQUAL (SLICES iguales), 1/4, 1/8 o 1/16 (una nota al BPM del patrón editado en SEQ, hasta 16) o HITS (el inicio más los ataques detectados, hasta 16).
-   - KEYS (OFF, CHROM, MAJOR, MINOR, DORIAN, PENTA) asigna la región entera a 16 pads seguidos en esa escala.
-   - TAG (OFF, 1–6) da al pad una franja de color en Perform, con la paleta del tema ([ADR-038](docs/decisions/ADR-038.md), [ADR-039](docs/decisions/ADR-039.md)).
-
-   **Shift+↑/↓** (Select+arriba/abajo) deshacen y rehacen los cambios de Chop.
-5. **L** (A) preescucha la región con su pitch y su modo; **K** (B) la detiene, también si está en loop.
-6. **J** (Y) elige el pad destino. Las flechas cambian de pad o de banco, **L** o **J** confirman y **K** cancela. El destino comparte el WAV del origen y reproduce solo la región con su pitch. Ningún archivo se copia ni se modifica. Si eliges el propio pad de origen, se actualizan su región, su pitch y su modo. En Perform, un pad en loop sin gate se detiene al pulsarlo otra vez. **Mantener Espacio** (Start en la consola) 0,5 s detiene todas las voces con un fundido corto (pánico).
-
-Chop sigue abierto para cortar otra región. **Shift+J** (Select+Y) o Esc vuelven a Perform. Para tocar una melodía, corta una vez y asigna la región a varios pads con distinto pitch. Projects guarda y reabre los pads de Chop con sus regiones y su pitch, y cada WAV se guarda una sola vez. Se usa el kit v2 de [ADR-019](docs/decisions/ADR-019.md), el v3 de [ADR-020](docs/decisions/ADR-020.md) cuando hay pitch o el v4 de [ADR-021](docs/decisions/ADR-021.md) cuando hay reverse o loop, o el v5 de [ADR-022](docs/decisions/ADR-022.md) cuando hay gate o choke. Los kits sin Chop, pitch ni modos conservan el formato anterior.
-
-### Secuenciar un patrón en SEQ
-
-1. Abre SEQ con **Shift+K** (Select+B). Cada fila es un pad del banco activo y cada columna una semicorchea.
-2. Mueve el cursor con las flechas. **L** (A) pone un paso, **K** (B) lo quita y **J** (Y) preescucha el pad.
-3. **I** (X) edita el BPM (30–300) y, con otra pulsación, el swing (50–75 %); las flechas cambian el valor y **K** termina.
-4. **Espacio** corto (Start) reproduce o detiene; el cabezal marca el paso que suena. Mantenerlo medio segundo sigue siendo el pánico.
-
-5. **1/3** (L1/R1) cambian de compás y **2/4** (L2/R2) bajan o suben la velocity del golpe; la celda se llena según la velocity. En I/X, después de Q, **BARS** fija de 1 a 4 compases.
-6. **Shift+Espacio** (Select+Start) arma REC. Con REC armado y el transporte sonando, los pads que toques en Perform se graban en el patrón, cuantizados según **Q** (en I/X, después del swing). Con Q por debajo de 100 se conserva parte del adelanto o retraso como microtiming.
-7. En I/X, después de BARS, **NUDGE** adelanta o retrasa los golpes de la celda: izquierda/derecha ±5 ticks, arriba/abajo ±1, hasta ±119.
-8. Después de NUDGE, **PTN** elige uno de los 16 patrones. Parado, el elegido es el que suena al dar play; sonando, entra al empezar el compás siguiente (la cabecera muestra `PTN01>02` mientras espera).
-
-9. Después de PTN, **COPY** copia el patrón completo. Pulsa **L** (A), elige destino con las flechas y confirma con **L**. Si el destino tiene golpes, confirma de nuevo. **K** (B) cancela.
-10. Después de COPY, **CLEAR** elimina todos los golpes del patrón seleccionado. Pulsa **L** (A) para abrir la confirmación y otra vez para vaciarlo, o **K** (B) para cancelar. Si la ranura que quieres modificar está sonando o en cola, para el transporte primero.
-11. Después de CLEAR, **RECALL** recupera lo que tocaste sin REC: **L** (A) inserta en el patrón editado los golpes de su última pasada con el transporte en marcha (no en SONG), cuantizados con **Q** y sin duplicar los existentes ([ADR-036](docs/decisions/ADR-036.md)).
-
-Al guardar un kit desde Projects, se conservan los patrones con golpes. Al reabrir, una ranura vacía usa los valores por defecto. Durante la sesión, CLEAR conserva el BPM, el swing y los compases.
-
-### Reproducir una cadena en SONG
-
-En SEQ, abre SONG con **F1** o pulsa **J** (Y) mientras editas PTN. Arriba/abajo eligen una entrada, izquierda/derecha cambian su patrón, **L** (A) añade y **I** (X) abre la confirmación para borrar. **K** (B) cancela o vuelve a SEQ.
-
-**Espacio** corto (Start) en SONG inicia la cadena desde su primera entrada. Cada entrada dura una vuelta completa y la lista se repite. Start detiene la cadena desde cualquier pantalla. Mientras suena, REC se suspende y las ediciones quedan para la siguiente reproducción. Projects, `--kit` y `--save-kit` guardan y reabren la cadena con el kit según [ADR-028](docs/decisions/ADR-028.md); abrir otro kit sustituye la cadena por la suya, o la vacía si el kit no tiene. Al reabrir, una entrada que apunta a un patrón vacío suena como un compás en silencio.
-
-### Vistas secundarias
-
-Usa los botones situados encima de la barra de pestañas o sus atajos F1–F3. Chop abre Sound Profile, Seq abre Song y Groove, FX abre Presets, File abre Record, Projects abre el teclado virtual y Settings abre System, MIDI y Power. Esc vuelve a la pantalla anterior. En Record, **L** (A) graba hasta 5 s del master, **I** (X) guarda el skip-back de 30 s y **J** (Y) aplana el pad seleccionado tal como suena en `samples/FLAT-NNN.wav`. El [manual](docs/user-guide/MANUAL.md) describe también los modos DJFX TAPE STOP, HALF TIME y RPT, el sidechain de MIX y el monitor AUDIO LOAD / MEMORY de System.
-
-Los [mockups editables](design/README.md) están organizados por tema en `design/mockups/`.
-
-### Consola, pruebas E2E y demos
-
-- [Port de PortMaster para muOS](packaging/portmaster/README.md): build aarch64, instalación y primera prueba en la RG35XX Pro.
-- [Pruebas de extremo a extremo](tests/e2e/README.md): la app real con teclas o mando virtual guionizados y audio a disco.
-- [Demos de beat por mando](docs/user-guide/BEAT_DEMOS.md): BEAT, JAZZ y DUSTY (samples CC0 de VCSL con cadena lofi).
-- [Análisis del Design Kit v7](docs/research/DESIGN_KIT_V7.md).
-
-## Diagnóstico de controles
-
-Abre el diagnóstico desde la terminal. Cuando SDL enumera un mando, la pantalla muestra conexión, nombre, GUID, botones crudos, acciones activas y valores de ambos sticks. La terminal conserva las transiciones de botones y acciones. Si SDL solo expone el mando como joystick crudo, el diagnóstico muestra esos datos y el teclado sigue disponible.
+**Requirements:** a C++20 compiler, CMake 3.21+, Make and **SDL2 2.32.10** with its CMake config (the version is pinned exactly; build it from the [official release](https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10) if your package manager ships another one). Verified on macOS arm64 with Apple Clang; Linux aarch64 builds the console port, and early milestones were also built on Windows with MSVC.
 
 ```sh
-./build/desktop-debug/pocket-lofi
-./build/desktop-debug/pocket-lofi --anbernic-dev
-./build/desktop-debug/pocket-lofi --perform-dev
+git clone https://github.com/vargased94/pocket-lofi.git
+cd pocket-lofi
+cmake --preset desktop-release            # add -DSDL2_DIR=<sdl2-prefix>/lib/cmake/SDL2 if CMake cannot find SDL2
+cmake --build --preset desktop-release
+ctest --preset desktop-release
 ```
 
-`--anbernic-dev` usa el perfil nativo y una ventana fija de 640 × 480 sin solicitar HiDPI. Conserva el lienzo de 320 × 240 y permite usar el mando o el teclado. El modo reproduce las dimensiones y acciones del diagnóstico y deja la validación de firmware, mapeo y rendimiento para la consola.
+Run the sampler with a data folder and a theme:
 
-En el diagnóstico, J/I/K/L corresponden a norte/oeste/sur/este, 1–4 a L1/L2/R1/R2, Shift a Select, Espacio a Start y Esc a Menu. Las flechas controlan la cruceta. WASD y TFGH simulan los sticks. Pulsa P para reproducir un tono de prueba estéreo y V para el WAV PCM16 sintético; la pantalla muestra el formato SDL negociado. Para cambiar la zona muerta o el umbral de pulsación larga, edita los campos `deadzonePercent` y `holdMilliseconds` del perfil correspondiente en `config/devices` y recompila. El diagnóstico clasifica la duración al soltar. Mantener dos controles activa ambas acciones por separado.
+```sh
+./build/desktop-release/pocket-lofi --perform-dev --data-root userdata/my-beats --theme game-boy
+```
 
-Pocket Lo-Fi recuerda la última posición de su ventana. Si es la primera vez que se guarda o la pantalla anterior ya no está disponible, usa la esquina superior derecha cuando hay espacio.
+Drop your WAV files into `userdata/my-beats/samples/`, then press **Shift+2** on a pad to assign one. Kits are saved in `kits/` and exports in `exports/` inside the same folder.
+
+Other presets: `desktop-debug` and `desktop-sanitizers` (ASan + UBSan).
+
+### Controls
+
+On desktop the keyboard mirrors the console gamepad:
+
+| Keyboard | Gamepad | Action |
+|---|---|---|
+| J / I / K / L | Y / X / B / A | Play pads · page actions |
+| 1 / 2 / 3 / 4 | L1 / L2 / R1 / R2 | Pad groups · values |
+| Arrows | D-pad | Move, select, banks |
+| Shift | Select | Shortcut modifier |
+| Space | Start | Play/stop · hold 0.5 s for panic |
+| Shift + J / I / K / L | Select + Y / X / B / A | Perform / Chop / SEQ / FX |
+| Shift + 1 / 2 / 3 / 4 | Select + L1 / L2 / R1 / R2 | MIX / FILE / Projects / Settings |
+| Esc | Menu | Back · quit from Perform |
+| F12 | n/a | Save a screenshot (desktop) |
+
+The full guide lives in the [user manual](docs/user-guide/MANUAL.md) (Spanish).
+
+## On the console (RG35XX Pro)
+
+Pocket Lo-Fi targets the **Anbernic RG35XX Pro** running **muOS**, installed through **PortMaster**. The native aarch64 port builds and passes the test suite on Linux arm64, and includes an automatic rehearsal mode that plays the SATIE beat and writes a timing and memory report.
+
+See the [PortMaster guide](packaging/portmaster/README.md) to build `pocketlofi.zip` and install it. First runs on real hardware are the next milestone, and reports are very welcome.
+
+## Project status
+
+| Version | Scope | Status |
+|---|---|---|
+| 0.1 Green Cartridge | Pads, banks, WAV, voices | ✅ Desktop |
+| 0.2 Sample Laboratory | Chop, pitch, reverse, loop, profiles | ✅ Desktop |
+| 0.3 Groove Machine | Patterns, swing, overdub, microtiming | ✅ Desktop |
+| 0.4 Dusty Circuits | Lo-fi FX chain and DJFX | ✅ Desktop |
+| 0.5 Pocket Studio | Mixer, buses, resample, export | ✅ Desktop |
+| 0.6 Memory Card | Library, packages, recovery | ✅ Desktop |
+| 0.9 Public Beta | Optimization, chains, docs, tests | ✅ Desktop · ⏳ console |
+| **1.0 Pocket Lo-Fi** | Make and export a full beat on the console, no PC | ⏳ Pending hardware validation |
+
+Later extensions, not part of 1.0: AIFF/FLAC/MP3, time-stretch, MIDI, USB audio and a desktop companion. See the [roadmap](docs/development/ROADMAP.md), [changelog](CHANGELOG.md) and [project status](PROJECT_STATUS.md).
+
+## Under the hood
+
+- **C++20 core** with no SDL, storage or UI dependencies; SDL2 handles window, input and audio.
+- **Real-time safe audio callback**: no heap allocation, locks, I/O or logging; bounded single-producer queues to talk to it.
+- **Frame-based musical clock**, so sequencer events land on the exact audio frame.
+- **Generational saves**: each save writes a new kit generation, and referenced samples are never deleted.
+- **Tested end to end**: unit tests in CTest (including sanitizer builds) plus a scripted end-to-end harness that drives the real app with a virtual gamepad and checks the rendered audio for clipping and NaN/Inf. See [tests/e2e](tests/e2e/README.md).
+- **Architecture decisions** are recorded as ADRs in [docs/decisions](docs/decisions/README.md).
+
+## Demo beats
+
+The repository ships the scripts that build four demo sessions, played **only with the virtual gamepad** on the real app: BEAT, JAZZ, DUSTY (CC0 samples from the Versilian Community Sample Library) and SATIE (a lo-fi flip of Satie's *Gymnopédie No. 1*, a public-domain recording). Sources, licenses and checksums are documented in [BEAT_DEMOS](docs/user-guide/BEAT_DEMOS.md). No commercial samples are included.
+
+## Contributing
+
+Feedback, bug reports and console test results are welcome. Please open an [issue](https://github.com/vargased94/pocket-lofi/issues) with your OS or firmware version and steps to reproduce.
+
+Before sending code, read [AGENTS.md](AGENTS.md): it lists the project rules (no heap or locks in the audio callback, deterministic tests for every musical change, no third-party DSP or GPL code). Most internal documentation is written in Spanish; a Spanish version of this README is available in [README.es.md](README.es.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Eduardo Vargas. Interface font: DejaVu Sans Mono, embedded as a glyph atlas (see [assets/fonts](assets/fonts/README.md)). SDL2 is used under the zlib license.
+
+Pocket Lo-Fi is an independent project. It is not affiliated with or endorsed by Roland, Akai, Anbernic or any other hardware maker; product names are used only to describe the workflow and target device.

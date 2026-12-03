@@ -189,3 +189,7 @@
   - El informe de la VM registró 4 bloques aislados fuera de plazo (driver disk en VM; no es evidencia de la consola).
 - Port reconstruido: `build/portmaster/pocketlofi.zip`, sha256 `9368d90b548d39c7001008a7153ccd0d50b6b16b09e6942a583c6ce453d8be6d`.
 
+### 2026-12-03
+
+- README principal reescrito en inglés para el repositorio público: aviso de beta, funciones, inicio rápido, controles, estado por hito y licencia. El README técnico en español se conserva en `README.es.md`.
+- Capturas reales en `docs/media/` (Perform, Chop, SEQ, SONG, FX, MIX, los ocho temas, un GIF de recorrido y `social-preview.png` de 1280 × 640) hechas con `pocket-lofi-e2e` sin ventana sobre una copia del kit SATIE, con F12.
