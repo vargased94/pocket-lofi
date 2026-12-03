@@ -116,15 +116,15 @@ En SEQ, abre SONG con **F1** o pulsa **J** (Y) mientras editas PTN. Arriba/abajo
 
 ### Vistas secundarias
 
-Usa los botones situados encima de la barra de pestañas o sus atajos F1–F3. Chop abre Sound Profile, Seq abre Song y Groove, FX abre Presets, File abre Record, Projects abre el teclado virtual y Settings abre System, MIDI y Power. Esc vuelve a la pantalla anterior. En Record, **L** (A) graba hasta 5 s del master, **I** (X) guarda el skip-back de 30 s y **J** (Y) aplana el pad seleccionado tal como suena en `samples/FLAT-NNN.wav`. El [manual](docs/user-guide/MANUAL.md) describe también los modos DJFX TAPE STOP, HALF TIME y RPT, el sidechain de MIX y el monitor AUDIO LOAD / MEMORY de System.
+Usa los botones situados encima de la barra de pestañas o sus atajos F1–F3. Chop abre Sound Profile, Seq abre Song y Groove, FX abre Presets, File abre Record, Projects abre el teclado virtual y Settings abre System, MIDI y Power. Esc vuelve a la pantalla anterior. En Record, **L** (A) graba hasta 5 s del master, **I** (X) guarda el skip-back de 30 s y **J** (Y) aplana el pad seleccionado tal como suena en `samples/FLAT-NNN.wav`. El [manual](docs/user-guide/MANUAL.es.md) describe también los modos DJFX TAPE STOP, HALF TIME y RPT, el sidechain de MIX y el monitor AUDIO LOAD / MEMORY de System.
 
-Los [mockups editables](design/README.md) están organizados por tema en `design/mockups/`.
+Los [mockups editables](design/README.es.md) están organizados por tema en `design/mockups/`.
 
 ### Consola, pruebas E2E y demos
 
-- [Port de PortMaster para muOS](packaging/portmaster/README.md): build aarch64, instalación y primera prueba en la RG35XX Pro.
-- [Pruebas de extremo a extremo](tests/e2e/README.md): la app real con teclas o mando virtual guionizados y audio a disco.
-- [Demos de beat por mando](docs/user-guide/BEAT_DEMOS.md): BEAT, JAZZ y DUSTY (samples CC0 de VCSL con cadena lofi).
+- [Port de PortMaster para muOS](packaging/portmaster/README.es.md): build aarch64, instalación y primera prueba en la RG35XX Pro.
+- [Pruebas de extremo a extremo](tests/e2e/README.es.md): la app real con teclas o mando virtual guionizados y audio a disco.
+- [Demos de beat por mando](docs/user-guide/BEAT_DEMOS.es.md): BEAT, JAZZ y DUSTY (samples CC0 de VCSL con cadena lofi).
 - [Análisis del Design Kit v7](docs/research/DESIGN_KIT_V7.md).
 
 ## Diagnóstico de controles

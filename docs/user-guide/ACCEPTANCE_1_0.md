@@ -1,37 +1,38 @@
-# Aceptación 1.0 en la consola
+# 1.0 acceptance on the console
+*English · [Español](ACCEPTANCE_1_0.es.md)*
 
-La 0.9 está completa en escritorio. La 1.0 se acepta en la RG35XX Pro con muOS, con el zip de `build/portmaster/pocketlofi.zip` (instalación en `packaging/portmaster/README.md`). Anotar en cada punto: resultado (sí/no), observaciones y, si aplica, `log.txt`.
+0.9 is complete on desktop. 1.0 is accepted on the RG35XX Pro with muOS, using the zip from `build/portmaster/pocketlofi.zip` (installation in `packaging/portmaster/README.md`). For each item, record: result (yes/no), notes and, if applicable, `log.txt`.
 
-## Arranque y hardware (S0-01, S0-04, S0-07)
+## Boot and hardware (S0-01, S0-04, S0-07)
 
-1. La app arranca desde Ports y `log.txt` registra firmware, kernel, glibc, `AUDIO … Hz … f` y resolución.
-2. Pantalla a 640 × 480, sin parpadeo ni recorte.
-3. Cada botón responde según el manual: Y X B A, L1 L2 R1 R2, cruceta, Select, Start y Menu. Anotar cualquier diferencia de mapeo.
-4. Menu vuelve atrás y cierra desde Perform.
+1. The app starts from Ports and `log.txt` records firmware, kernel, glibc, `AUDIO … Hz … f` and resolution.
+2. Screen at 640 × 480, with no flicker or cropping.
+3. Each button responds as described in the manual: Y X B A, L1 L2 R1 R2, D-pad, Select, Start and Menu. Record any mapping difference.
+4. Menu goes back and quits from Perform.
 
-## Audio y rendimiento (S0-08)
+## Audio and performance (S0-08)
 
-5. Un patrón de 4 compases con 16 pads sonando durante 30 minutos, con VINYL, DELAY, VERB y MIX activos: sin cortes ni crujidos. Si cruje, probar `AUDIO_FRAMES` a 256 y 512 y anotar el valor que queda estable.
-6. Medir el render con `ports/pocketlofi/tools/perf-bench.aarch64 128 10` por SSH (repetir con 256 y 512). Criterio: p99 por debajo del 50 % del plazo del bloque elegido.
-7. Latencia: grabar unos golpes con REC y comparar con la cuadrícula. Si hay retraso, ajustar REC OFFSET en SETTINGS hasta que caigan en su sitio y anotar el valor.
+5. A 4-bar pattern with 16 pads playing for 30 minutes, with VINYL, DELAY, VERB and MIX active: no dropouts or crackles. If it crackles, try `AUDIO_FRAMES` at 512 (the launcher uses 256 with the `performance` governor) and record the value that stays stable.
+6. Measure rendering with `ports/pocketlofi/tools/perf-bench.aarch64 128 10` over SSH (repeat with 256 and 512). Criterion: p99 below 50 % of the chosen block's deadline.
+7. Latency: record a few hits with REC and compare them with the grid. If there is a delay, adjust REC OFFSET in SETTINGS until they land in place and record the value.
 
-## Flujo musical completo
+## Full musical workflow
 
-8. Asignar WAV a pads, recortar en Chop con PRF VINTAGE y tocar los recortes.
-9. Programar dos patrones, encadenarlos en SONG y aplicar GROOVE HEAVY.
-10. Grabar en vivo con REC sobre el transporte.
-11. FX: cargar el preset DUSTY SOUL; mantener X con DJFX STUT 1/16 sobre el beat.
-12. MIX: bajar hats, panear, cortar graves de acordes y enviar los pads de batería al bus A con DRIVE.
-13. Resample: grabar 4 s del master en RECORD y tocarlo desde el pad.
-14. Exportar el beat con R1 en Projects; copiar el WAV a un ordenador y escucharlo. Comparar sus LUFS con los del mensaje.
+8. Assign WAVs to pads, trim in Chop with PRF VINTAGE and play the slices.
+9. Program two patterns, chain them in SONG and apply GROOVE HEAVY.
+10. Record live with REC over the transport.
+11. FX: load the DUSTY SOUL preset; hold X with DJFX STUT 1/16 over the beat.
+12. MIX: lower the hats, pan, cut the lows of the chords and send the drum pads to bus A with DRIVE.
+13. Resample: record 4 s of the master in RECORD and play it from the pad.
+14. Export the beat with R1 in Projects; copy the WAV to a computer and listen to it. Compare its LUFS with those in the message.
 
-## Almacenamiento
+## Storage
 
-15. Guardar el kit, apagar la consola, encender y abrirlo: suena igual, con FX y mezcla.
-16. Empaquetar el kit (L1), copiar el `.plkit` a `imports/` de otra instalación (o a la misma), importarlo y abrirlo.
-17. Recuperación: editar, esperar más de 30 s, cerrar la app sin guardar y abrir el AUTOSAVE más reciente.
-18. Anotar el tiempo de guardado de kits grandes en la SD.
+15. Save the kit, turn the console off, turn it on and open the kit: it sounds the same, with FX and mix.
+16. Package the kit (L1), copy the `.plkit` to `imports/` of another installation (or the same one), import it and open it.
+17. Recovery: edit, wait more than 30 s, close the app without saving and open the most recent AUTOSAVE.
+18. Record the save time of large kits on the SD card.
 
-## Cierre
+## Closing
 
-19. Todos los puntos en «sí» → 1.0 aceptada. Registrar resultados en `PROJECT_STATUS.md` (S0-01, S0-04, S0-07, S0-08) y cerrar los gates de los hitos.
+19. All items at "yes" → 1.0 accepted. Record the results in `PROJECT_STATUS.md` (S0-01, S0-04, S0-07, S0-08) and close the milestone gates.

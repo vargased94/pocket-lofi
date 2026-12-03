@@ -40,3 +40,4 @@ Filosofías híbridas aprobadas por usuario; detalles técnicos candidatos, no t
 - [ADR-037: Note repeat (ROLL)](ADR-037.md) · aprobada por delegación
 - [ADR-038: Auto-chop, escalas, aplanar pad y DJFX de interpretación](ADR-038.md) · aprobada por delegación
 - [ADR-039: Ducking por sidechain, color de pad y monitor de SYSTEM](ADR-039.md) · aprobada por delegación
+- [ADR-040: Botones frontales por letra impresa en la RG35XX Pro](ADR-040.md) · aprobada

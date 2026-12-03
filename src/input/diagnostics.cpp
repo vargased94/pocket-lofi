@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <optional>
 
 namespace pocket_lofi::input {
 namespace {
@@ -29,11 +30,22 @@ constexpr std::array axisKeys{
     std::array{SDL_SCANCODE_F, SDL_SCANCODE_H}, std::array{SDL_SCANCODE_T, SDL_SCANCODE_G}
 };
 constexpr auto index(Action action) { return static_cast<std::size_t>(action); }
+// The four face buttons go through faceAction, so --face-buttons decides A and B (ADR-040).
+constexpr std::optional<SdlFace> sdlFace(Uint8 button) {
+    switch (button) {
+    case SDL_CONTROLLER_BUTTON_A: return SdlFace::A;
+    case SDL_CONTROLLER_BUTTON_B: return SdlFace::B;
+    case SDL_CONTROLLER_BUTTON_X: return SdlFace::X;
+    case SDL_CONTROLLER_BUTTON_Y: return SdlFace::Y;
+    default: return std::nullopt;
+    }
+}
 static_assert(actionNames.size() == index(Action::Count));
 static_assert(controllerButtons.size() == index(Action::Count));
 }
 
-Diagnostics::Diagnostics(Profile profile, bool trace) : profile_(profile), trace_(trace) {
+Diagnostics::Diagnostics(Profile profile, bool trace, FaceButtons face)
+    : profile_(profile), trace_(trace), face_(face) {
     SDL_SetHintWithPriority(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0", SDL_HINT_OVERRIDE);
     openFirst();
 }
@@ -55,8 +67,8 @@ void Diagnostics::openFirst() {
         SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joystick_), guid_.data(),
                                   static_cast<int>(guid_.size()));
         if (trace_) {
-            std::printf("Joystick connected: %s GUID=%s mode=%s\n", name().data(), guid_.data(),
-                        mapped() ? "GameController" : "raw");
+            std::printf("Joystick connected: %s GUID=%s mode=%s face=%s\n", name().data(), guid_.data(),
+                        mapped() ? "GameController" : "raw", faceButtonsName(face_));
             if (controller_) {
                 std::printf("SDL mapped: start=%d back=%d shoulders=%d/%d triggers=%d/%d sticks=%d%d/%d%d\n",
                             SDL_GameControllerHasButton(controller_, SDL_CONTROLLER_BUTTON_START),
@@ -181,7 +193,10 @@ bool Diagnostics::handle(const SDL_Event& event) {
         if (match == controllerButtons.end()) {
             return false;
         }
-        controllerActions_[match - controllerButtons.begin()] = event.type == SDL_CONTROLLERBUTTONDOWN;
+        const auto face = sdlFace(event.cbutton.button);
+        const auto action = face ? index(faceAction(*face, face_))
+                                 : static_cast<std::size_t>(match - controllerButtons.begin());
+        controllerActions_[action] = event.type == SDL_CONTROLLERBUTTONDOWN;
         updateActions(timestamp, false);
         return true;
     }

@@ -1,6 +1,8 @@
-# Visión y requisitos
-Instrumento autónomo para lo-fi, boom bap y sampling creativo. Flujo: crear proyecto, importar jazz/soul, cortar, asignar drums, configurar tempo y groove, grabar, aplicar FX, remuestrear, mezclar, guardar y exportar WAV. Sin pantalla táctil ni internet.
+# Vision and requirements
+*English · [Español](VISION.es.md)*
 
-Alcance aprobado: WAV, 16 pads por banco ×4, polifonía, pitch/volumen, chopping manual, reverse/loop, resampling, patrones 16–64 pasos, BPM, swing, grabación real, microtiming, velocity, cuantización, vinyl/cassette, compresor, filtro resonante, reverb, delay, proyectos, export WAV, browser, PortMaster, cadenas de patrones, DJFX looper, bitcrusher, USB audio, MIDI, stretch y skip-back. No todos son MVP.
+Standalone instrument for lo-fi, boom bap and creative sampling. Workflow: create a project, import jazz/soul, chop, assign drums, set tempo and groove, record, apply FX, resample, mix, save and export WAV. No touchscreen or internet.
 
-Estética pixel art profesional M8/SP-404/Game Boy, temas configurables. Seis pantallas principales y subpantallas de proyectos/settings. Aceptación final: producir y exportar un beat completo físicamente sin PC. No se promete equivalencia exacta con Roland.
+Approved scope: WAV, 16 pads per bank ×4, polyphony, pitch/volume, manual chopping, reverse/loop, resampling, 16–64 step patterns, BPM, swing, live recording, microtiming, velocity, quantization, vinyl/cassette, compressor, resonant filter, reverb, delay, projects, WAV export, browser, PortMaster, pattern chains, DJFX looper, bitcrusher, USB audio, MIDI, stretch and skip-back. Not all of these are MVP.
+
+Professional pixel art aesthetic in the vein of M8/SP-404/Game Boy, configurable themes. Six main screens and project/settings subscreens. Final acceptance: produce and export a complete beat physically, without a PC. Exact equivalence with Roland is not promised.

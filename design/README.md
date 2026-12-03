@@ -1,7 +1,8 @@
-# Diseño de Pocket Lo-Fi
+# Pocket Lo-Fi design
+*English · [Español](README.es.md)*
 
-`mockups/<tema>/<pantalla>.svg` contiene las fuentes editables de las 16 pantallas del Design Kit en las ocho paletas. Esta es la ruta de trabajo para cambios futuros. El kit original y sus capturas de referencia se conservan en `Pocket-LoFi-Design-Kit-v1/design/`.
+`mockups/<tema>/<pantalla>.svg` holds the editable sources of the 16 Design Kit screens in the eight palettes. This is the working path for future changes. The original kit and its reference captures are kept in `Pocket-LoFi-Design-Kit-v1/design/`.
 
-- Las coordenadas SVG usan un lienzo de 320 × 240. La aplicación simula la salida de 640 × 480 de la RG35XX Pro.
-- Los mockups muestran estados de ejemplo. Para el estado funcional de cada pantalla, consulta `docs/engines/INPUT_UI.md`.
-- `mockups/virtual-keyboard.svg` es la propuesta de teclado virtual, añadida a partir de la especificación del kit.
+- SVG coordinates use a 320 × 240 canvas. The app simulates the RG35XX Pro's 640 × 480 output.
+- The mockups show example states. For the functional state of each screen, see `docs/engines/INPUT_UI.md`.
+- `mockups/virtual-keyboard.svg` is the proposed virtual keyboard, added based on the kit specification.

@@ -1,7 +1,8 @@
-# Tipografía de Perform
+# Perform typography
+*English · [Español](README.es.md)*
 
-Atlas de cobertura de DejaVu Sans Mono Book 2.37. Se usa para reproducir el peso, la métrica y el suavizado del mockup del Design Kit a 320 × 240. El atlas está incorporado en el binario. SDL lo dibuja con escala entera, sin requerir fuentes del sistema, Cairo ni FreeType al ejecutar.
+Coverage atlas of DejaVu Sans Mono Book 2.37. It is used to reproduce the weight, metrics and anti-aliasing of the Design Kit mockup at 320 × 240. The atlas is embedded in the binary. SDL draws it with integer scaling, without requiring system fonts, Cairo or FreeType at runtime.
 
-Fuente oficial [DejaVu Fonts 2.37](https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37). SHA-256 del archivo tar.bz2 oficial: `fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7`. Consulta [la licencia incluida](DejaVu-LICENSE.txt).
+Official source: [DejaVu Fonts 2.37](https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37). SHA-256 of the official tar.bz2 file: `fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7`. See [the included license](DejaVu-LICENSE.txt).
 
-Para regenerar el atlas, compilar `tools/generate_perform_font.c` con los encabezados y bibliotecas de Cairo y FreeType. Ejecutarlo con `DejaVuSansMono.ttf` del paquete oficial y guardar stdout en `src/ui/perform_font_data.hpp`. Cairo usa hinting ligero, métricas ajustadas a píxel y cobertura de grises. El atlas genera glifos de 12–20 px directamente para la salida de 640 × 480.
+To regenerate the atlas, compile `tools/generate_perform_font.c` with the Cairo and FreeType headers and libraries. Run it with `DejaVuSansMono.ttf` from the official package and save stdout to `src/ui/perform_font_data.hpp`. Cairo uses light hinting, pixel-aligned metrics and grayscale coverage. The atlas generates 12–20 px glyphs directly for the 640 × 480 output.

@@ -90,6 +90,65 @@ bool joystick(pocket_lofi::input::Diagnostics& input) {
 }
 }
 
+// ADR-040: only A and B change with the mode; the inverse returns the same button.
+using pocket_lofi::input::FaceButtons;
+using pocket_lofi::input::SdlFace;
+using pocket_lofi::input::faceAction;
+using pocket_lofi::input::faceButton;
+static_assert(faceAction(SdlFace::A, FaceButtons::Positions) == Action::South);
+static_assert(faceAction(SdlFace::B, FaceButtons::Positions) == Action::East);
+static_assert(faceAction(SdlFace::A, FaceButtons::Labels) == Action::East);
+static_assert(faceAction(SdlFace::B, FaceButtons::Labels) == Action::South);
+static_assert(faceAction(SdlFace::X, FaceButtons::Labels) == Action::West);
+static_assert(faceAction(SdlFace::Y, FaceButtons::Labels) == Action::North);
+static_assert(faceAction(SdlFace::X, FaceButtons::Positions) == Action::West);
+static_assert(faceAction(SdlFace::Y, FaceButtons::Positions) == Action::North);
+static_assert(!faceButton(Action::L1, FaceButtons::Labels));
+static_assert(!pocket_lofi::input::parseFaceButtons("xbox"));
+static_assert(!pocket_lofi::input::parseFaceButtons(""));
+static_assert(pocket_lofi::input::parseFaceButtons("labels") == FaceButtons::Labels);
+static_assert(pocket_lofi::input::parseFaceButtons("positions") == FaceButtons::Positions);
+constexpr bool roundTrip() {
+    for (const auto mode : {FaceButtons::Positions, FaceButtons::Labels}) {
+        for (const auto button : {SdlFace::A, SdlFace::B, SdlFace::X, SdlFace::Y}) {
+            if (faceButton(faceAction(button, mode), mode) != button) return false;
+        }
+    }
+    return true;
+}
+static_assert(roundTrip());
+
+// A real SDL event through the adapter: with labels, SDL A is the app's A (East).
+bool faceButtons(FaceButtons mode) {
+    pocket_lofi::input::Diagnostics input{{"test", 12, 200}, false, mode};
+    const int index = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER,
+                                                SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0);
+    if (index < 0) {
+        return false;
+    }
+    drain(input);
+    SDL_Joystick* device = SDL_JoystickOpen(index);
+    if (!device) {
+        return false;
+    }
+    const bool labels = mode == FaceButtons::Labels;
+    bool ok = input.mapped() && input.faceButtons() == mode &&
+              SDL_JoystickSetVirtualButton(device, SDL_CONTROLLER_BUTTON_A, 1) == 0;
+    drain(input);
+    ok = ok && input.active(labels ? Action::East : Action::South) &&
+         !input.active(labels ? Action::South : Action::East);
+    ok = (SDL_JoystickSetVirtualButton(device, SDL_CONTROLLER_BUTTON_A, 0) == 0) && ok;
+    ok = (SDL_JoystickSetVirtualButton(device, SDL_CONTROLLER_BUTTON_B, 1) == 0) && ok;
+    ok = (SDL_JoystickSetVirtualButton(device, SDL_CONTROLLER_BUTTON_X, 1) == 0) && ok;
+    drain(input);
+    ok = ok && input.active(labels ? Action::South : Action::East) &&
+         !input.active(labels ? Action::East : Action::South) && input.active(Action::West);
+    SDL_JoystickClose(device);
+    ok = (SDL_JoystickDetachVirtual(index) == 0) && ok;
+    drain(input);
+    return ok && !input.active(Action::East) && !input.active(Action::South);
+}
+
 int main() {
     SDL_SetMainReady();
     // Keep the virtual device deterministic even when a real controller is plugged in.
@@ -110,6 +169,13 @@ int main() {
                          keysPassed, devicePassed, SDL_GetError());
         }
         passed = keysPassed && devicePassed;
+    }
+    for (const auto mode : {FaceButtons::Positions, FaceButtons::Labels}) {
+        if (!faceButtons(mode)) {
+            std::fprintf(stderr, "Input diagnostics: face buttons %s failed (%s)\n",
+                         pocket_lofi::input::faceButtonsName(mode), SDL_GetError());
+            passed = false;
+        }
     }
     SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
     return passed ? 0 : 1;

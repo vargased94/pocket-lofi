@@ -7,6 +7,7 @@
 //
 // Usage: pocket-lofi-e2e SCRIPT [--data-root DIR] [--kit DIR] [--pad ID FILE]... [--theme ID]
 //                        [--report FILE] [--latency-probe] [--audio-frames 128|256|512|1024]
+//                        [--face-buttons positions|labels]
 //
 // --report (CON-06) writes a timestamped session report: every script step and
 // "# note" line, the pages and status messages of the window, the audio callback
@@ -22,6 +23,7 @@
 // listens only to it, so the driver pushes the controller events in its name
 // instead (do not touch the pad during the run). They
 // use the labels of the app (A east, B south, X west, Y north), plus l1 r1 l2 r2
+// (with --face-buttons the driver sends the SDL button that means that label, ADR-040)
 // (triggers as full-scale axes), up down left right, select, start and menu:
 //   btn NAME [MS]        press for MS (default 80) and release
 //   sel NAME             Select held around a press of NAME
@@ -144,6 +146,19 @@ void sleepMs(int ms) {
 
 SDL_Joystick* pad = nullptr;
 SDL_JoystickID target = -1; // controller the window already listens to, if any
+pocket_lofi::input::FaceButtons faceButtons = pocket_lofi::input::FaceButtons::Positions;
+
+// SDL button that the window reads as the app's action with the current --face-buttons.
+SDL_GameControllerButton faceSdlButton(pocket_lofi::input::Action action) {
+    using pocket_lofi::input::SdlFace;
+    switch (pocket_lofi::input::faceButton(action, faceButtons).value_or(SdlFace::A)) {
+    case SdlFace::A: return SDL_CONTROLLER_BUTTON_A;
+    case SdlFace::B: return SDL_CONTROLLER_BUTTON_B;
+    case SdlFace::X: return SDL_CONTROLLER_BUTTON_X;
+    case SdlFace::Y: return SDL_CONTROLLER_BUTTON_Y;
+    }
+    return SDL_CONTROLLER_BUTTON_INVALID;
+}
 pocket_lofi::ui::SessionReport* report = nullptr;
 
 void reportLine(std::string_view kind, const std::string& text) {
@@ -173,9 +188,10 @@ void pushControllerAxis(SDL_GameControllerAxis axis, Sint16 value) {
 // Sets one control of the virtual controller; false for an unknown name.
 bool setControl(const std::string& name, bool down) {
     struct Button { const char* name; SDL_GameControllerButton button; };
-    static constexpr Button buttons[] = {
-        {"a", SDL_CONTROLLER_BUTTON_B}, {"b", SDL_CONTROLLER_BUTTON_A},
-        {"x", SDL_CONTROLLER_BUTTON_X}, {"y", SDL_CONTROLLER_BUTTON_Y},
+    using pocket_lofi::input::Action;
+    const Button buttons[] = {
+        {"a", faceSdlButton(Action::East)}, {"b", faceSdlButton(Action::South)},
+        {"x", faceSdlButton(Action::West)}, {"y", faceSdlButton(Action::North)},
         {"l1", SDL_CONTROLLER_BUTTON_LEFTSHOULDER}, {"r1", SDL_CONTROLLER_BUTTON_RIGHTSHOULDER},
         {"up", SDL_CONTROLLER_BUTTON_DPAD_UP}, {"down", SDL_CONTROLLER_BUTTON_DPAD_DOWN},
         {"left", SDL_CONTROLLER_BUTTON_DPAD_LEFT}, {"right", SDL_CONTROLLER_BUTTON_DPAD_RIGHT},
@@ -313,7 +329,8 @@ int main(int argc, char* argv[]) {
     SDL_SetMainReady();
     if (argc < 2) {
         std::fputs("Usage: pocket-lofi-e2e SCRIPT [--data-root DIR] [--kit DIR] [--pad ID FILE]... [--theme ID] "
-                   "[--report FILE] [--latency-probe] [--audio-frames 128|256|512|1024]\n", stderr);
+                   "[--report FILE] [--latency-probe] [--audio-frames 128|256|512|1024] "
+                   "[--face-buttons positions|labels]\n", stderr);
         return 2;
     }
     std::vector<Step> steps;
@@ -342,6 +359,13 @@ int main(int argc, char* argv[]) {
                 std::fprintf(stderr, "e2e: invalid --audio-frames %s\n", argv[arg]);
                 return 2;
             }
+        } else if (option == "--face-buttons" && arg + 1 < argc) {
+            const auto mode = pocket_lofi::input::parseFaceButtons(argv[++arg]);
+            if (!mode) {
+                std::fprintf(stderr, "e2e: invalid --face-buttons %s\n", argv[arg]);
+                return 2;
+            }
+            faceButtons = *mode;
         } else if (option == "--theme" && arg + 1 < argc) {
             theme = argv[++arg];
         } else if (option == "--data-root" && arg + 1 < argc) {
@@ -384,7 +408,7 @@ int main(int argc, char* argv[]) {
     }
     std::thread driver{run, std::cref(steps)};
     const int status = pocket_lofi::ui::runWindow(theme, false, false, true, paths, {}, dataRoot, kit, latencyProbe,
-                                                  audioFrames, report);
+                                                  audioFrames, report, faceButtons);
     driver.join();
     if (builtinPadTest) {
         SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);

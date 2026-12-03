@@ -119,7 +119,7 @@ On desktop the keyboard mirrors the console gamepad:
 | Esc | Menu | Back · quit from Perform |
 | F12 | n/a | Save a screenshot (desktop) |
 
-The full guide lives in the [user manual](docs/user-guide/MANUAL.md) (Spanish).
+The full guide lives in the [user manual](docs/user-guide/MANUAL.md).
 
 ## On the console (RG35XX Pro)
 
@@ -151,6 +151,20 @@ Later extensions, not part of 1.0: AIFF/FLAC/MP3, time-stretch, MIDI, USB audio 
 - **Tested end to end**: unit tests in CTest (including sanitizer builds) plus a scripted end-to-end harness that drives the real app with a virtual gamepad and checks the rendered audio for clipping and NaN/Inf. See [tests/e2e](tests/e2e/README.md).
 - **Architecture decisions** are recorded as ADRs in [docs/decisions](docs/decisions/README.md).
 
+## Documentation
+
+| Guide | What it covers |
+|---|---|
+| [User manual](docs/user-guide/MANUAL.md) | Every page, control and workflow of version 0.9 |
+| [Target workflow](docs/user-guide/WORKFLOW.md) | The intended flow, from a new project to an exported WAV |
+| [Demo beats](docs/user-guide/BEAT_DEMOS.md) | How the BEAT, JAZZ, DUSTY and SATIE sessions were made |
+| [1.0 acceptance](docs/user-guide/ACCEPTANCE_1_0.md) | The checklist that accepts 1.0 on the RG35XX Pro |
+| [PortMaster port](packaging/portmaster/README.md) | Building and installing on muOS |
+| [Vision](docs/VISION.md) · [Roadmap](docs/development/ROADMAP.md) · [Architecture](docs/architecture/SYSTEM.md) | Goals, milestones and system design |
+| [Testing](docs/development/TESTING.md) · [End-to-end harness](tests/e2e/README.md) | Quality strategy and the scripted end-to-end harness |
+
+Each guide links to its Spanish version.
+
 ## Demo beats
 
 The repository ships the scripts that build four demo sessions, played **only with the virtual gamepad** on the real app: BEAT, JAZZ, DUSTY (CC0 samples from the Versilian Community Sample Library) and SATIE (a lo-fi flip of Satie's *Gymnopédie No. 1*, a public-domain recording). Sources, licenses and checksums are documented in [BEAT_DEMOS](docs/user-guide/BEAT_DEMOS.md). No commercial samples are included.
@@ -159,7 +173,7 @@ The repository ships the scripts that build four demo sessions, played **only wi
 
 Feedback, bug reports and console test results are welcome. Please open an [issue](https://github.com/vargased94/pocket-lofi/issues) with your OS or firmware version and steps to reproduce.
 
-Before sending code, read [AGENTS.md](AGENTS.md): it lists the project rules (no heap or locks in the audio callback, deterministic tests for every musical change, no third-party DSP or GPL code). Most internal documentation is written in Spanish; a Spanish version of this README is available in [README.es.md](README.es.md).
+Before sending code, read [AGENTS.md](AGENTS.md): it lists the project rules (no heap or locks in the audio callback, deterministic tests for every musical change, no third-party DSP or GPL code). The user manuals and public guides are available in English and Spanish (`*.es.md`). Architecture decisions, engine specs and project tracking are written in Spanish. A Spanish version of this README is available in [README.es.md](README.es.md).
 
 ## License
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Pocket Lo-Fi automatic test run (CON-06) for PortMaster on aarch64 firmwares
-# (target: muOS on RG35XX Pro). It plays the SATIE session by itself (about six
+# (target: muOS on RG35XX Pro). It plays the SATIE session by itself (about eight
 # minutes: samples, chops, sequencer, FX, mix, SONG, save and 40 pad hits) and
 # writes a report. DO NOT TOUCH THE CONTROLS while it runs: the test drives the
 # built-in pad. Results go to ports/pocketlofi/ensayos/DATE-TIME/:
@@ -10,8 +10,10 @@
 #   screenshots/ and kits/SATIE: what the session made
 # See packaging/portmaster/README.md.
 
-# Audio block in frames: 128, 256, 512 or 1024 (as in Pocket Lo-Fi.sh).
-AUDIO_FRAMES=128
+# Audio block, CPU governor and face buttons, as in Pocket Lo-Fi.sh.
+AUDIO_FRAMES=256
+CPU_GOVERNOR=performance
+FACE_BUTTONS=labels
 
 XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 
@@ -38,6 +40,18 @@ cd "$GAMEDIR" || exit 1
 cp -R "$GAMEDIR/ensayo/samples" "$RUN/samples"
 
 exec > >(tee "$RUN/log.txt") 2>&1
+# Save every core's governor before changing any: the cores may share one policy.
+saved_governors=()
+if [ -n "$CPU_GOVERNOR" ]; then
+  for gov in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor; do
+    [ -w "$gov" ] && grep -qw "$CPU_GOVERNOR" "${gov%/*}/scaling_available_governors" 2>/dev/null &&
+      saved_governors+=("$gov=$(cat "$gov")")
+  done
+  for entry in "${saved_governors[@]}"; do echo "$CPU_GOVERNOR" > "${entry%%=*}"; done
+fi
+restore_governors() {
+  for entry in "${saved_governors[@]}"; do echo "${entry#*=}" > "${entry%%=*}" 2>/dev/null; done
+}
 echo "Pocket Lo-Fi ensayo: CFW=$CFW_NAME arch=$DEVICE_ARCH display=${DISPLAY_WIDTH}x${DISPLAY_HEIGHT} frames=$AUDIO_FRAMES"
 uname -a
 ldd --version 2>&1 | head -n 1
@@ -53,7 +67,9 @@ export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 
 pm_platform_helper "$GAMEDIR/tools/pocket-lofi-e2e.${DEVICE_ARCH}"
 ./tools/pocket-lofi-e2e.${DEVICE_ARCH} ensayo/ensayo.txt --data-root "$RUN" --theme dusty-jazz \
-    --latency-probe --audio-frames "$AUDIO_FRAMES" --report "$RUN/informe.txt"
+    --latency-probe --audio-frames "$AUDIO_FRAMES" \
+    --face-buttons "$FACE_BUTTONS" --report "$RUN/informe.txt"
 echo "exit status $?"
+restore_governors
 sync
 pm_finish

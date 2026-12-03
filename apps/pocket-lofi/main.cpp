@@ -25,6 +25,7 @@ int main(int argc, char* argv[]) {
         bool smokeTest = false;
         bool latencyProbe = false;
         int audioFrames = 0;
+        std::optional<pocket_lofi::input::FaceButtons> faceButtons;
         bool valid = true;
         int arg = 2;
         while (arg < argc) {
@@ -45,6 +46,16 @@ int main(int argc, char* argv[]) {
                 audioFrames = value == "128" ? 128 : value == "256" ? 256 : value == "512" ? 512
                             : value == "1024" ? 1024 : -1;
                 if (audioFrames < 0) {
+                    valid = false;
+                    break;
+                }
+                continue;
+            }
+
+            // How the controller mapping names A and B (ADR-040).
+            if (option == "--face-buttons" && arg < argc && !faceButtons) {
+                faceButtons = pocket_lofi::input::parseFaceButtons(argv[arg++]);
+                if (!faceButtons) {
                     valid = false;
                     break;
                 }
@@ -90,7 +101,7 @@ int main(int argc, char* argv[]) {
             paths[index] = argv[arg++];
         }
         if (valid && !(latencyProbe && (smokeTest || saveKit != nullptr)) &&
-            !(saveKit != nullptr && (smokeTest || hasTheme || dataRoot != nullptr || audioFrames != 0))) {
+            !(saveKit != nullptr && (smokeTest || hasTheme || dataRoot != nullptr || audioFrames != 0 || faceButtons))) {
             std::string error;
             if (dataRoot != nullptr) {
                 const auto folders = pocket_lofi::ui::prepareDataFolders(dataRoot, error);
@@ -153,7 +164,8 @@ int main(int argc, char* argv[]) {
             }
             // Without --theme the saved setting (or Amber) is used (ST-01).
             return pocket_lofi::ui::runWindow(hasTheme ? theme : std::string_view{}, smokeTest, false, true, paths, {},
-                                              dataRoot, loadKit, latencyProbe, audioFrames);
+                                              dataRoot, loadKit, latencyProbe, audioFrames, nullptr,
+                                              faceButtons.value_or(pocket_lofi::input::FaceButtons::Positions));
         }
     }
     if (argc == 2 && std::string_view{argv[1]} == "--smoke-test") {
@@ -168,6 +180,6 @@ int main(int argc, char* argv[]) {
         return pocket_lofi::ui::runWindow("amber", argc == 3, true);
     }
 
-    std::fputs("Usage: pocket-lofi [--version | --theme ID | --smoke-test | --anbernic-dev | --perform-dev [--wav FILE] [--pad ID FILE]... [--theme ID] [--kit DIR] [--save-kit DIR] [--data-root DIR] [--latency-probe] [--audio-frames 128|256|512|1024]]\n", stderr);
+    std::fputs("Usage: pocket-lofi [--version | --theme ID | --smoke-test | --anbernic-dev | --perform-dev [--wav FILE] [--pad ID FILE]... [--theme ID] [--kit DIR] [--save-kit DIR] [--data-root DIR] [--latency-probe] [--audio-frames 128|256|512|1024] [--face-buttons positions|labels]]\n", stderr);
     return 2;
 }

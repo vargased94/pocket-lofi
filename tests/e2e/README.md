@@ -1,62 +1,65 @@
-# Pruebas de extremo a extremo
+# End-to-end tests
 
-`pocket-lofi-e2e` ejecuta la ventana real de Perform y le envía teclas desde un guion en otro hilo con `SDL_PushEvent`. No modifica el código de la ventana. Con `SDL_VIDEODRIVER=dummy` no abre ventana, y con `SDL_AUDIODRIVER=disk` escribe la salida de audio en `SDL_DISKAUDIOFILE` (float32 estéreo, 48 kHz, en tiempo real).
+*English · [Español](README.es.md)*
 
-No forma parte de CTest: los escenarios duran segundos y dependen del reloj real. Se usa para verificar flujos completos antes de una prueba física.
+`pocket-lofi-e2e` runs the real Perform window and sends it keys from a script on another thread with `SDL_PushEvent`. It does not modify the window code. With `SDL_VIDEODRIVER=dummy` it opens no window, and with `SDL_AUDIODRIVER=disk` it writes the audio output to `SDL_DISKAUDIOFILE` (float32 stereo, 48 kHz, in real time).
 
-## Formato del guion
+It is not part of CTest: the scenarios last seconds and depend on the real clock. It is used to verify complete flows before a physical test.
 
-Una orden por línea; las líneas vacías y las que empiezan por `#` se ignoran.
+## Script format
 
-| Orden | Efecto |
+One command per line; empty lines and lines starting with `#` are ignored.
+
+| Command | Effect |
 |---|---|
-| `wait MS` | espera |
-| `tap TECLA [shift]` | pulsa y suelta (30 ms) |
-| `hold TECLA MS [shift]` | mantiene la tecla |
-| `repeat N TECLA [shift]` | N pulsaciones |
-| `quit` | cierra la ventana |
-| `btn BOTON [MS]` | pulsa un botón del mando virtual SDL (80 ms por defecto) |
-| `sel BOTON` | Select mantenido alrededor de BOTON |
-| `down BOTON` / `up BOTON` | mantiene BOTON pulsado hasta `up`, también durante otros pasos del mando (por ejemplo X con DJFX mientras se pulsa Start) |
-| `gwait MS` | espera (igual que `wait`) |
+| `wait MS` | waits |
+| `tap TECLA [shift]` | presses and releases (30 ms) |
+| `hold TECLA MS [shift]` | holds the key |
+| `repeat N TECLA [shift]` | N presses |
+| `quit` | closes the window |
+| `btn BOTON [MS]` | presses a button on the SDL virtual gamepad (80 ms by default) |
+| `sel BOTON` | Select held around BOTON |
+| `down BOTON` / `up BOTON` | holds BOTON down until `up`, also during other gamepad steps (for example X with DJFX while Start is pressed) |
+| `gwait MS` | waits (same as `wait`) |
 
-Los botones del mando usan las etiquetas de la app: `a` (este), `b` (sur), `x` (oeste), `y` (norte), `l1`, `r1`, `l2`/`r2` (gatillos como ejes), `up`, `down`, `left`, `right`, `select`, `start` y `menu`. Si el guion usa el mando, se conecta un mando virtual SDL tras el arranque y la ventana recibe los mismos eventos que de un mando físico.
+Gamepad buttons use the app's labels: `a` (east), `b` (south), `x` (west), `y` (north), `l1`, `r1`, `l2`/`r2` (triggers as axes), `up`, `down`, `left`, `right`, `select`, `start` and `menu`. If the script uses the gamepad, an SDL virtual gamepad is connected after startup and the window receives the same events as from a physical gamepad.
 
-`TECLA` es un nombre de scancode SDL: `J`, `Left`, `Space`, `Return`, `F1`, `Tab`…
+`TECLA` is an SDL scancode name: `J`, `Left`, `Space`, `Return`, `F1`, `Tab`…
 
-El arnés acepta `--theme ID`; sin él usa el tema guardado en SETTINGS (o Amber), igual que la app.
+The harness accepts `--theme ID`; without it, it uses the theme saved in SETTINGS (or Amber), same as the app.
 
-Las líneas `# texto` del guion no hacen nada salvo quedar como `NOTE` en el informe.
+`# text` lines in the script do nothing except appear as `NOTE` in the report.
 
-### Informe de sesión (CON-06)
+### Session report (CON-06)
 
-| Opción | Efecto |
+| Option | Effect |
 |---|---|
-| `--report FILE` | escribe un informe con marca de tiempo: comando, sistema, SDL, vídeo, audio negociado, mando, cada paso (`STEP`) y nota (`NOTE`), cada página (`PAGE`) y mensaje de estado (`STATUS`), una línea `SEC` por segundo y un `SUMMARY` al cerrar |
-| `--latency-probe` | mide cada golpe de pad hecho en Perform, del evento al bloque de audio que lo toca (`LATENCY`, `LATENCY-SUMMARY`) |
-| `--audio-frames N` | bloque de audio pedido: 128, 256, 512 o 1024 |
-| `--builtin-pad-test` | conecta un mando virtual antes de abrir la ventana, que lo toma como mando propio; el arnés debe enviar los eventos en su nombre, como en la consola |
+| `--report FILE` | writes a timestamped report: command, system, SDL, video, negotiated audio, gamepad, each step (`STEP`) and note (`NOTE`), each page (`PAGE`) and status message (`STATUS`), one `SEC` line per second and a `SUMMARY` on close |
+| `--latency-probe` | measures each pad hit made in Perform, from the event to the audio block that plays it (`LATENCY`, `LATENCY-SUMMARY`) |
+| `--audio-frames N` | requested audio block: 128, 256, 512 or 1024 |
+| `--face-buttons positions\|labels` | how the gamepad mapping names A and B ([ADR-040](../../docs/decisions/ADR-040.md)); `a` and `b` in the script stay the app's A and B in both modes |
+| `--builtin-pad-test` | connects a virtual gamepad before opening the window, which takes it as its own gamepad; the harness must send the events on its behalf, as on the console |
 
-Cada línea `SEC` tiene este formato: `audio blocks=375 p50=4% p99=6% max=8% over=0 late=0 | video frames=12 draw_avg=1.10ms draw_max=2.30ms | rss_kb=…`.
-- Los percentiles y el máximo son el borde inferior de casillas del 1 % del plazo del bloque (`p50=4%` = entre 4 y 5 %).
-- `over` cuenta bloques que tardaron más que su plazo.
-- `late` cuenta bloques que empezaron más de 1,5 periodos después del anterior.
+Each `SEC` line has this format: `audio blocks=375 p50=4% p99=6% max=8% over=0 late=0 | video frames=12 draw_avg=1.10ms draw_max=2.30ms | rss_kb=…`.
+- The percentiles and the maximum are the lower edge of bins of 1 % of the block deadline (`p50=4%` = between 4 and 5 %).
+- `over` counts blocks that took longer than their deadline.
+- `late` counts blocks that started more than 1.5 periods after the previous one.
 
-`tools/analyze_report.py INFORME|CARPETA [--log log.txt] [--html analisis.html]` lee el informe y, si está al lado, el `log.txt` del lanzador.
-- **Veredicto.** Sale con 0 si pasa, 1 si falla un objetivo de S0-08 (p99 < 50 %, cero bloques fuera de plazo, estado 0 del guion, entrada entregada) y 2 si el informe está incompleto.
-- **Avisos.** No hacen fallar: sesión de menos de 30 min, arranques tardíos > 0,1 %, frames de más de 16,7 ms, memoria creciente, latencia p95 > 10 ms y gobernador de CPU distinto de `performance` cuando hubo bloques fuera de plazo.
-- **Pruebas.** `tools/test_analyze_report.py`, registrada en CTest como `tools.analyze_report` cuando hay Python 3.9 o posterior.
-- `draw` es el coste de dibujar y presentar un frame en el hilo principal.
+`tools/analyze_report.py INFORME|CARPETA [--log log.txt] [--html analisis.html]` reads the report and, if it is next to it, the launcher's `log.txt`.
+- **Verdict.** Exits with 0 if it passes, 1 if an S0-08 target fails (p99 < 50 %, zero blocks over deadline, script status 0, input delivered) and 2 if the report is incomplete.
+- **Warnings.** They do not cause a failure: session shorter than 30 min, late starts > 0.1 %, frames longer than 16.7 ms, growing memory, p95 latency > 10 ms and a CPU governor other than `performance` when there were blocks over deadline.
+- **Tests.** `tools/test_analyze_report.py`, registered in CTest as `tools.analyze_report` when Python 3.9 or later is available.
+- `draw` is the cost of drawing and presenting a frame on the main thread.
 
-El callback solo actualiza contadores atómicos (`src/audio/callback_load.hpp`). El hilo principal los lee una vez por segundo y nunca escribe en el callback.
+The callback only updates atomic counters (`src/audio/callback_load.hpp`). The main thread reads them once per second and never writes in the callback.
 
-Si la ventana ya tiene un mando con mapeo abierto (el de la consola), escucha solo a ese mando. En ese caso el arnés envía `SDL_CONTROLLERBUTTON*`/`SDL_CONTROLLERAXISMOTION` con su identificador en vez de usar el mando virtual. La línea `INPUT mode=` del informe indica qué vía usó.
+If the window already has a mapped gamepad open (the console's), it listens only to that gamepad. In that case the harness sends `SDL_CONTROLLERBUTTON*`/`SDL_CONTROLLERAXISMOTION` with its identifier instead of using the virtual gamepad. The `INPUT mode=` line in the report shows which path it used.
 
-## Uso
+## Usage
 
 ```sh
 cmake --build --preset desktop-release --target pocket-lofi-e2e
-mkdir -p /tmp/plf/samples   # copiar aquí kick.wav, snare.wav, hat.wav y keys.wav
+mkdir -p /tmp/plf/samples   # copy kick.wav, snare.wav, hat.wav and keys.wav here
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/tmp/plf/out.raw \
   ./build/desktop-release/pocket-lofi-e2e tests/e2e/scenarios/song-save.txt --data-root /tmp/plf \
   --pad A01 /tmp/plf/samples/kick.wav --pad A02 /tmp/plf/samples/snare.wav \
@@ -64,38 +67,38 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/tmp/plf/out.raw \
 python3 -I tools/e2e_onsets.py /tmp/plf/out.raw
 ```
 
-`tools/e2e_onsets.py` informa NaN/Inf o recortes, diferencias entre canales y los frames de cada ataque. `tools/e2e_fuzz.py SEMILLA N` genera N teclas aleatorias (sin Esc) para ejecutarlas con el preset `desktop-sanitizers`.
+`tools/e2e_onsets.py` reports NaN/Inf or clipping, differences between channels and the frames of each onset. `tools/e2e_fuzz.py SEMILLA N` generates N random keys (no Esc) to run them with the `desktop-sanitizers` preset.
 
-## Escenarios
+## Scenarios
 
-| Archivo | Comprueba |
+| File | Checks |
 |---|---|
-| `song-save.txt` | PTN01 y PTN02 en SEQ, cadena PTN01→PTN02→PTN01 en SONG, reproducción y guardado como `AA` |
-| `song-reopen.txt` | Abrir `AA` en otro proceso y reproducir SONG; después abrir un kit `BB` sin cadena (creado antes con `pocket-lofi --perform-dev --pad A01 kick.wav --save-kit /tmp/plf/kits/BB`) y comprobar silencio |
-| `seq-edit.txt` | BPM, swing, compases, velocity, NUDGE, COPY con reemplazo cancelado y CLEAR; guardado como `AAA` |
-| `ptn-live-switch.txt` | Con `--kit AAA`: recorrer PTN03→PTN04 en vivo y volver a PTN02 antes de la barra |
-| `rec-overdub.txt` | REC armado, golpes en Perform con Q 100 % y segunda vuelta sin duplicados |
-| `gamepad-save.txt` | Solo mando: pads, SEQ, SONG, nombre y guardado en Projects |
-| `gamepad-reopen.txt` | Solo mando: abrir el kit guardado en otro proceso y reproducir SONG |
-| `gamepad-groups-import.txt` | Solo mando: Select+L2 importa un WAV; L2/R2 (ejes) cambian de grupo (`--pad A05 snare.wav`) |
-| `gamepad-menu-quit.txt` | Menu vuelve desde SEQ y cierra desde Perform |
-| `fx-master.txt` | Con `--pad A04 keys.wav`: el mismo pad seco, con BITS 6 (muestras en la rejilla de 1/32) y con GAIN +10 dB |
-| `mix-channels.txt` | Con `--pad A01 kick.wav --pad A04 keys.wav`: A04 seco, a −12 dB y L50, en mute, y A01 en solo |
-| `package-export.txt` / `package-import.txt` | Guardar `AA`, empaquetarlo con F4; copiado a `imports/`, Projects lo lista como PKG y lo importa como `AA-2` |
-| `recovery.txt` / `recovery-open.txt` | Un paso en SEQ y 36 s de espera: `recovery/auto-N` lo guarda; un segundo proceso abre el AUTOSAVE |
-| `pages.txt` | GROOVE aplica HEAVY (62 %) a PTN01; SYSTEM, MIDI y POWER muestran información en vivo (cuatro capturas) |
-| `resample.txt` | Con `--pad A01 kick.wav`: A01 ruteado al bus A con FILTER 50, patrón sonando, RECORD captura ~2 s del master en `samples/REC-001.wav` asignado a A01 |
-| `dj.txt` | Con `--pad A01 kick.wav`: patrón de negras sonando, DJFX STUT 1/16 mantenido con I (golpes cada 8 470 frames), carga de JAZZ ECHO y guardado en USER 1 |
-| `profile.txt` | Con `--pad A04 keys.wav`: golpe seco, PRF VINTAGE asignado en Chop, golpe de nuevo; F12 captura Chop y SOUND PROFILE |
-| `settings.txt` | SETTINGS: tema cambiado dos veces y REC OFFSET 10 ms; un segundo proceso sin `--theme` arranca con el tema guardado |
-| `meter.txt` | Con `--pad A01 kick.wav --pad A04 keys.wav`: patrón sonando, medidor en MIX, GAIN +12 en FX (LIM), exportación con LUFS; F12 guarda capturas en `DATA/screenshots/` |
-| `export-wav.txt` | Con `--pad A01 kick.wav --pad A04 keys.wav`: pasos en SEQ, DELAY 40, nombre `AA` y F3; deja `exports/AA.wav` con un compás más la cola |
-| `mix-save.txt` | Con `--pad A01 kick.wav --pad A04 keys.wav`: A01 en mute, A04 a −12 dB, L50 y corte de 100 Hz, golpes y guardado como `AA` (kit v7 con `mixer` versión 2) |
-| `mix-reopen.txt` | En otro proceso: abrir `AA` y repetir los golpes; debe coincidir muestra a muestra con `mix-save` |
-| `fx-save.txt` | Con `--pad A04 keys.wav`: DELAY 40, VINYL 60, GAIN −3, golpe y guardado como `AA` (kit v6 con `fx`) |
-| `fx-reopen.txt` | En otro proceso: abrir `AA` en Projects y repetir el golpe; debe coincidir muestra a muestra con `fx-save` |
-| `fx-space.txt` | Con `--pad A01 kick.wav`: seco, con DELAY 50 a 300 ms, y con VERB 60 |
-| `fx-dusty.txt` | Con `--pad A04 keys.wav`: seco, con VINYL 60 + TAPE 100 + WOW 100, y CRACKLE 100 sobre silencio |
-| `sampler-features.txt` | Con `--pad A01 kick.wav --pad A04 keys.wav` (SMP-02, ADR-036 a 039): ROLL 1/16 con el transporte en marcha, SKIP-BACK a A03, RECALL a PTN01, TAG 3 en A04 desde Chop, aplanar A04 en RECORD, ducking de A04 (bus A, DUCK 100) con clave A01, DJFX TAPE STOP y el monitor de SYSTEM; siete capturas con F12 |
+| `song-save.txt` | PTN01 and PTN02 in SEQ, chain PTN01→PTN02→PTN01 in SONG, playback and save as `AA` |
+| `song-reopen.txt` | Open `AA` in another process and play SONG; then open a kit `BB` with no chain (created beforehand with `pocket-lofi --perform-dev --pad A01 kick.wav --save-kit /tmp/plf/kits/BB`) and check for silence |
+| `seq-edit.txt` | BPM, swing, bars, velocity, NUDGE, COPY with cancelled replacement and CLEAR; saved as `AAA` |
+| `ptn-live-switch.txt` | With `--kit AAA`: step through PTN03→PTN04 live and return to PTN02 before the bar |
+| `rec-overdub.txt` | REC armed, hits in Perform with Q 100 % and a second pass without duplicates |
+| `gamepad-save.txt` | Gamepad only: pads, SEQ, SONG, name and save in Projects |
+| `gamepad-reopen.txt` | Gamepad only: open the saved kit in another process and play SONG |
+| `gamepad-groups-import.txt` | Gamepad only: Select+L2 imports a WAV; L2/R2 (axes) switch group (`--pad A05 snare.wav`) |
+| `gamepad-menu-quit.txt` | Menu goes back from SEQ and quits from Perform |
+| `fx-master.txt` | With `--pad A04 keys.wav`: the same pad dry, with BITS 6 (samples on the 1/32 grid) and with GAIN +10 dB |
+| `mix-channels.txt` | With `--pad A01 kick.wav --pad A04 keys.wav`: A04 dry, at −12 dB and L50, muted, and A01 soloed |
+| `package-export.txt` / `package-import.txt` | Save `AA`, package it with F4; copied to `imports/`, Projects lists it as PKG and imports it as `AA-2` |
+| `recovery.txt` / `recovery-open.txt` | One step in SEQ and a 36 s wait: `recovery/auto-N` saves it; a second process opens the AUTOSAVE |
+| `pages.txt` | GROOVE applies HEAVY (62 %) to PTN01; SYSTEM, MIDI and POWER show live information (four screenshots) |
+| `resample.txt` | With `--pad A01 kick.wav`: A01 routed to bus A with FILTER 50, pattern playing, RECORD captures ~2 s of the master into `samples/REC-001.wav` assigned to A01 |
+| `dj.txt` | With `--pad A01 kick.wav`: quarter-note pattern playing, DJFX STUT 1/16 held with I (hits every 8,470 frames), loading JAZZ ECHO and saving to USER 1 |
+| `profile.txt` | With `--pad A04 keys.wav`: dry hit, PRF VINTAGE assigned in Chop, hit again; F12 captures Chop and SOUND PROFILE |
+| `settings.txt` | SETTINGS: theme changed twice and REC OFFSET 10 ms; a second process without `--theme` starts with the saved theme |
+| `meter.txt` | With `--pad A01 kick.wav --pad A04 keys.wav`: pattern playing, meter in MIX, GAIN +12 in FX (LIM), export with LUFS; F12 saves screenshots to `DATA/screenshots/` |
+| `export-wav.txt` | With `--pad A01 kick.wav --pad A04 keys.wav`: steps in SEQ, DELAY 40, name `AA` and F3; leaves `exports/AA.wav` with one bar plus the tail |
+| `mix-save.txt` | With `--pad A01 kick.wav --pad A04 keys.wav`: A01 muted, A04 at −12 dB, L50 and 100 Hz cut, hits and save as `AA` (kit v7 with `mixer` version 2) |
+| `mix-reopen.txt` | In another process: open `AA` and repeat the hits; must match `mix-save` sample for sample |
+| `fx-save.txt` | With `--pad A04 keys.wav`: DELAY 40, VINYL 60, GAIN −3, hit and save as `AA` (kit v6 with `fx`) |
+| `fx-reopen.txt` | In another process: open `AA` in Projects and repeat the hit; must match `fx-save` sample for sample |
+| `fx-space.txt` | With `--pad A01 kick.wav`: dry, with DELAY 50 and TIME 300 ms, and with VERB 60 |
+| `fx-dusty.txt` | With `--pad A04 keys.wav`: dry, with VINYL 60 + TAPE 100 + WOW 100, and CRACKLE 100 over silence |
+| `sampler-features.txt` | With `--pad A01 kick.wav --pad A04 keys.wav` (SMP-02, ADR-036 to 039): ROLL 1/16 with the transport running, SKIP-BACK to A03, RECALL to PTN01, TAG 3 on A04 from Chop, flatten A04 in RECORD, ducking of A04 (bus A, DUCK 100) keyed by A01, DJFX TAPE STOP and the SYSTEM monitor; seven screenshots with F12 |
 
-Los resultados esperados y los obtenidos están en HANDOFF.md.
+Expected and actual results are in HANDOFF.md.

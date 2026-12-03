@@ -11,7 +11,8 @@
 namespace pocket_lofi::input {
 class Diagnostics {
 public:
-    explicit Diagnostics(Profile profile = developmentProfile, bool trace = true);
+    explicit Diagnostics(Profile profile = developmentProfile, bool trace = true,
+                         FaceButtons face = FaceButtons::Positions);
     ~Diagnostics();
     Diagnostics(const Diagnostics&) = delete;
     Diagnostics& operator=(const Diagnostics&) = delete;
@@ -22,6 +23,7 @@ public:
     int axis(std::size_t index) const;
     bool connected() const { return joystick_ != nullptr; }
     bool mapped() const { return controller_ != nullptr; }
+    FaceButtons faceButtons() const { return face_; }
     std::string_view name() const;
     std::string_view guid() const { return guid_.data(); }
     bool rawPressed(std::size_t i) const { return i < rawButtons_.size() && rawButtons_[i]; }
@@ -36,6 +38,7 @@ private:
 
     Profile profile_;
     bool trace_;
+    FaceButtons face_;
     std::array<bool, SDL_NUM_SCANCODES> keys_{};
     std::array<bool, static_cast<std::size_t>(Action::Count)> controllerActions_{};
     std::array<bool, static_cast<std::size_t>(Action::Count)> actions_{};

@@ -15,7 +15,7 @@
   },
   "input": {
     "analogSticks": 2,
-    "mapping": "pending-hardware-test",
+    "mapping": "sdl-gamecontroller-labels",
     "deadzonePercent": 12,
     "holdMilliseconds": 200
   }

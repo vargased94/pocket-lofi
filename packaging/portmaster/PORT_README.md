@@ -42,11 +42,11 @@ Status: development build. Desktop tests pass; the first console run on muOS (RG
 
 ## Files
 
-Put PCM16 or PCM24 WAV files (mono or stereo, WAVE_FORMAT_EXTENSIBLE included, up to 30 s; about 16 s above 96 kHz and about 21 s for 24-bit stereo at 96 kHz) in `userdata/samples`. Float, 8-bit and 32-bit WAV are rejected. Skip-back, flatten and resample takes are new files in `userdata/samples`; nothing is overwritten. Kits are saved in `userdata/kits`, with their master FX, mixer channels, sidechain and pad colours. Four original test samples are included. `log.txt` records the last launch. If the sound crackles, raise `AUDIO_FRAMES` in `Pocket Lo-Fi.sh` from 128 to 256 or 512.
+Put PCM16 or PCM24 WAV files (mono or stereo, WAVE_FORMAT_EXTENSIBLE included, up to 30 s; about 16 s above 96 kHz and about 21 s for 24-bit stereo at 96 kHz) in `userdata/samples`. Float, 8-bit and 32-bit WAV are rejected. Skip-back, flatten and resample takes are new files in `userdata/samples`; nothing is overwritten. Kits are saved in `userdata/kits`, with their master FX, mixer channels, sidechain and pad colours. Four original test samples are included. `log.txt` records the last launch. If the sound crackles, raise `AUDIO_FRAMES` in `Pocket Lo-Fi.sh` from 256 to 512. While the app runs, the launcher sets the `performance` CPU governor and restores the previous one on exit; set `CPU_GOVERNOR=` empty to keep the firmware's choice.
 
 ## Automatic test run
 
-"Pocket Lo-Fi Ensayo" (if present in Ports) plays a full session by itself in about six minutes and quits. Do not touch the controls while it runs. Each run writes `ensayos/DATE-TIME/informe.txt` (steps, pages, status messages, audio callback load per second, frame cost, memory, input-to-audio latency and a summary), `log.txt`, screenshots and the saved kit. The SATIE samples come from a public-domain recording of Satie's Gymnopedie No. 1 (Musopen, via Wikimedia Commons) and from drums synthesized for this project; see `ensayo/PROVENANCE.txt`.
+"Pocket Lo-Fi Ensayo" (if present in Ports) plays a full session by itself in about 8 minutes and quits. Do not touch the controls while it runs. Each run writes `ensayos/DATE-TIME/informe.txt` (steps, pages, status messages, audio callback load per second, frame cost, memory, input-to-audio latency and a summary), `log.txt`, screenshots and the saved kit. The SATIE samples come from a public-domain recording of Satie's Gymnopedie No. 1 (Musopen, via Wikimedia Commons) and from drums synthesized for this project; see `ensayo/PROVENANCE.txt`.
 
 ## Credits and licenses
 

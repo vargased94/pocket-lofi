@@ -33,6 +33,11 @@ function(read_input_profile file prefix)
         set("${field}" "${value}")
         set("${prefix}_${field}" "${value}" PARENT_SCOPE)
     endforeach()
+    # How the controller mapping names A and B (ADR-040); documentary, the launcher decides.
+    string(JSON mapping ERROR_VARIABLE mappingError GET "${json}" input mapping)
+    if(mappingError OR NOT mapping MATCHES "^(sdl-gamecontroller-positional|sdl-gamecontroller-labels|pending-hardware-test)$")
+        message(FATAL_ERROR "Invalid input mapping in ${file}: use sdl-gamecontroller-positional, sdl-gamecontroller-labels or pending-hardware-test")
+    endif()
     if(deadzonePercent GREATER 95 OR holdMilliseconds LESS 1 OR holdMilliseconds GREATER 60000)
         message(FATAL_ERROR "Deadzone must be 0–95 percent and hold must be 1–60000 ms in ${file}")
     endif()
@@ -94,6 +99,15 @@ if(BUILD_TESTING)
         "-DPROGRAM=$<TARGET_FILE:pocket-lofi>" "-DARGS=--perform-dev;--audio-frames;512;--save-kit;unused"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_invalid_argument.cmake"
     )
+    # --face-buttons accepts only positions or labels, and not with --save-kit (ADR-040).
+    add_test(NAME headless.invalid_face_buttons COMMAND "${CMAKE_COMMAND}"
+        "-DPROGRAM=$<TARGET_FILE:pocket-lofi>" "-DARGS=--perform-dev;--face-buttons;xbox;--smoke-test"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_invalid_argument.cmake"
+    )
+    add_test(NAME headless.face_buttons_save_kit COMMAND "${CMAKE_COMMAND}"
+        "-DPROGRAM=$<TARGET_FILE:pocket-lofi>" "-DARGS=--perform-dev;--face-buttons;labels;--save-kit;unused"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_invalid_argument.cmake"
+    )
     add_test(NAME ui.themes COMMAND "${CMAKE_COMMAND}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_themes.cmake"
     )
@@ -101,7 +115,8 @@ if(BUILD_TESTING)
     add_test(NAME ui.anbernic_dev COMMAND pocket-lofi --anbernic-dev --smoke-test)
     add_test(NAME ui.perform_dev COMMAND pocket-lofi --perform-dev --smoke-test)
     add_test(NAME ui.perform_audio_frames COMMAND pocket-lofi --perform-dev --audio-frames 1024 --smoke-test)
-    set_tests_properties(ui.window ui.anbernic_dev ui.perform_dev ui.perform_audio_frames PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 10)
+    add_test(NAME ui.perform_face_labels COMMAND pocket-lofi --perform-dev --face-buttons labels --smoke-test)
+    set_tests_properties(ui.window ui.anbernic_dev ui.perform_dev ui.perform_audio_frames ui.perform_face_labels PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 10)
     add_executable(input-diagnostics-test tests/input_diagnostics.cpp src/input/diagnostics.cpp)
     target_include_directories(input-diagnostics-test PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_link_libraries(input-diagnostics-test PRIVATE SDL2::SDL2)

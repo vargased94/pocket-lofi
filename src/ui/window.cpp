@@ -1430,7 +1430,8 @@ bool verifyFrame(SDL_Renderer* renderer, const Palette& palette, bool perform) {
 
 int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
               bool performDevelopment, const PerformWavPaths& padWavPaths, const PerformWavPaths& padLabels, const char* dataRoot,
-              const char* startupKit, bool latencyProbe, int audioFrames, SessionReport* report) {
+              const char* startupKit, bool latencyProbe, int audioFrames, SessionReport* report,
+              input::FaceButtons faceButtons) {
     SDL_SetMainReady();
     // The diagnostic should show controller activity even before the window has focus.
     SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1", SDL_HINT_DEFAULT);
@@ -1440,7 +1441,7 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
     const SdlSession session;
     input::Diagnostics inputs{(anbernicDevelopment || performDevelopment) ? input::anbernicProfile
                                                                           : input::developmentProfile,
-                              !performDevelopment};
+                              !performDevelopment, faceButtons};
     audio::AudioOutput audioOutput;
     const bool localWav = startupKit != nullptr ||
         std::any_of(padWavPaths.begin(), padWavPaths.end(), [](const char* path) { return path != nullptr; });
@@ -1462,6 +1463,10 @@ int runWindow(std::string_view theme, bool smokeTest, bool anbernicDevelopment,
         }
         if (performDevelopment && audioOutput.available()) {
             std::printf("%s\n", audioOutput.status());
+            std::fflush(stdout);
+        }
+        if (performDevelopment) {
+            std::printf("INPUT face=%s\n", input::faceButtonsName(faceButtons));
             std::fflush(stdout);
         }
         if (localWav && !audioOutput.available()) {

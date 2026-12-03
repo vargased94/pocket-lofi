@@ -6,6 +6,7 @@
 - Reloj musical por frames; eventos dentro del bloque, sin timers UI. No sacrificar audio por renderizado o disco.
 - Edición no destructiva; guardado por generaciones; no borrar recursos referenciados. Validar entradas y paquetes.
 - Añadir pruebas deterministas para cada cambio musical; no modificar expectativas para ocultar fallos. Ejecutar build/test disponibles y reportar comandos y resultados reales. No afirmar pruebas físicas no realizadas.
+- Documentación bilingüe: README, MANUAL, WORKFLOW, BEAT_DEMOS, ACCEPTANCE_1_0, VISION, ROADMAP, SYSTEM, TESTING, las guías de PortMaster y e2e, design y fuentes tienen versión principal en inglés y copia `NOMBRE.es.md`. Actualizar ambas en el mismo cambio. `PORT_README.md` viaja en inglés dentro del port.
 - Mantener cambios ajenos; no hacer commits, push, publicar ni borrar datos sin autorización. No introducir secretos ni rutas personales.
 - Antes de cambiar contratos aprobados, proponer ADR con impacto y solicitar aprobación. Actualizar documentación junto al código.
 

@@ -1,110 +1,111 @@
-# Manual de Pocket Lo-Fi 0.9
+# Pocket Lo-Fi 0.9 Manual
+*English · [Español](MANUAL.es.md)*
 
-Sampler y secuenciador lo-fi para la RG35XX Pro (muOS) y escritorio. Todo funciona sin conexión y con los controles físicos. En escritorio, el teclado imita al mando: J/I/K/L son Y/X/B/A, 1–4 son L1/L2/R1/R2, las flechas son la cruceta, Shift es Select, Espacio es Start y Esc es Menu.
+Lo-fi sampler and sequencer for the RG35XX Pro (muOS) and desktop. Everything works offline and with the physical controls. On desktop, the keyboard mimics the gamepad: J/I/K/L are Y/X/B/A, 1–4 are L1/L2/R1/R2, the arrow keys are the D-pad, Shift is Select, Space is Start and Esc is Menu.
 
-## Navegación
+## Navigation
 
-| Acción | Mando | Teclado |
+| Action | Gamepad | Keyboard |
 |---|---|---|
 | Perform, Chop, SEQ, FX | Select + Y / X / B / A | Shift + J / I / K / L |
 | MIX, FILE, Projects, SETTINGS | Select + L1 / L2 / R1 / R2 | Shift + 1 / 2 / 3 / 4 |
-| Página siguiente / anterior | — | Tab / Shift+Tab |
-| Enlaces F1 / F2 de una página | Select + derecha / izquierda | F1 / F2 |
-| Enlace F3 (POWER en SETTINGS) | Select + abajo | F3 |
-| Volver; en Perform, salir | Menu (o B donde B no tiene otro uso) | Esc |
-| Reproducir / parar; mantener 0,5 s: pánico | Start | Espacio |
-| Armar REC | Select + Start | Shift + Espacio |
+| Next / previous page | — | Tab / Shift+Tab |
+| F1 / F2 links of a page | Select + right / left | F1 / F2 |
+| F3 link (POWER in SETTINGS) | Select + down | F3 |
+| Back; in Perform, quit | Menu (or B where B has no other use) | Esc |
+| Play / stop; hold 0.5 s: panic | Start | Space |
+| Arm REC | Select + Start | Shift + Space |
 
-## Flujo básico
+## Basic workflow
 
-1. **Samples.** Copia WAV PCM16 o PCM24 (mono o estéreo, también `WAVE_FORMAT_EXTENSIBLE`; hasta 30 s) en `userdata/samples`. Por encima de 96 kHz el máximo baja a unos 16 s; un PCM24 estéreo a 96 kHz llega a unos 21 s, porque el archivo no puede pasar de 12 MiB. Float, 8 y 32 bit no se admiten. Si un WAV no cabe, la app muestra WAV REJECTED y el pad no cambia.
-2. **Asignar.** En Perform, la cruceta elige un pad. Select+L2 abre el selector de WAV; A lo asigna.
-3. **Tocar.** Y X B A disparan los cuatro pads del grupo; L1 L2 R1 R2 cambian de grupo y Select+izquierda/derecha cambian de banco (A–D).
-   - **ROLL (note repeat).** Select+abajo recorre ROLL OFF → 1/8 → 1/16 → 1/32. Mientras está activo, cada pad que mantengas se repite en esa división del tempo y la cabecera de Perform muestra, por ejemplo, `ROLL 1/16`. Con el transporte en marcha, las repeticiones caen en la rejilla del patrón (con su swing); parado, siguen el tempo del patrón desde la pulsación. Al soltar el pad se detiene; ROLL OFF corta todas las repeticiones.
-   - **Skip-back.** Select+arriba guarda los últimos 30 s de la salida del master en el pad seleccionado (ver «Grabar y exportar»).
-   - **Color.** Un pad con TAG (Chop) muestra una franja de color con la paleta del tema.
-   - **Cambio de controles.** Con el mando, Select+arriba/abajo ya no cambian de banco: el banco queda en Select+izquierda/derecha. En el teclado siguen sirviendo arriba/abajo sin Shift.
-4. **Recortar (Chop).** Marca inicio y fin con X (o L1/R1) y escucha con A. Y asigna la región a otro pad.
-   - La cruceta arriba/abajo elige el parámetro y L2/R2 lo cambian: PITCH, REV, LOOP, GATE, CHOKE, PRF (perfil de sonido), SL (cortes), ZOOM, MODE, KEYS y TAG.
-   - **MODE** decide cómo se corta la región:
-     - **EQUAL:** SL cortes iguales, como antes.
-     - **1/4, 1/8, 1/16:** un corte por nota al BPM del patrón editado en SEQ, desde el inicio de la región y hasta 16. Lo que sobra al final se descarta.
-     - **HITS:** el inicio de la región más los ataques detectados en ella, hasta 16 cortes. Es una detección aproximada: con ataques suaves puede dar pocos cortes.
-   - **KEYS** (OFF, CHROM, MAJOR, MINOR, DORIAN, PENTA): al asignar con Y, la región entera va a 16 pads seguidos, cada uno con su nota de la escala sobre el PITCH del pad. Si la nota más alta pasa de +24 semitonos, todo baja de octava en octava. Si los 16 pads no caben desde el destino (pasarían de D16), elige A01, B01, C01 o D01.
-   - **TAG** (OFF, 1–6): color del pad, visible en Perform.
-   - Select+arriba/abajo deshacen y rehacen, también MODE, KEYS y TAG.
-5. **Secuenciar (SEQ).** A pone un paso, B lo quita, Y escucha la fila.
-   - X recorre BPM, SWING, Q, BARS, NUDGE, PTN, COPY, CLEAR y RECALL.
-   - **RECALL:** A inserta los golpes que tocaste en la última pasada del patrón editado mientras sonaba el transporte (no en SONG), aunque REC estuviera apagado. Se cuantizan con Q y no se duplican los que ya estaban. El mensaje indica «RECALLED N HITS TO PTNxx»; si no hay nada, «NOTHING TO RECALL / PLAY PADS WITH PLAY ON».
-   - L1/R1 cambian de compás y L2/R2 la velocity.
-   - Desde el campo PTN, Y abre SONG para encadenar patrones.
-6. **Groove (SEQ, F2).** Plantillas de swing: STRAIGHT 50 %, LIGHT 54 %, MEDIUM 58 %, HEAVY 62 %, LAZY 66 % y MAXIMUM 75 %. A las aplica al patrón editado.
-7. **Grabar en vivo.** Con REC armado y el transporte sonando, los pads que toques se graban en el patrón, también las repeticiones de ROLL. La cuantización la fija Q. Con ROLL 1/32, al cuantizar a 1/16 se pueden perder la mitad de las repeticiones (un pad no se repite en el mismo tick).
+1. **Samples.** Copy PCM16 or PCM24 WAV files (mono or stereo, `WAVE_FORMAT_EXTENSIBLE` included; up to 30 s) to `userdata/samples`. Above 96 kHz the maximum drops to about 16 s; a stereo PCM24 file at 96 kHz reaches about 21 s, because the file cannot exceed 12 MiB. Float, 8-bit and 32-bit are not supported. If a WAV does not fit, the app shows WAV REJECTED and the pad does not change.
+2. **Assign.** In Perform, the D-pad selects a pad. Select+L2 opens the WAV picker; A assigns it.
+3. **Play.** Y X B A trigger the four pads of the group; L1 L2 R1 R2 change group and Select+left/right change bank (A–D).
+   - **ROLL (note repeat).** Select+down cycles ROLL OFF → 1/8 → 1/16 → 1/32. While it is active, every pad you hold repeats at that tempo division and the Perform header shows, for example, `ROLL 1/16`. With the transport running, the repeats land on the pattern grid (with its swing); when stopped, they follow the pattern tempo from the moment you press. Releasing the pad stops it; ROLL OFF cuts all repeats.
+   - **Skip-back.** Select+up saves the last 30 s of the master output to the selected pad (see "Record and export").
+   - **Color.** A pad with a TAG (Chop) shows a color stripe using the theme palette.
+   - **Changed controls.** On the gamepad, Select+up/down no longer change bank: bank is now on Select+left/right. On the keyboard, up/down without Shift still work.
+4. **Chop (trim).** Mark start and end with X (or L1/R1) and listen with A. Y assigns the region to another pad.
+   - D-pad up/down selects the parameter and L2/R2 change it: PITCH, REV, LOOP, GATE, CHOKE, PRF (sound profile), SL (slices), ZOOM, MODE, KEYS and TAG.
+   - **MODE** decides how the region is sliced:
+     - **EQUAL:** SL equal slices, as before.
+     - **1/4, 1/8, 1/16:** one slice per note at the BPM of the pattern being edited in SEQ, from the start of the region and up to 16. Whatever is left at the end is discarded.
+     - **HITS:** the start of the region plus the attacks detected in it, up to 16 slices. Detection is approximate: soft attacks may give few slices.
+   - **KEYS** (OFF, CHROM, MAJOR, MINOR, DORIAN, PENTA): when assigning with Y, the whole region goes to 16 consecutive pads, each with its scale note on top of the pad's PITCH. If the highest note goes above +24 semitones, everything drops one octave at a time. If the 16 pads do not fit from the target (they would go past D16), choose A01, B01, C01 or D01.
+   - **TAG** (OFF, 1–6): pad color, visible in Perform.
+   - Select+up/down undo and redo, including MODE, KEYS and TAG.
+5. **Sequence (SEQ).** A sets a step, B clears it, Y previews the row.
+   - X cycles BPM, SWING, Q, BARS, NUDGE, PTN, COPY, CLEAR and RECALL.
+   - **RECALL:** A inserts the hits you played in the last pass of the edited pattern while the transport was running (not in SONG), even if REC was off. They are quantized with Q and hits already there are not duplicated. The message reads "RECALLED N HITS TO PTNxx"; if there is nothing, "NOTHING TO RECALL / PLAY PADS WITH PLAY ON".
+   - L1/R1 change bar and L2/R2 the velocity.
+   - From the PTN field, Y opens SONG to chain patterns.
+6. **Groove (SEQ, F2).** Swing templates: STRAIGHT 50 %, LIGHT 54 %, MEDIUM 58 %, HEAVY 62 %, LAZY 66 % and MAXIMUM 75 %. A applies them to the edited pattern.
+7. **Live recording.** With REC armed and the transport running, the pads you play are recorded into the pattern, ROLL repeats included. Q sets the quantization. With ROLL 1/32, quantizing to 1/16 may drop half the repeats (a pad does not repeat on the same tick).
 
-## Sonido
+## Sound
 
-**Perfiles por pad (Chop, PRF; descripción en F1 SOUND PROFILE):**
-- **CLEAN:** el sonido original.
-- **VINTAGE:** 12 bits y 26 kHz con agudos suaves.
-- **DIGITAL:** 8 bits y 22 kHz, con aliasing.
-- **ANALOG:** saturación suave y agudos cálidos.
+**Per-pad profiles (Chop, PRF; description in F1 SOUND PROFILE):**
+- **CLEAN:** the original sound.
+- **VINTAGE:** 12 bits and 26 kHz with soft highs.
+- **DIGITAL:** 8 bits and 22 kHz, with aliasing.
+- **ANALOG:** soft saturation and warm highs.
 
-**FX del master (página FX, 20 filas):** la cruceta arriba/abajo elige la fila e izquierda/derecha cambian ±1; L2/R2 cambian ±10; Y apaga la fila.
+**Master FX (FX page, 20 rows):** D-pad up/down selects the row and left/right change it by ±1; L2/R2 change it by ±10; Y turns the row off.
 
-| Fila | Qué hace |
+| Row | What it does |
 |---|---|
-| DJFX | Efecto momentáneo: STUT 1/4–1/32, REVERSE, TAPE STOP, HALF TIME o RPT 1/4, 1/8, 1/16. Suena **mientras mantienes X**. |
-| DELAY, TIME, SYNC, FDBK | Eco por envío. SYNC lo ajusta a divisiones de compás según el BPM. |
-| VERB, SIZE | Reverb ligera por envío. |
-| VINYL, CRACKLE, TAPE, HISS, WOW | Color de vinilo y cassette, ruido y oscilación. |
+| DJFX | Momentary effect: STUT 1/4–1/32, REVERSE, TAPE STOP, HALF TIME or RPT 1/4, 1/8, 1/16. It sounds **while you hold X**. |
+| DELAY, TIME, SYNC, FDBK | Send echo. SYNC locks it to bar divisions based on BPM. |
+| VERB, SIZE | Light send reverb. |
+| VINYL, CRACKLE, TAPE, HISS, WOW | Vinyl and cassette color, noise and wobble. |
 | BITS, RATE | Bitcrusher. |
-| CUTOFF, RESO | Filtro pasa-bajos resonante. |
-| ISO LO, ISO MID, ISO HI | Isolator de DJ; −24 = KILL. |
-| GAIN | Ganancia antes del limitador, que nunca deja pasar de 0 dBFS. |
+| CUTOFF, RESO | Resonant low-pass filter. |
+| ISO LO, ISO MID, ISO HI | DJ isolator; −24 = KILL. |
+| GAIN | Gain before the limiter, which never lets the signal exceed 0 dBFS. |
 
-**Modos de interpretación del DJFX:**
-- **TAPE STOP:** el audio frena hasta pararse en un pulso y después queda en silencio.
-- **HALF TIME:** cada pulso suena a media velocidad, una octava abajo.
-- **RPT 1/4, 1/8, 1/16:** beat repeat cuantizado. Repite el último trozo de esa división, alineado con la rejilla del transporte; parado, empieza en el momento de la pulsación.
+**DJFX performance modes:**
+- **TAPE STOP:** the audio slows down to a stop over one beat and then stays silent.
+- **HALF TIME:** each beat plays at half speed, one octave down.
+- **RPT 1/4, 1/8, 1/16:** quantized beat repeat. It repeats the last chunk of that division, aligned with the transport grid; when stopped, it starts at the moment you press.
 
-**PRESETS (FX, F1):** cinco de fábrica y cuatro de usuario. A carga el preset y X guarda los FX actuales en USER 1–4.
+**PRESETS (FX, F1):** five factory presets and four user presets. A loads the preset and X saves the current FX to USER 1–4.
 
-## Mezcla (MIX)
+## Mixing (MIX)
 
-- **Canales.** Arriba/abajo eligen el pad e Y cambia el campo: VOL, PAN, CUT (corte de graves) o BUS.
-- **Ajuste.** Izquierda/derecha ajustan fino y L2/R2 grueso (6 dB, 25 de pan, 3 pasos de corte).
-- **Mute y solo.** A es mute y X es solo. Un pad en mute nunca suena; con algún solo activo, solo suenan los pads en solo.
-- **Bancos y buses.** L1/R1 recorren los bancos A–D y una quinta vista, BUSES, con VOL, FILTER, DRIVE, DUCK y mute para A, B y C. Los pads llegan a un bus con el campo BUS.
-- **Sidechain (ducking).** DUCK (0–100 %, en pasos de 10) es cuánto baja cada bus cuando suena el pad clave. La fila SIDECHAIN, debajo de los buses, elige:
-  - **KEY:** el pad que dispara el ducking (OFF o A01–D16). Izquierda/derecha mueven un pad y L2/R2 un banco.
-  - **REL:** con Y pasas a la liberación (60, 100, 150, 200, 250, 300, 400 o 500 ms).
-  - Cada golpe del pad clave baja los buses en unos 2 ms y luego vuelven a su nivel en el tiempo de REL. Depende de los golpes del pad clave, no de su volumen, y solo afecta a los pads que van a un bus.
-- **Medidores.** El de arriba muestra picos L/R y la sonoridad de corto plazo («S −14.2», en LUFS). LIM se enciende cuando actúa el limitador. Bajo la barra de volumen de cada pad hay una línea con su nivel.
+- **Channels.** Up/down select the pad and Y changes the field: VOL, PAN, CUT (low cut) or BUS.
+- **Adjust.** Left/right adjust in fine steps and L2/R2 in coarse steps (6 dB, 25 of pan, 3 cut steps).
+- **Mute and solo.** A is mute and X is solo. A muted pad never sounds; with any solo active, only soloed pads sound.
+- **Banks and buses.** L1/R1 cycle banks A–D and a fifth view, BUSES, with VOL, FILTER, DRIVE, DUCK and mute for A, B and C. Pads reach a bus through the BUS field.
+- **Sidechain (ducking).** DUCK (0–100 %, in steps of 10) is how much each bus drops when the key pad plays. The SIDECHAIN row, below the buses, selects:
+  - **KEY:** the pad that triggers the ducking (OFF or A01–D16). Left/right move one pad and L2/R2 one bank.
+  - **REL:** with Y you switch to the release (60, 100, 150, 200, 250, 300, 400 or 500 ms).
+  - Each hit of the key pad lowers the buses in about 2 ms and then they return to their level over the REL time. It depends on the key pad's hits, not its volume, and only affects pads routed to a bus.
+- **Meters.** The top one shows L/R peaks and short-term loudness ("S −14.2", in LUFS). LIM lights up when the limiter is acting. Below each pad's volume bar there is a line with its level.
 
-## Grabar y exportar
+## Record and export
 
-En la página RECORD (FILE, F1) hay tres acciones. Todas trabajan sobre el pad seleccionado en Perform, guardan un WAV PCM16 nuevo en `samples/` sin sobrescribir ninguno y no borran el WAV anterior del pad.
+The RECORD page (FILE, F1) has three actions. All of them work on the pad selected in Perform, save a new PCM16 WAV in `samples/` without overwriting any file, and do not delete the pad's previous WAV.
 
-| Acción | Mando | Teclado | Resultado |
+| Action | Gamepad | Keyboard | Result |
 |---|---|---|---|
-| Resample | A | L | A empieza y termina; como mucho 5 s de la salida del master, con FX. Se guarda en `samples/REC-NNN.wav`. |
-| Skip-back | X (o Select+arriba en Perform) | I (o Shift+arriba en Perform) | Los últimos 30 s del master, sin armar nada y sin el silencio inicial. Se guarda en `samples/SKIP-NNN.wav`. Si no sonó nada: «NOTHING PLAYED IN THE LAST 30 S». |
-| Aplanar pad (FLATTEN) | Y | J | Renderiza el pad tal como suena (región, pitch, reverse y perfil) en `samples/FLAT-NNN.wav` y lo pone en su lugar. Conserva loop, gate, choke y color. Un pad en loop da una pasada; el tope es 30 s, con el aviso «CUT AT 30 S». No incluye el mixer ni el master. |
+| Resample | A | L | A starts and stops; at most 5 s of the master output, with FX. Saved to `samples/REC-NNN.wav`. |
+| Skip-back | X (or Select+up in Perform) | I (or Shift+up in Perform) | The last 30 s of the master, with nothing to arm and without the leading silence. Saved to `samples/SKIP-NNN.wav`. If nothing played: "NOTHING PLAYED IN THE LAST 30 S". |
+| Flatten pad (FLATTEN) | Y | J | Renders the pad as it sounds (region, pitch, reverse and profile) to `samples/FLAT-NNN.wav` and puts it in its place. Keeps loop, gate, choke and color. A looping pad gives one pass; the limit is 30 s, with the warning "CUT AT 30 S". It does not include the mixer or the master. |
 
-- **Recuperar lo tocado (SEQ, RECALL).** Si tocaste pads con el transporte en marcha y sin REC, RECALL los pasa al patrón editado (ver «Flujo básico», paso 5).
-- **Exportar el beat (Projects, R1 o F3).** Pon un nombre con Y. Se renderiza SONG (o el patrón editado) una vez más la cola en `exports/NOMBRE.wav`, PCM16 a 48 kHz, y el mensaje indica sus LUFS.
+- **Recover what you played (SEQ, RECALL).** If you played pads with the transport running and without REC, RECALL moves them into the edited pattern (see "Basic workflow", step 5).
+- **Export the beat (Projects, R1 or F3).** Set a name with Y. SONG (or the edited pattern) is rendered once plus the tail to `exports/NOMBRE.wav`, PCM16 at 48 kHz, and the message shows its LUFS.
 
-## Proyectos
+## Projects
 
-- **Kits.** Y pone el nombre, X guarda el kit y A abre el seleccionado. El kit guarda samples, regiones, perfiles, colores de pad, patrones, SONG, FX, mezcla, buses y sidechain.
-- **Paquetes.** L1 (F4) crea `exports/NOMBRE.plkit`. Los `.plkit` que copies en `userdata/imports` aparecen como PKG; A los importa como kit nuevo.
-- **Recuperación.** Cada 30 s, si hubo cambios, la sesión se guarda en `recovery/` (tres copias). Aparecen como AUTOSAVE (AUTO) y se abren con A.
+- **Kits.** Y sets the name, X saves the kit and A opens the selected one. The kit stores samples, regions, profiles, pad colors, patterns, SONG, FX, mix, buses and sidechain.
+- **Packages.** L1 (F4) creates `exports/NOMBRE.plkit`. The `.plkit` files you copy to `userdata/imports` appear as PKG; A imports them as a new kit.
+- **Recovery.** Every 30 s, if there were changes, the session is saved to `recovery/` (three copies). They appear as AUTOSAVE (AUTO) and open with A.
 
-## Ajustes
+## Settings
 
-- **SETTINGS:** THEME (ocho temas, cambio en vivo) y REC OFFSET (0–50 ms, compensación de latencia al grabar). Se guardan al instante.
-- **SYSTEM, MIDI y POWER** (Select+derecha, Select+izquierda y Select+abajo): información del sistema, estado de MIDI (no incluido en la 1.0) y batería.
-- **Monitor de SYSTEM.** Se actualiza una vez por segundo mientras la página está abierta:
-  - **AUDIO LOAD:** carga media y pico del callback de audio en el último segundo, y LATE, los bloques de ese segundo que pasaron de su plazo.
-  - **MEMORY:** memoria residente (RSS), MB del kit y MB del anillo de skip-back. En macOS, RSS es el pico y no el valor actual.
-- **Si el audio cruje,** sube `AUDIO_FRAMES` en `Pocket Lo-Fi.sh` de 128 a 256 o 512.
+- **SETTINGS:** THEME (eight themes, live switching) and REC OFFSET (0–50 ms, latency compensation when recording). They are saved immediately.
+- **SYSTEM, MIDI and POWER** (Select+right, Select+left and Select+down): system information, MIDI status (not included in 1.0) and battery.
+- **SYSTEM monitor.** It updates once per second while the page is open:
+  - **AUDIO LOAD:** average and peak audio callback load over the last second, and LATE, the blocks in that second that missed their deadline.
+  - **MEMORY:** resident memory (RSS), kit MB and skip-back ring MB. On macOS, RSS is the peak and not the current value.
+- **If the audio crackles,** raise `AUDIO_FRAMES` in `Pocket Lo-Fi.sh` from 256 to 512. The launcher also sets the `performance` CPU governor while the app runs (`CPU_GOVERNOR`).
